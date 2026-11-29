@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "usage-monitor"
 dynamic = ["version"]
-description = "Windows 浮動小工具：顯示 Claude／Codex 訂閱用量"
+description = "Windows 浮動小工具：顯示 Claude／Codex／Antigravity 用量"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [
