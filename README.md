@@ -18,7 +18,7 @@ A small always-on-top widget that sits just above the Windows taskbar and shows 
 - Claude shows usage only for paid plans (Pro/Max): with a Free account the Claude column shows "Unsupported"
 - Antigravity (off by default; turn it on under "AI services to monitor"): shown while Antigravity is running. On the free / Google AI Plus quota, which has only weekly limits, the two rows are the model groups: `Gem` (Gemini) and `C/G` (Claude and GPT)
 - Green below 70%, yellow 70–89%, red 90% and above; hover over the widget to see the exact reset time and per-model weekly limits such as Fable
-- Dashboard "Usage" page: whether this period's quota will last (pace and a run-out estimate), when you used it and hit the 5-hour limit over the last 8 days, and how this period compares with earlier ones, counting early resets
+- Dashboard "Usage" page: whether this period's quota will last (pace and a run-out estimate), when you used it and hit the 5-hour limit over the last 8 days, and how this period compares with earlier ones, counting early resets. Drag a card's handle (or use its ⋯ menu) to change the order
 - Tray icon (check it when the widget is hidden), auto-hide in full screen, `Ctrl+Alt+U` to show/hide
 - Supports the **Microsoft Store version of Claude Desktop** (data in `%LOCALAPPDATA%\Claude-Data\`)
 - English and Traditional Chinese; follows your Windows display language by default and can be switched in Settings

@@ -228,6 +228,11 @@ OVERLAY_HEIGHT = 190
 """用量頁「跟前幾期比」圖的高度（px）。"""
 OVERLAY_PAST_ALPHAS = (70, 120, 180)
 """疊圖前幾期的線：越舊越淡（最舊的在前）。"""
+DROP_LINE = "#7fb3ff"
+"""用量頁拖拉卡片時的插入線（跟小工具拖拉外框同色）。"""
+DROP_LINE_WIDTH = 3
+DROP_SCROLL_EDGE = 40
+"""拖拉卡片到捲動區上下這麼近（px）時自動捲動。"""
 PACE_HEIGHT = 180
 """用量頁「本期配速」圖的高度（px）。"""
 PACE_FUTURE_ALPHA = 28

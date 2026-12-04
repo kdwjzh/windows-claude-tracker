@@ -47,7 +47,13 @@ from usage_monitor.ui.settings_dialog.widgets import (
     section_label,
 )
 from usage_monitor.ui.theme import DialogPalette
-from usage_monitor.ui.usage_vm import build_service_usage, history_span
+from usage_monitor.ui.usage_vm import (
+    build_service_usage,
+    effective_order,
+    history_span,
+    move_card,
+    reorder,
+)
 from usage_monitor.ui.viewmodel import (
     TRAY_AUTO,
     ProviderInfo,
@@ -178,7 +184,13 @@ class SettingsDialog(QWidget):
             panel = UsagePanel(pid, name, self._palette, self._lang)
             panel.setParent(self.usage_grid)
             panel.group_chosen.connect(lambda _name: self.refresh_usage())
+            panel.order_action.connect(lambda how, p=pid: self._order_action(p, how))
             self.usage_panels[pid] = panel
+        self.usage_grid.dropped.connect(
+            lambda pid, neighbor, after: self._save_order(
+                reorder(self._usage_order(), pid, neighbor, after)
+            )
+        )
         lay.addWidget(self.usage_grid)
         lay.addStretch(1)
         return page
@@ -373,6 +385,23 @@ class SettingsDialog(QWidget):
     def _update(self, **changes: object) -> None:
         self._host.update_settings(lambda s: replace(s, **changes))  # type: ignore[arg-type]
 
+    def _usage_order(self) -> tuple[str, ...]:
+        ids = [pid for pid, _ in self._host.catalog]
+        return effective_order(self._host.settings.usage_order, ids)
+
+    def _save_order(self, order: tuple[str, ...]) -> None:
+        if order != self._usage_order():
+            self._update(usage_order=order)
+
+    def _order_action(self, pid: str, how: str) -> None:
+        if how == "reset":
+            self._update(usage_order=())
+            return
+        enabled = set(self._host.settings.providers)
+        order = self._usage_order()
+        shown = [i for i in order if i in enabled]
+        self._save_order(move_card(order, shown, pid, how))  # type: ignore[arg-type]
+
     def _widget(self, **changes: object) -> None:
         def change(s: Settings) -> Settings:
             widget: WidgetSettings = replace(s.widget, **changes)  # type: ignore[arg-type]
@@ -472,8 +501,9 @@ class SettingsDialog(QWidget):
         enabled = set(self._host.settings.providers)
         now = self._host.now()
         shown: list[UsagePanel] = []
-        for provider in self._host.catalog:
-            pid = provider[0]
+        providers = dict(self._host.catalog)
+        for pid in self._usage_order():  # 只影響用量頁，小工具與系統匣照監控對象清單
+            provider = (pid, providers[pid])
             panel = self.usage_panels[pid]
             panel.setVisible(pid in enabled)
             if pid not in enabled:
@@ -490,9 +520,10 @@ class SettingsDialog(QWidget):
         for panel in shown:
             panel.status.setMinimumHeight(0)
         tallest = max((p.status.sizeHint().height() for p in shown), default=0)
-        for panel in shown:
+        for i, panel in enumerate(shown):
             panel.status.setMinimumHeight(tallest)
-        self.usage_grid.set_cards(shown)
+            panel.set_position(i, len(shown))
+        self.usage_grid.set_cards([(p.provider_id, p) for p in shown])
         self.usage_none.setVisible(not enabled)
 
     def refresh_services(self) -> None:

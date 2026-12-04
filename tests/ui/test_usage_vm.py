@@ -17,13 +17,16 @@ from usage_monitor.ui.usage_vm import (
     column_count,
     cycles,
     default_group,
+    effective_order,
     groups,
     heat_vm,
     history_span,
     kpi_vm,
     long_deltas,
+    move_card,
     overlay_vm,
     pace_vm,
+    reorder,
     series,
     split_group_label,
     window_blocks,
@@ -509,3 +512,36 @@ def test_build_service_usage_follows_the_chosen_group() -> None:
     assert stale.group == "C/G"  # 已經沒有的分組：回到預設
     one = build_service_usage(("antigravity", "A"), None, samples[::2], NOW, TPE)
     assert one.groups == ()  # 只有一組不用切換
+
+
+def test_effective_order_keeps_saved_then_appends_new() -> None:
+    catalog = ("claude", "codex", "antigravity")
+    assert effective_order((), catalog) == catalog
+    assert effective_order(("codex",), catalog) == ("codex", "claude", "antigravity")
+    # 不認得的代碼（例如之後拿掉的服務）略過
+    assert effective_order(("gone", "antigravity", "claude"), catalog) == (
+        "antigravity",
+        "claude",
+        "codex",
+    )
+
+
+def test_reorder_before_or_after_neighbor() -> None:
+    order = ("a", "b", "c", "d")
+    assert reorder(order, "d", "b", after=False) == ("a", "d", "b", "c")
+    assert reorder(order, "a", "c", after=True) == ("b", "c", "a", "d")
+    assert reorder(order, "b", "b", after=True) == order
+    assert reorder(order, "x", "b", after=True) == order
+
+
+def test_move_card_follows_shown_cards() -> None:
+    order = ("a", "b", "c", "d")
+    shown = ("a", "c", "d")  # b 沒開
+    assert move_card(order, shown, "d", "prev") == ("a", "b", "d", "c")
+    assert move_card(order, shown, "a", "next") == ("b", "c", "a", "d")
+    assert move_card(order, shown, "d", "first") == ("d", "a", "b", "c")
+    assert move_card(order, shown, "a", "last") == ("b", "c", "d", "a")
+    # 已經在兩端、或卡片沒顯示：不動
+    assert move_card(order, shown, "a", "prev") == order
+    assert move_card(order, shown, "d", "next") == order
+    assert move_card(order, shown, "b", "first") == order

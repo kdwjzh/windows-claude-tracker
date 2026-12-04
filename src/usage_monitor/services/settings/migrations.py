@@ -33,9 +33,15 @@ def _v1_to_v2(data: dict[str, object]) -> dict[str, object]:
     }
 
 
+def _v2_to_v3(data: dict[str, object]) -> dict[str, object]:
+    """v3：新增 usage_order（用量頁的卡片順序，空的＝預設順序）。已經有的話保留。"""
+    return {"usage_order": [], **data}
+
+
 MIGRATIONS: dict[int, Migration] = {
     0: _v0_to_v1,
     1: _v1_to_v2,
+    2: _v2_to_v3,
 }
 
 

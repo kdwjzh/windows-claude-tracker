@@ -6,11 +6,14 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QMimeData, QPoint, Qt, Signal
+from PySide6.QtGui import QDrag, QMouseEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -23,6 +26,7 @@ from usage_monitor.ui.settings_dialog.charts import (
     PaceChart,
     WindowCalendarChart,
 )
+from usage_monitor.ui.settings_dialog.usage_grid import CARD_MIME
 from usage_monitor.ui.theme import HEADER_ROW_HEIGHT, KPI_HEIGHT, DialogPalette, dialog_levels
 from usage_monitor.ui.usage_vm import KpiVM, ServiceUsageVM
 
@@ -90,9 +94,49 @@ def _row(*widgets: QWidget, stretch_first: bool = True) -> QWidget:
     return row
 
 
+class DragGrip(QLabel):
+    """卡片左上角的拖拉把手：拖超過系統的拖拉距離才開始，帶著卡片縮圖。"""
+
+    def __init__(self, card: UsagePanel, hint: str) -> None:
+        super().__init__("⠿")
+        self.setObjectName("cardSubtitle")
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.setToolTip(hint)
+        self._card = card
+        self._press: QPoint | None = None
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt 的命名
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press = event.position().toPoint()
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt 的命名
+        self._press = None
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt 的命名
+        if self._press is None:
+            return
+        moved = (event.position().toPoint() - self._press).manhattanLength()
+        if moved < QApplication.startDragDistance():
+            return
+        self._press = None
+        mime = QMimeData()
+        mime.setData(CARD_MIME, self._card.provider_id.encode())
+        drag = QDrag(self)
+        drag.setMimeData(mime)
+        shot = self._card.grab()
+        drag.setPixmap(shot.scaledToWidth(min(shot.width(), 240)))
+        drag.setHotSpot(QPoint(8, 8))
+        drag.exec(Qt.DropAction.MoveAction)
+
+
+ORDER_ACTIONS = ("first", "prev", "next", "last")
+
+
 class UsagePanel(QWidget):
     group_chosen = Signal(str)
     """使用者點了分組切換鈕（Antigravity）：儀表板用這個分組重算這張卡片。"""
+    order_action = Signal(str)
+    """「⋯」選單：first／prev／next／last 或 reset（恢復預設順序）。"""
 
     def __init__(self, provider_id: str, title: str, palette: DialogPalette, lang: Lang) -> None:
         super().__init__()
@@ -118,10 +162,29 @@ class UsagePanel(QWidget):
         tl = QHBoxLayout(title_row)
         tl.setContentsMargins(0, 0, 0, 0)
         tl.setSpacing(6)
+        self.grip = DragGrip(self, t(lang, "usage_drag_hint"))
+        tl.addWidget(self.grip)
         tl.addWidget(self.title)
         tl.addWidget(self.badge)
         tl.addStretch(1)
         tl.addWidget(self.groups_box)
+        self.order_menu = QMenu(self)
+        self.order_items = {
+            how: self.order_menu.addAction(t(lang, f"usage_move_{how}")) for how in ORDER_ACTIONS
+        }
+        for how, item in self.order_items.items():
+            item.triggered.connect(lambda _=False, h=how: self.order_action.emit(h))
+        self.order_menu.addSeparator()
+        reset = self.order_menu.addAction(t(lang, "usage_order_reset"))
+        reset.triggered.connect(lambda: self.order_action.emit("reset"))
+        self.more = QToolButton()
+        self.more.setObjectName("segment")
+        self.more.setText("⋯")
+        self.more.setToolTip(t(lang, "usage_order_menu"))
+        self.more.setMenu(self.order_menu)
+        self.more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.more.setStyleSheet("QToolButton::menu-indicator { image: none; width: 0px; }")
+        tl.addWidget(self.more)
 
         self.current = _label("", "valueLabel")
         self.error = _label("", "statusError")
@@ -205,6 +268,14 @@ class UsagePanel(QWidget):
         self._apply_view()
         self.overlay_title.setText(vm.overlay_title)
         self.overlay.set_vm(vm.overlay)
+
+    def set_position(self, index: int, count: int) -> None:
+        """第幾張（從 0 起）／共幾張：在兩端時對應的選單項目不能按；只有一張就不顯示把手。"""
+        self.grip.setVisible(count > 1)
+        self.order_items["first"].setEnabled(index > 0)
+        self.order_items["prev"].setEnabled(index > 0)
+        self.order_items["next"].setEnabled(index < count - 1)
+        self.order_items["last"].setEnabled(index < count - 1)
 
     def _set_groups(self, names: tuple[str, ...], chosen: str | None) -> None:
         """分組切換鈕（「Gem｜C/G」）：分組清單變了才重建。"""

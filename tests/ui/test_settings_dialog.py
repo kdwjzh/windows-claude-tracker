@@ -590,7 +590,7 @@ def test_usage_grid_columns_follow_the_width(qapp) -> None:
     cards = [QWidget() for _ in range(3)]
     for card in cards:
         card.setFixedHeight(40)
-    grid.set_cards(cards)
+    grid.set_cards([(str(i), card) for i, card in enumerate(cards)])
     grid.show()
     try:
         for width, columns, third in ((1200, 3, (0, 2)), (830, 2, (1, 0)), (500, 1, (2, 0))):
@@ -602,7 +602,7 @@ def test_usage_grid_columns_follow_the_width(qapp) -> None:
             assert item is not None and item.widget() is cards[2]
         grid.resize(1200, 300)
         qapp.processEvents()
-        grid.set_cards(cards[:1])  # 停用兩個服務：剩下的重排
+        grid.set_cards([("0", cards[0])])  # 停用兩個服務：剩下的重排
         assert grid.columns == 1
     finally:
         grid.hide()
@@ -622,6 +622,78 @@ def test_usage_page_default_size_has_two_columns(setup) -> None:
     dialog.refresh()
     QApplication.processEvents()
     assert dialog.usage_grid.columns == 1 and not claude.isVisible()
+
+
+def _card_order(dialog: SettingsDialog) -> list[str]:
+    return [pid for pid, _ in dialog.usage_grid._cards]  # pyright: ignore[reportPrivateUsage]
+
+
+def test_usage_cards_reorder_from_the_menu(setup) -> None:
+    """「⋯」選單移動卡片：存進 usage_order；兩端的項目不能按；只剩一張時沒有把手；可恢復預設。"""
+    controller, store, _ = setup
+    store.update(lambda s: replace(s, providers=["claude", "codex"]))
+    controller.open_settings()
+    dialog = dialog_of(controller)
+    claude, codex = dialog.usage_panels["claude"], dialog.usage_panels["codex"]
+    assert _card_order(dialog) == ["claude", "codex"]
+    assert not claude.order_items["prev"].isEnabled()
+    assert claude.order_items["last"].isEnabled()
+    assert not codex.order_items["next"].isEnabled()
+
+    codex.order_items["first"].trigger()
+    assert store.current.usage_order == ("codex", "claude")
+    assert _card_order(dialog) == ["codex", "claude"]
+    assert not codex.order_items["first"].isEnabled()
+    assert claude.order_items["prev"].isEnabled()
+
+    store.update(lambda s: replace(s, providers=["claude"]))
+    dialog.refresh()
+    assert _card_order(dialog) == ["claude"]
+    assert claude.grip.isHidden()
+    assert not claude.order_items["next"].isEnabled()
+
+    claude.order_action.emit("reset")
+    assert store.current.usage_order == ()
+
+
+def test_usage_cards_drop_target_and_save(setup) -> None:
+    """拖拉：一欄看上下半、多欄看左右半；放開就存新的順序。"""
+    from PySide6.QtCore import QMimeData, QPoint, QPointF
+    from PySide6.QtGui import QDropEvent
+
+    from usage_monitor.ui.settings_dialog.usage_grid import CARD_MIME
+
+    controller, store, _ = setup
+    store.update(lambda s: replace(s, providers=["claude", "codex"]))
+    controller.open_settings()
+    dialog = dialog_of(controller)
+    QApplication.processEvents()
+    grid = dialog.usage_grid
+    assert grid.columns == 2
+    codex = dialog.usage_panels["codex"].geometry()
+    assert grid.target_at(QPoint(codex.left() + 5, codex.top() + 5)) == ("codex", False)
+    assert grid.target_at(QPoint(codex.right() - 5, codex.top() + 5)) == ("codex", True)
+
+    mime = QMimeData()
+    mime.setData(CARD_MIME, b"claude")
+    drop = QDropEvent(
+        QPointF(codex.right() - 5, codex.center().y()),
+        Qt.DropAction.MoveAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    grid.dropEvent(drop)
+    assert store.current.usage_order == ("codex", "claude")
+    assert _card_order(dialog) == ["codex", "claude"]
+    assert not grid.indicator.isVisible()
+
+    dialog.resize(700, 760)  # 一欄：看上下半
+    QApplication.processEvents()
+    top = dialog.usage_panels["codex"].geometry()
+    assert grid.columns == 1
+    assert grid.target_at(QPoint(top.center().x(), top.top() + 5)) == ("codex", False)
+    assert grid.target_at(QPoint(top.center().x(), top.bottom() - 5)) == ("codex", True)
 
 
 def test_group_buttons_choose_the_group(qapp) -> None:

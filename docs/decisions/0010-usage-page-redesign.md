@@ -1,6 +1,6 @@
 # 0010 Redesign the Usage page around actual usage per period
 
-- Status: accepted (stages 1–4 done: data layer, pace and summary cards, heat map and 5-hour windows, period overlay and multi-column layout)
+- Status: accepted (all five stages done: data layer, pace and summary cards, heat map and 5-hour windows, period overlay and multi-column layout, card order)
 - Date: 2026-12-04
 
 ## Context

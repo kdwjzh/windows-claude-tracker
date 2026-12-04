@@ -669,6 +669,40 @@ def column_count(width: int, cards: int, spacing: int) -> int:
     return max(1, min(fit, MAX_COLUMNS, max(cards, 1)))
 
 
+Move = Literal["first", "prev", "next", "last"]
+
+
+def effective_order(saved: Sequence[str], catalog_ids: Sequence[str]) -> tuple[str, ...]:
+    """用量頁的卡片順序：存過的在前（不認得的代碼略過），沒存到的照監控對象清單接在後面。"""
+    known = [pid for pid in saved if pid in catalog_ids]
+    return tuple(dict.fromkeys([*known, *catalog_ids]))
+
+
+def reorder(order: Sequence[str], pid: str, neighbor: str, after: bool) -> tuple[str, ...]:
+    """把 `pid` 移到 `neighbor` 的前面（after=False）或後面。拖拉放開時用。"""
+    if pid == neighbor or pid not in order or neighbor not in order:
+        return tuple(order)
+    rest = [i for i in order if i != pid]
+    rest.insert(rest.index(neighbor) + after, pid)
+    return tuple(rest)
+
+
+def move_card(order: Sequence[str], shown: Sequence[str], pid: str, how: Move) -> tuple[str, ...]:
+    """「⋯」選單：以畫面上看得到的卡片（`shown`）為準移動，關掉的服務留在原位。"""
+    if pid not in shown:
+        return tuple(order)
+    i = shown.index(pid)
+    target = {
+        "first": (0, False),
+        "prev": (i - 1, False),
+        "next": (i + 1, True),
+        "last": (len(shown) - 1, True),
+    }[how]
+    if not 0 <= target[0] < len(shown):
+        return tuple(order)
+    return reorder(order, pid, shown[target[0]], target[1])
+
+
 def history_span(state: ProviderState | None, retention_days: int) -> timedelta:
     """用量頁要讀多久以前的紀錄：max(8 天, 4 × 週期長度)，不超過保留天數。"""
     label = state.usage.long.label if state is not None and state.usage is not None else None
