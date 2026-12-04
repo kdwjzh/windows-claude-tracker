@@ -363,7 +363,7 @@ def test_service_title_colors() -> None:
 @pytest.mark.usefixtures("qapp")
 @pytest.mark.parametrize("plan", [None, "Pro", "Max 20x"])
 def test_plan_badge_never_widens_widget(plan: str | None) -> None:
-    """2026-11-13 Jimmy：加方案標籤但小工具維持原本尺寸；放不下時省略標籤。"""
+    """2026-11-13 維護者：加方案標籤但小工具維持原本尺寸；放不下時省略標籤。"""
     m = theme.METRICS
     base = states()
     with_plan = {

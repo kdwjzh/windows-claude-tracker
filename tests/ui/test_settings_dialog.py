@@ -838,7 +838,7 @@ def test_usage_card_drag_scrolls_at_the_edge(setup, qtbot) -> None:
 
 def test_kpi_text_wraps_and_rows_align(qapp, tmp_path: Path) -> None:
     """實測問題：說明文字太長會換成兩行，固定高度的數字卡把第二行切掉。
-    改成文字換行、數字卡高度跟著需要的行數，同一列的卡片對齊到最高那張（Jimmy 選）。"""
+    改成文字換行、數字卡高度跟著需要的行數，同一列的卡片對齊到最高那張（維護者選）。"""
     store = SettingsStore(tmp_path / "settings.json")
     store.load()
     store.update(lambda s: replace(s, language="zh-TW", providers=("claude", "codex")))

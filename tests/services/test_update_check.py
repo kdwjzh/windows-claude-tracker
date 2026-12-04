@@ -289,7 +289,7 @@ def test_stop_without_start(tmp_path: Path) -> None:
 
 
 def test_notification_repeats_about_once_a_day(tmp_path: Path) -> None:
-    """2026-11-06 改：同一版不再只通知一次，有新版時大約每天提醒一次（Jimmy 要求）。"""
+    """2026-11-06 改：同一版不再只通知一次，有新版時大約每天提醒一次（維護者要求）。"""
     h = Harness(tmp_path, *(release("v1.0.0") for _ in range(4)))
     h.checker.check()
     assert h.checker.claim_notification() == "1.0.0"

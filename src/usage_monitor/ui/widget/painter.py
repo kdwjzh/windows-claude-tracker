@@ -183,7 +183,7 @@ def _paint_column(p: QPainter, c: ColumnVM, rect: QRect, palette: Palette, m: Me
 
 
 def _paint_badge(p: QPainter, text: str, x: int, color: str, m: Metrics) -> None:
-    """細框圓角＋粗體小字（參考 2026-11-13 Jimmy 給的樣式），顏色跟欄名一樣。"""
+    """細框圓角＋粗體小字（參考 2026-11-13 維護者給的樣式），顏色跟欄名一樣。"""
     p.setFont(font(m.badge_px, bold=True))
     w = _metrics(m.badge_px, bold=True).horizontalAdvance(text) + m.badge_pad * 2
     box = QRectF(x + 0.5, m.pad_t + (m.title_h - m.badge_h) / 2 + 0.5, w - 1, m.badge_h - 1)
