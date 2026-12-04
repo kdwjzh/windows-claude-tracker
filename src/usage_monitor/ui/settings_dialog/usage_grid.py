@@ -1,6 +1,6 @@
 """用量頁的卡片排版：依寬度排成 1／2／3 欄（ui.usage_vm.column_count），閱讀順序左到右、上到下。
 
-也負責接收拖拉（卡片的把手開始拖，見 usage_page.DragGrip）：顯示插入線、
+也負責拖拉排序（卡片的把手回報滑鼠位置，見 usage_page.DragGrip）：顯示插入線、
 靠近捲動區上下邊緣時自動捲動，放開時發出 `dropped`，由儀表板存成新的順序。
 """
 
@@ -9,15 +9,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from PySide6.QtCore import QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent, QResizeEvent
+from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import QGridLayout, QScrollArea, QWidget
 
 from usage_monitor.ui.theme import DROP_LINE, DROP_LINE_WIDTH, DROP_SCROLL_EDGE
 from usage_monitor.ui.usage_vm import MAX_COLUMNS, column_count
 
 SPACING = 12
-CARD_MIME = "application/x-usage-monitor-card"
-"""拖拉卡片時的資料格式，內容是監控對象代碼（UTF-8）。"""
 _SCROLL_STEP = 20
 _SCROLL_MS = 40
 
@@ -28,7 +26,6 @@ class UsageGrid(QWidget):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setAcceptDrops(True)
         self._grid = QGridLayout(self)
         self._grid.setContentsMargins(0, 0, 0, 0)
         self._grid.setSpacing(SPACING)
@@ -39,6 +36,8 @@ class UsageGrid(QWidget):
         self.indicator.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.indicator.hide()
         self._scroll_by = 0
+        self._dragging: str | None = None
+        self._last = QPoint()
         self._scroll_timer = QTimer(self)
         self._scroll_timer.setInterval(_SCROLL_MS)
         self._scroll_timer.timeout.connect(self._auto_scroll)
@@ -118,35 +117,40 @@ class UsageGrid(QWidget):
 
     def _auto_scroll(self) -> None:
         area = self._scroll_area()
-        if area is not None:
-            bar = area.verticalScrollBar()
-            bar.setValue(bar.value() + self._scroll_by)
+        if area is None or self._dragging is None:
+            self._scroll_timer.stop()
+            return
+        bar = area.verticalScrollBar()
+        bar.setValue(bar.value() + self._scroll_by)
+        self.drag_move(self._dragging, self._last)  # 卡片在游標底下移動了：插入線跟著更新
+
+    def _inside(self, global_pos: QPoint) -> bool:
+        """位置在捲動區看得到的範圍內（拖到導覽列等地方放開＝取消）。"""
+        area = self._scroll_area()
+        view: QWidget = area.viewport() if area is not None else self
+        return view.rect().contains(view.mapFromGlobal(global_pos))
 
     def _end_drag(self) -> None:
+        self._dragging = None
         self.indicator.hide()
         self._scroll_timer.stop()
 
-    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802 - Qt 的命名
-        if event.mimeData().hasFormat(CARD_MIME):
-            event.acceptProposedAction()
-
-    def dragMoveEvent(self, event: QDragMoveEvent) -> None:  # noqa: N802 - Qt 的命名
-        pos = event.position().toPoint()
-        target = self.target_at(pos)
+    def drag_move(self, pid: str, global_pos: QPoint) -> None:
+        """卡片 `pid` 的把手被拖到 `global_pos`（螢幕座標）：畫插入線、需要時自動捲動。"""
+        self._dragging, self._last = pid, global_pos
+        pos = self.mapFromGlobal(global_pos)
+        target = self.target_at(pos) if self._inside(global_pos) else None
         if target is None:
-            self._end_drag()
-            return
-        self._show_indicator(target)
+            self.indicator.hide()
+        else:
+            self._show_indicator(target)
         self._update_scroll(pos)
-        event.acceptProposedAction()
 
-    def dragLeaveEvent(self, event: object) -> None:  # noqa: N802 - Qt 的命名
+    def drop(self, pid: str, global_pos: QPoint) -> None:
+        """放開：在捲動區內就發出 `dropped`，否則取消。"""
         self._end_drag()
-
-    def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802 - Qt 的命名
-        self._end_drag()
-        target = self.target_at(event.position().toPoint())
-        pid = bytes(event.mimeData().data(CARD_MIME).data()).decode()
-        if target is not None and pid:
-            event.acceptProposedAction()
+        if not self._inside(global_pos):
+            return
+        target = self.target_at(self.mapFromGlobal(global_pos))
+        if target is not None:
             self.dropped.emit(pid, target[0], target[1])

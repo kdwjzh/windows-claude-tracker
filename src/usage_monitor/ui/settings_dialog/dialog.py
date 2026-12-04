@@ -185,6 +185,8 @@ class SettingsDialog(QWidget):
             panel.setParent(self.usage_grid)
             panel.group_chosen.connect(lambda _name: self.refresh_usage())
             panel.order_action.connect(lambda how, p=pid: self._order_action(p, how))
+            panel.grip.moved.connect(lambda pos, p=pid: self.usage_grid.drag_move(p, pos))
+            panel.grip.released.connect(lambda pos, p=pid: self.usage_grid.drop(p, pos))
             self.usage_panels[pid] = panel
         self.usage_grid.dropped.connect(
             lambda pid, neighbor, after: self._save_order(

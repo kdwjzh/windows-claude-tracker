@@ -6,8 +6,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QMimeData, QPoint, Qt, Signal
-from PySide6.QtGui import QDrag, QMouseEvent
+from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -26,7 +26,6 @@ from usage_monitor.ui.settings_dialog.charts import (
     PaceChart,
     WindowCalendarChart,
 )
-from usage_monitor.ui.settings_dialog.usage_grid import CARD_MIME
 from usage_monitor.ui.theme import HEADER_ROW_HEIGHT, KPI_HEIGHT, DialogPalette, dialog_levels
 from usage_monitor.ui.usage_vm import KpiVM, ServiceUsageVM
 
@@ -95,38 +94,45 @@ def _row(*widgets: QWidget, stretch_first: bool = True) -> QWidget:
 
 
 class DragGrip(QLabel):
-    """卡片左上角的拖拉把手：拖超過系統的拖拉距離才開始，帶著卡片縮圖。"""
+    """卡片左上角的拖拉把手。
 
-    def __init__(self, card: UsagePanel, hint: str) -> None:
+    不用 QDrag：在 Windows 上系統拖拉期間 Qt 的事件迴圈會停住（計時器不跑、滑鼠不動就沒有事件、
+    滾輪也沒用），拖到邊緣不會自動捲動（2026-12-04 實測）。改成按住把手時自己回報滑鼠位置，
+    由 UsageGrid 畫插入線、自動捲動、放開時排序。
+    """
+
+    moved = Signal(QPoint)
+    """拖拉中，滑鼠的螢幕座標（超過系統的拖拉距離才開始送）。"""
+    released = Signal(QPoint)
+    """拖拉後放開，滑鼠的螢幕座標（沒拖動就放開不送）。"""
+
+    def __init__(self, hint: str) -> None:
         super().__init__("⠿")
         self.setObjectName("cardSubtitle")
         self.setCursor(Qt.CursorShape.OpenHandCursor)
         self.setToolTip(hint)
-        self._card = card
         self._press: QPoint | None = None
+        self.dragging = False
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt 的命名
         if event.button() == Qt.MouseButton.LeftButton:
             self._press = event.position().toPoint()
-
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt 的命名
-        self._press = None
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt 的命名
         if self._press is None:
             return
         moved = (event.position().toPoint() - self._press).manhattanLength()
-        if moved < QApplication.startDragDistance():
-            return
+        if self.dragging or moved >= QApplication.startDragDistance():
+            self.dragging = True
+            self.moved.emit(event.globalPosition().toPoint())
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt 的命名
+        if self.dragging:
+            self.released.emit(event.globalPosition().toPoint())
         self._press = None
-        mime = QMimeData()
-        mime.setData(CARD_MIME, self._card.provider_id.encode())
-        drag = QDrag(self)
-        drag.setMimeData(mime)
-        shot = self._card.grab()
-        drag.setPixmap(shot.scaledToWidth(min(shot.width(), 240)))
-        drag.setHotSpot(QPoint(8, 8))
-        drag.exec(Qt.DropAction.MoveAction)
+        self.dragging = False
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
 
 
 ORDER_ACTIONS = ("first", "prev", "next", "last")
@@ -162,7 +168,7 @@ class UsagePanel(QWidget):
         tl = QHBoxLayout(title_row)
         tl.setContentsMargins(0, 0, 0, 0)
         tl.setSpacing(6)
-        self.grip = DragGrip(self, t(lang, "usage_drag_hint"))
+        self.grip = DragGrip(t(lang, "usage_drag_hint"))
         tl.addWidget(self.grip)
         tl.addWidget(self.title)
         tl.addWidget(self.badge)

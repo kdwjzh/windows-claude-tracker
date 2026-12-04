@@ -685,13 +685,36 @@ def test_disabled_order_items_look_gray(setup) -> None:
         menu.hide()
 
 
-def test_usage_cards_drop_target_and_save(setup) -> None:
-    """拖拉：一欄看上下半、多欄看左右半；放開就存新的順序。"""
-    from PySide6.QtCore import QMimeData, QPoint, QPointF
-    from PySide6.QtGui import QDropEvent
+def _grip_event(grip, kind: QEvent.Type, global_pos: QPoint) -> None:
+    from PySide6.QtGui import QMouseEvent
 
-    from usage_monitor.ui.settings_dialog.usage_grid import CARD_MIME
+    buttons = (
+        Qt.MouseButton.NoButton
+        if kind == QEvent.Type.MouseButtonRelease
+        else Qt.MouseButton.LeftButton
+    )
+    event = QMouseEvent(
+        kind,
+        QPointF(grip.mapFromGlobal(global_pos)),
+        QPointF(global_pos),
+        Qt.MouseButton.LeftButton if kind != QEvent.Type.MouseMove else Qt.MouseButton.NoButton,
+        buttons,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(grip, event)
 
+
+def _drag(grip, *points: QPoint, release: bool = True) -> None:
+    """按住把手、依序移到 `points`（螢幕座標），最後在最後一點放開。"""
+    _grip_event(grip, QEvent.Type.MouseButtonPress, grip.mapToGlobal(grip.rect().center()))
+    for point in points:
+        _grip_event(grip, QEvent.Type.MouseMove, point)
+    if release:
+        _grip_event(grip, QEvent.Type.MouseButtonRelease, points[-1])
+
+
+def test_usage_cards_drag_with_the_grip(setup) -> None:
+    """拖拉：一欄看上下半、多欄看左右半；拖的時候有插入線，放開就存新的順序。"""
     controller, store, _ = setup
     store.update(lambda s: replace(s, providers=["claude", "codex"]))
     controller.open_settings()
@@ -703,16 +726,11 @@ def test_usage_cards_drop_target_and_save(setup) -> None:
     assert grid.target_at(QPoint(codex.left() + 5, codex.top() + 5)) == ("codex", False)
     assert grid.target_at(QPoint(codex.right() - 5, codex.top() + 5)) == ("codex", True)
 
-    mime = QMimeData()
-    mime.setData(CARD_MIME, b"claude")
-    drop = QDropEvent(
-        QPointF(codex.right() - 5, codex.center().y()),
-        Qt.DropAction.MoveAction,
-        mime,
-        Qt.MouseButton.LeftButton,
-        Qt.KeyboardModifier.NoModifier,
-    )
-    grid.dropEvent(drop)
+    grip = dialog.usage_panels["claude"].grip
+    right_of_codex = grid.mapToGlobal(QPoint(codex.right() - 5, codex.center().y()))
+    _drag(grip, right_of_codex, release=False)
+    assert grid.indicator.isVisible()
+    _grip_event(grip, QEvent.Type.MouseButtonRelease, right_of_codex)
     assert store.current.usage_order == ("codex", "claude")
     assert _card_order(dialog) == ["codex", "claude"]
     assert not grid.indicator.isVisible()
@@ -723,6 +741,47 @@ def test_usage_cards_drop_target_and_save(setup) -> None:
     assert grid.columns == 1
     assert grid.target_at(QPoint(top.center().x(), top.top() + 5)) == ("codex", False)
     assert grid.target_at(QPoint(top.center().x(), top.bottom() - 5)) == ("codex", True)
+
+
+def test_usage_card_drag_outside_cancels(setup) -> None:
+    """拖到捲動區外（例如導覽列）放開＝取消；只按一下把手不算拖拉。"""
+    controller, store, _ = setup
+    store.update(lambda s: replace(s, providers=["claude", "codex"]))
+    controller.open_settings()
+    dialog = dialog_of(controller)
+    QApplication.processEvents()
+    grip = dialog.usage_panels["claude"].grip
+    _drag(grip, dialog.nav.mapToGlobal(dialog.nav.rect().center()))
+    assert store.current.usage_order == ()
+    assert not dialog.usage_grid.indicator.isVisible()
+    _drag(grip, grip.mapToGlobal(grip.rect().center()))  # 沒移動就放開
+    assert store.current.usage_order == ()
+
+
+def test_usage_card_drag_scrolls_at_the_edge(setup, qtbot) -> None:
+    """實測問題：Windows 的系統拖拉（QDrag）會讓事件迴圈停住，拖到邊緣不會自動捲動。
+    改成自己處理拖拉後，停在捲動區下緣不動也會一直捲。"""
+    controller, store, _ = setup
+    store.update(lambda s: replace(s, providers=["claude", "codex"]))
+    controller.open_settings()
+    dialog = dialog_of(controller)
+    for panel in dialog.usage_panels.values():
+        panel.setMinimumHeight(900)  # 內容比視窗高才捲得動
+    dialog.resize(700, 600)
+    QApplication.processEvents()
+    grid = dialog.usage_grid
+    area = grid._scroll_area()  # pyright: ignore[reportPrivateUsage]
+    assert area is not None
+    bar = area.verticalScrollBar()
+    assert bar.maximum() > 0 and bar.value() == 0
+    viewport = area.viewport()
+    near_bottom = viewport.mapToGlobal(QPoint(viewport.width() // 2, viewport.height() - 10))
+    _drag(dialog.usage_panels["claude"].grip, near_bottom, release=False)
+    qtbot.waitUntil(lambda: bar.value() >= 60, timeout=2000)  # 滑鼠沒再動，還是一直捲
+    _grip_event(dialog.usage_panels["claude"].grip, QEvent.Type.MouseButtonRelease, near_bottom)
+    at = bar.value()
+    qtbot.wait(150)
+    assert bar.value() == at  # 放開就停
 
 
 def test_group_buttons_choose_the_group(qapp) -> None:
