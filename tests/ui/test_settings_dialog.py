@@ -784,6 +784,35 @@ def test_usage_card_drag_scrolls_at_the_edge(setup, qtbot) -> None:
     assert bar.value() == at  # 放開就停
 
 
+def test_kpi_text_is_one_line_and_elided(qapp) -> None:
+    """實測問題：說明文字太長會換成兩行，固定高度的數字卡把第二行切掉。
+    改成每行只顯示一行、太長的結尾用「…」，滑鼠停上去看完整文字。"""
+    from usage_monitor.ui.settings_dialog.usage_page import KpiRow
+    from usage_monitor.ui.usage_vm import KpiVM
+
+    row = KpiRow()
+    long = "用滿 2 個 5h 後才算得出來"
+    row.set_vms((KpiVM("本期被擋", "0 次", "—"), KpiVM("上週同期", "27%", "本期 48%"),
+                 KpiVM("1 個 5h ≈", "—", long)))  # fmt: skip
+    row.resize(360, row.height())
+    row.show()
+    QApplication.processEvents()
+    try:
+        box = row.boxes[2]
+        assert box.detail.text().endswith("…") and box.detail.text() != long
+        assert box.detail.toolTip() == long
+        short = row.boxes[1].detail
+        assert short.text() == "本期 48%" and short.toolTip() == ""
+        for b in row.boxes:  # 三行加起來放得進固定高度
+            needed = sum(w.sizeHint().height() for w in (b.title, b.value, b.detail))
+            assert needed + 8 + 8 + 2 * 2 <= theme.KPI_HEIGHT
+        row.resize(1200, row.height())  # 放寬就顯示完整文字
+        QApplication.processEvents()
+        assert box.detail.text() == long and box.detail.toolTip() == ""
+    finally:
+        row.hide()
+
+
 def test_group_buttons_choose_the_group(qapp) -> None:
     """Antigravity 有兩組以上時標題列有分組切換；點了就送出訊號，選擇只存在記憶體。"""
     from usage_monitor.core.i18n import Lang
