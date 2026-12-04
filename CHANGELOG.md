@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 
 - The Usage page shows this period's pace against an even pace, a projected run-out time (from the last 24 hours) and any early resets, plus three summary cards: times blocked by the 5-hour limit this period, usage at the same point last period, and how much of the long limit one full 5-hour window uses. Services with only a long period (for example a 30-day limit) get used this period, same point last period and the last 8 days instead (ADR 0010)
+- An hour-by-hour heat map of the last 8 days on the Usage page: darker cells mean more of the long limit used, a red line marks time spent at the 5-hour limit, and each day's total turns yellow above an even daily share. Services with a 5-hour limit can switch it to a calendar of 5-hour windows, each filled green/yellow/red as its usage rose. Hover a cell or window for the details
 
 ### Changed
 

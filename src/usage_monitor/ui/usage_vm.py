@@ -75,6 +75,11 @@ class ServiceUsageVM:
     pace_title: str = ""
     pace: PaceVM | None = None
     """None：沒有進行中的長週期（還沒有紀錄，或 Codex 還沒開始用）。"""
+    hours_title: str = ""
+    hours_empty: str = ""
+    heat: HeatVM | None = None
+    calendar: CalendarVM | None = None
+    """None：服務沒有短週期，只畫熱力圖、沒有切換鈕。"""
 
 
 def line_vm(samples: Sequence[Sample], now: datetime, tz: tzinfo | None = None) -> LineVM:
@@ -269,22 +274,22 @@ def _window_runs(short_series: Sequence[Sample]) -> list[list[tuple[Sample, date
     return runs
 
 
+def _blocked_spans(run: Sequence[tuple[Sample, datetime]]) -> list[tuple[datetime, datetime]]:
+    """停在上限的時段：相鄰兩筆都 ≥ 100%（小工具「滿」的判斷）且相隔 ≤ 30 分鐘。"""
+    return [
+        (a.fetched_at, b.fetched_at)
+        for (a, _), (b, _) in pairwise(run)
+        if a.percent >= 100 and b.percent >= 100 and b.fetched_at - a.fetched_at <= BLOCKED_MAX_GAP
+    ]
+
+
 def window_blocks(
     short_series: Sequence[Sample], deltas: Sequence[Point]
 ) -> tuple[WindowBlock, ...]:
     blocks: list[WindowBlock] = []
     for run in _window_runs(short_series):
         first, (last, resets_at) = run[0][0], run[-1]
-        blocked = sum(
-            (
-                b.fetched_at - a.fetched_at
-                for (a, _), (b, _) in pairwise(run)
-                if a.percent >= 100
-                and b.percent >= 100
-                and b.fetched_at - a.fetched_at <= BLOCKED_MAX_GAP
-            ),
-            timedelta(),
-        )
+        blocked = sum((b - a for a, b in _blocked_spans(run)), timedelta())
         lo, hi = first.fetched_at - WINDOW_TAIL, last.fetched_at + timedelta(minutes=1)
         blocks.append(
             WindowBlock(
@@ -531,6 +536,149 @@ def pace_vm(
     )
 
 
+# ── 用量頁改版階段 3：熱力圖、5h 視窗日曆 ──────────────────────────────
+
+HEAT_DAYS = 8
+MIN_HEAT_SCALE = 5.0
+"""熱力圖顏色上限至少 5%：幾天都只用了一點點時，不會因為相對最大值而整片變深。"""
+
+
+@dataclass(frozen=True)
+class HeatVM:
+    days: tuple[str, ...]
+    """8 天的本地日期「11/10」，舊的在前。"""
+    cells: tuple[tuple[float, ...], ...]
+    """[日][時] 長週期增量（%）。"""
+    blocked: tuple[tuple[int, ...], ...]
+    """[日][時] 停在 5h 上限的分鐘數（0–60）；沒有短週期時全 0。"""
+    day_totals: tuple[float, ...]
+    daily_budget: float
+    """平均每天可以用多少：100 ÷ 週期天數（7d → 14.3）。"""
+    scale_max: float
+
+    @property
+    def empty(self) -> bool:
+        return not any(self.day_totals) and not any(any(row) for row in self.blocked)
+
+
+@dataclass(frozen=True)
+class CalendarBar:
+    row: int
+    start: float
+    """當天本地時間的小時數（0–24）；跨午夜的視窗拆成兩段。"""
+    end: float
+    steps: tuple[tuple[float, float], ...]
+    """(小時, 5h %)：畫階梯色塊；這一段開始前已有的數值放在 start。"""
+    blocked: bool
+    tip: str
+
+
+@dataclass(frozen=True)
+class CalendarVM:
+    days: tuple[str, ...]
+    bars: tuple[CalendarBar, ...]
+
+
+def _midnights(now: datetime, tz: tzinfo | None) -> list[datetime]:
+    """最近 HEAT_DAYS 天的本地午夜，再加上明天午夜（最後一列的結束），舊的在前。"""
+    day = now.astimezone(tz).replace(hour=0, minute=0, second=0, microsecond=0)
+    days = [(day + timedelta(days=1, hours=2)).replace(hour=0), day]
+    for _ in range(HEAT_DAYS - 1):
+        # 減一小時再回到午夜：遇到夏令時間也不會偏掉
+        days.append((days[-1] - timedelta(hours=1)).replace(hour=0))
+    return days[::-1]
+
+
+def _row_of(at: datetime, midnights: Sequence[datetime]) -> int | None:
+    for row, (lo, hi) in enumerate(pairwise(midnights)):
+        if lo <= at < hi:
+            return row
+    return None
+
+
+def heat_vm(
+    short_series: Sequence[Sample],
+    long_series: Sequence[Sample],
+    now: datetime,
+    tz: tzinfo | None = None,
+) -> HeatVM:
+    """過去 8 天 × 24 小時：長週期增量與被擋時間（notes 計畫 §5.1）。"""
+    midnights = _midnights(now, tz)
+    cells = [[0.0] * 24 for _ in range(HEAT_DAYS)]
+    blocked = [[0.0] * 24 for _ in range(HEAT_DAYS)]
+    deltas, _ = long_deltas(long_series)
+    for at, percent in deltas:
+        row = _row_of(at, midnights)
+        if row is not None:
+            cells[row][at.astimezone(tz).hour] += percent
+    spans = [span for run in _window_runs(short_series) for span in _blocked_spans(run)]
+    for start, end in spans:
+        cursor = start
+        while cursor < end:
+            local = cursor.astimezone(tz)
+            hour_end = local.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+            stop = min(end, hour_end)
+            row = _row_of(cursor, midnights)
+            if row is not None:
+                blocked[row][local.hour] += (stop - cursor) / timedelta(minutes=1)
+            cursor = stop
+    length = _long_length(long_series, cycles(long_series))
+    return HeatVM(
+        days=tuple(f"{m:%m/%d}" for m in midnights[:-1]),
+        cells=tuple(tuple(row) for row in cells),
+        blocked=tuple(tuple(min(60, round(m)) for m in row) for row in blocked),
+        day_totals=tuple(sum(row) for row in cells),
+        daily_budget=100 / (length / timedelta(days=1)),
+        scale_max=max([MIN_HEAT_SCALE, *(c for row in cells for c in row)]),
+    )
+
+
+def window_calendar_vm(
+    short_series: Sequence[Sample],
+    long_series: Sequence[Sample],
+    now: datetime,
+    tz: tzinfo | None = None,
+    lang: Lang = Lang.ZH_TW,
+) -> CalendarVM:
+    """過去 8 天的每個 5h 視窗：灰框＋5h % 階梯色塊（notes 計畫 §5.2）。"""
+    midnights = _midnights(now, tz)
+    deltas, _ = long_deltas(long_series)
+    period = long_label(_length_label(_long_length(long_series, cycles(long_series))), lang)
+    bars: list[CalendarBar] = []
+    for block in window_blocks(short_series, deltas):
+        start_local = block.start.astimezone(tz)
+        tip = t(
+            lang,
+            "usage_window_tip",
+            start=f"{start_local:%m/%d %H:%M}",
+            end=f"{block.end.astimezone(tz):%H:%M}",
+            peak=percent_text(block.peak),
+            period=period,
+            used=percent_text(block.long_used),
+        )
+        if block.blocked_minutes:
+            minutes = t(lang, "usage_heat_tip_blocked", minutes=block.blocked_minutes)
+            tip = f"{tip} · {minutes}"
+        for row, (lo, hi) in enumerate(pairwise(midnights)):
+            first, last = max(block.start, lo), min(block.end, hi)
+            if first >= last:
+                continue
+
+            def hours(at: datetime, origin: datetime = lo) -> float:
+                return (at - origin) / timedelta(hours=1)
+
+            inside = [(hours(at), p) for at, p in block.steps if first <= at < last]
+            before = [p for at, p in block.steps if at < first]
+            if before and not (inside and inside[0][0] == hours(first)):
+                inside.insert(0, (hours(first), before[-1]))
+            bars.append(
+                CalendarBar(
+                    row, hours(first), hours(last), tuple(inside), block.blocked_minutes > 0, tip
+                )
+            )
+    return CalendarVM(tuple(f"{m:%m/%d}" for m in midnights[:-1]), tuple(bars))
+
+
 def build_service_usage(
     provider: ProviderInfo,
     state: ProviderState | None,
@@ -566,4 +714,8 @@ def build_service_usage(
         kpis=kpi_vm(short, longs, now, has_short, tz, lang) if has_short or has_long else None,
         pace_title=t(lang, "usage_pace_title"),
         pace=pace_vm(longs, now, tz, lang),
+        hours_title=t(lang, "usage_hours_title"),
+        hours_empty=t(lang, "usage_empty_hours", service=provider[1]),
+        heat=heat_vm(short, longs, now, tz),
+        calendar=window_calendar_vm(short, longs, now, tz, lang) if has_short else None,
     )

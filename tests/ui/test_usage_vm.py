@@ -21,6 +21,7 @@ from usage_monitor.ui.usage_vm import (
     cycles,
     default_group,
     groups,
+    heat_vm,
     kpi_vm,
     line_vm,
     long_deltas,
@@ -28,6 +29,7 @@ from usage_monitor.ui.usage_vm import (
     series,
     split_group_label,
     window_blocks,
+    window_calendar_vm,
 )
 
 TPE = timezone(timedelta(hours=8))
@@ -423,3 +425,75 @@ def test_pace_ticks_every_five_days_for_30_day_periods() -> None:
     assert vm is not None
     labels = [label for _, label in vm.ticks]
     assert labels == ["10/16", "10/21", "10/26", "10/31", "11/05", "11/10"]
+
+
+# ── 階段 3：熱力圖、5h 視窗日曆 ──────────────────────────────────────
+
+
+def test_heat_puts_increases_in_local_hours() -> None:
+    """NOW＝台北 11/04 20:00；增量算在本地的日期與小時。"""
+    end = NOW + timedelta(days=3)
+    lo = [
+        long(NOW - timedelta(days=2, hours=1), 10, end),  # 11/02 19:00：換期，+10
+        long(NOW - timedelta(days=2), 17, end),  # 11/02 20:00 +7
+        long(NOW - 12 * H, 20, end),  # 11/04 08:00 +3
+        long(NOW - timedelta(days=9), 1, NOW - timedelta(days=8)),  # 8 天以前：不在圖上
+    ]
+    lo.sort(key=lambda s: s.fetched_at)
+    vm = heat_vm([], lo, NOW, TPE)
+    assert vm.days == ("10/28", "10/29", "10/30", "10/31", "11/01", "11/02", "11/03", "11/04")
+    assert vm.cells[5][19] == 10
+    assert vm.cells[5][20] == 7
+    assert vm.cells[7][8] == 3
+    assert vm.day_totals == (0, 0, 0, 0, 0, 17, 0, 3)
+    assert vm.daily_budget == 100 / 7
+    assert vm.scale_max == 10
+    assert not vm.empty
+    quiet = heat_vm([], [], NOW, TPE)
+    assert quiet.scale_max == 5 and quiet.empty
+
+
+def test_heat_blocked_minutes_split_across_hours_and_days() -> None:
+    """台北 11/03 23:40 到 11/04 00:20 停在上限：拆到兩天的兩個小時。"""
+    start = datetime(2026, 11, 3, 15, 40, tzinfo=UTC)
+    reset = start + 2 * H
+    sh = [short(start + i * 10 * M, 100, reset) for i in range(5)]
+    vm = heat_vm(sh, [], NOW, TPE)
+    assert vm.blocked[6][23] == 20
+    assert vm.blocked[7][0] == 20
+    assert sum(map(sum, vm.blocked)) == 40
+    assert not vm.empty
+
+
+def test_heat_budget_follows_the_period_length() -> None:
+    lo = [Sample("codex", "long", "30d", NOW, 5, NOW + timedelta(days=10))]
+    assert heat_vm([], lo, NOW, TPE).daily_budget == 100 / 30
+
+
+def test_calendar_splits_windows_at_midnight() -> None:
+    """台北 11/03 22:00–11/04 03:00 的視窗：拆成兩段，總長度還是 5 小時。"""
+    reset = datetime(2026, 11, 3, 19, tzinfo=UTC)  # 台北 11/04 03:00
+    sh = [
+        short(reset - timedelta(hours=4, minutes=50), 30, reset),  # 22:10
+        short(reset - 3 * H, 100, reset),  # 00:00
+        short(reset - 2 * H - 50 * M, 100, reset),  # 00:10
+        short(reset - 2 * H, 60, reset),  # 01:00（提前結束前的最後一筆在 02:55）
+        short(reset - 5 * M, 70, reset),
+    ]
+    vm = window_calendar_vm(sh, [], NOW, TPE)
+    first, second = vm.bars
+    assert (first.row, first.start, first.end) == (6, 22, 24)
+    assert (second.row, second.start, second.end) == (7, 0, 3)
+    assert first.steps == ((22 + 10 / 60, 30),)
+    assert second.steps[0] == (0, 100)  # 剛好在午夜的那筆，前面不再墊一個舊值
+    assert window_calendar_vm(sh[:1] + sh[2:], [], NOW, TPE).bars[1].steps[0] == (0, 30)
+    assert first.blocked and second.blocked
+    assert first.tip == "11/03 22:00–03:00 · 最高 100% · 用掉7 天額度 0% · 被擋 10 分"
+
+
+def test_calendar_on_real_history() -> None:
+    sh, lo = series(load_fixture(), "claude")
+    vm = window_calendar_vm(sh, lo, FIXTURE_NOW, TPE, Lang.EN)
+    tips = {b.tip for b in vm.bars}
+    assert "11/14 18:20–23:20 · peak 100% · used 12% of the 7-day limit · blocked 226 min" in tips
+    assert all(0 <= b.start < b.end <= 24 for b in vm.bars)

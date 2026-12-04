@@ -49,6 +49,13 @@ def stylesheet(p: DialogPalette, lang: Lang) -> str:
         background: {p.control}; border: 1px solid {p.card_border}; border-radius: 6px;
     }}
     QLabel#kpiValue {{ font-size: 20px; color: {p.text}; }}
+    QToolButton#segment {{
+        font-size: 12px; padding: 2px 10px; color: {p.text};
+        background: {p.control}; border: 1px solid {p.control_border}; border-radius: 4px;
+    }}
+    QToolButton#segment:checked {{
+        background: {p.accent}; color: {p.accent_text}; border-color: {p.accent};
+    }}
     QLabel#statusOk {{ font-size: 12px; color: {p.ok_text}; }}
     QLabel#statusError {{ font-size: 12px; color: {p.error_text}; }}
     QLabel#switchLabel, QLabel#valueLabel {{ color: {p.text}; }}

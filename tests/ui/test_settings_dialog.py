@@ -461,6 +461,13 @@ def test_usage_page_is_first_and_shows_history(qapp, tmp_path: Path) -> None:
             "本期被擋", "上週同期", "1 個 5h ≈",
         ]  # fmt: skip
         assert panel.pace.vm is not None and panel.pace.vm.now_percent == 50
+        assert panel.heat.isVisible() and not panel.calendar.isVisible()
+        assert panel.view_windows.isVisible()  # 有 5h 才有切換鈕
+        panel.view_windows.click()
+        assert panel.calendar.isVisible() and not panel.heat.isVisible()
+        panel.grab()
+        panel.view_heat.click()
+        assert panel.heat.isVisible()
         panel.grab()  # 畫得出來、不丟例外
 
         controller.clear_history()
@@ -531,3 +538,47 @@ def test_pace_chart_draws_every_part(qapp) -> None:
     row.set_vms((KpiVM("本期被擋", "6 次", "約 11時17分"),) * 3)
     assert row.boxes[2].value.text() == "6 次"
     row.grab()
+
+
+def test_hour_charts_tips_and_long_only_view(qapp) -> None:
+    """熱力圖與 5h 視窗：滑鼠停在格子上有說明；只有長週期的服務沒有切換鈕。"""
+    from PySide6.QtCore import QPointF
+
+    from usage_monitor.core.i18n import Lang
+    from usage_monitor.services.history import Sample
+    from usage_monitor.ui.settings_dialog.charts import HeatChart, WindowCalendarChart
+    from usage_monitor.ui.settings_dialog.usage_page import UsagePanel
+    from usage_monitor.ui.usage_vm import CalendarBar, CalendarVM, HeatVM, build_service_usage
+
+    days = tuple(f"11/{d:02d}" for d in range(10, 18))
+    cells = tuple(tuple(7.0 if (r, h) == (4, 19) else 0.0 for h in range(24)) for r in range(8))
+    blocked = tuple(tuple(60 if (r, h) == (4, 19) else 0 for h in range(24)) for r in range(8))
+    heat = HeatChart(theme.DIALOG_DARK, "", Lang.ZH_TW)
+    heat.resize(24 * 10 + 88, theme.HEAT_HEIGHT)  # 每格 10px 寬
+    heat.set_vm(HeatVM(days, cells, blocked, (0, 0, 0, 0, 7, 0, 0, 0), 100 / 7, 7))
+    row_h = (theme.HEAT_HEIGHT - 22) / 8
+    inside = QPointF(44 + 19 * 10 + 5, 4 + 4.5 * row_h)
+    assert heat.tip_at(inside) == "11/14 19:00–20:00 · +7% · 被擋 60 分"
+    assert heat.tip_at(QPointF(2, 2)) is None
+    heat.grab()
+
+    bar = CalendarBar(4, 18.5, 23.5, ((18.6, 40.0), (20.0, 100.0)), True, "說明")
+    calendar = WindowCalendarChart(theme.DIALOG_LIGHT, "空", Lang.ZH_TW)
+    calendar.resize(heat.size())
+    calendar.set_vm(CalendarVM(days, (bar,)))
+    assert calendar.tip_at(inside) == "說明"
+    assert calendar.tip_at(QPointF(44 + 2 * 10, 4 + 4.5 * row_h)) is None
+    calendar.grab()
+    calendar.set_vm(CalendarVM(days, ()))
+    calendar.grab()  # 空狀態
+
+    end = NOW + timedelta(days=20)
+    samples = [Sample("codex", "long", "30d", NOW - timedelta(hours=1), 5, end)]
+    panel = UsagePanel("Codex", theme.DIALOG_DARK, Lang.ZH_TW)
+    panel.set_vm(build_service_usage(("codex", "Codex"), None, samples, NOW))
+    panel.show()
+    try:
+        assert panel.heat.isVisible() and not panel.calendar.isVisible()
+        assert not panel.view_windows.isVisible()
+    finally:
+        panel.hide()

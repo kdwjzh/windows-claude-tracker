@@ -8,19 +8,21 @@ from __future__ import annotations
 from datetime import datetime
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
-from PySide6.QtWidgets import QWidget
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen
+from PySide6.QtWidgets import QToolTip, QWidget
 
 from usage_monitor.core.i18n import Lang, t
-from usage_monitor.core.levels import Level
+from usage_monitor.core.levels import Level, level_of
 from usage_monitor.ui.theme import (
     CHART_HEIGHT,
+    HEAT_HEIGHT,
+    HEAT_MIN_ALPHA,
     PACE_FUTURE_ALPHA,
     PACE_HEIGHT,
     DialogPalette,
     dialog_levels,
 )
-from usage_monitor.ui.usage_vm import BarVM, LineVM, PaceVM
+from usage_monitor.ui.usage_vm import BarVM, CalendarVM, HeatVM, LineVM, PaceVM
 from usage_monitor.ui.viewmodel import percent_text
 
 _LEFT = 40
@@ -245,4 +247,180 @@ class PaceChart(_Chart):
         if vm.note:
             p.setPen(crit if vm.projected_full is not None or vm.now_percent >= 100 else secondary)
             p.drawText(QRectF(plot.left(), 0, plot.width(), _TOP), _RIGHT_MIDDLE, vm.note)
+        p.end()
+
+
+class _DayGrid(_Chart):
+    """8 天 × 24 小時的格子：左邊日期、下面小時、右邊（熱力圖）當天合計；滑鼠停留顯示說明。"""
+
+    _GRID_LEFT = 44
+    _GRID_RIGHT = 44
+    _GRID_TOP = 4
+    _GRID_BOTTOM = 18
+
+    def __init__(self, palette: DialogPalette, empty_text: str, lang: Lang) -> None:
+        super().__init__(palette, empty_text)
+        self._lang = lang
+        self.setMinimumHeight(HEAT_HEIGHT)
+        self.setMouseTracking(True)
+
+    def set_empty_text(self, text: str) -> None:
+        self._empty_text = text
+        self.update()
+
+    def _plot(self) -> QRectF:
+        return QRectF(
+            self._GRID_LEFT,
+            self._GRID_TOP,
+            self.width() - self._GRID_LEFT - self._GRID_RIGHT,
+            self.height() - self._GRID_TOP - self._GRID_BOTTOM,
+        )
+
+    def _rows(self, p: QPainter, plot: QRectF, days: tuple[str, ...]) -> float:
+        """畫日期與小時刻度，回傳每列高度。"""
+        row_h = plot.height() / max(len(days), 1)
+        p.setPen(QColor(self._palette.text_secondary))
+        for row, day in enumerate(days):
+            box = QRectF(0, plot.top() + row * row_h, self._GRID_LEFT - 6, row_h)
+            p.drawText(box, _RIGHT_MIDDLE, day)
+        for hour in (0, 6, 12, 18, 24):
+            x = plot.left() + plot.width() * hour / 24
+            box = QRectF(x - 14, plot.bottom() + 2, 28, self._GRID_BOTTOM - 2)
+            p.drawText(box, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, str(hour))
+        return row_h
+
+    def cell_at(self, pos: QPointF, rows: int) -> tuple[int, float] | None:
+        """滑鼠位置 → (列, 小時 0–24)；格子外 None。"""
+        plot = self._plot()
+        if not plot.contains(pos) or rows <= 0:
+            return None
+        row = min(int((pos.y() - plot.top()) / (plot.height() / rows)), rows - 1)
+        return row, (pos.x() - plot.left()) / plot.width() * 24
+
+    def tip_at(self, pos: QPointF) -> str | None:
+        raise NotImplementedError
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt 的命名
+        tip = self.tip_at(event.position())
+        if tip:
+            QToolTip.showText(event.globalPosition().toPoint(), tip, self)
+        else:
+            QToolTip.hideText()
+
+
+class HeatChart(_DayGrid):
+    """每小時的長週期增量（越深用越多）、被擋時間（格子底部紅線）、當天合計。"""
+
+    def __init__(self, palette: DialogPalette, empty_text: str, lang: Lang) -> None:
+        super().__init__(palette, empty_text, lang)
+        self.vm: HeatVM | None = None
+
+    def set_vm(self, vm: HeatVM | None) -> None:
+        self.vm = vm
+        self.update()
+
+    def tip_at(self, pos: QPointF) -> str | None:
+        vm = self.vm
+        cell = self.cell_at(pos, len(vm.days)) if vm else None
+        if vm is None or cell is None or vm.empty:
+            return None
+        row, hour_f = cell
+        hour = min(int(hour_f), 23)
+        text = t(
+            self._lang,
+            "usage_heat_tip",
+            day=vm.days[row],
+            hour=f"{hour:02d}",
+            next=f"{hour + 1:02d}",
+            percent=percent_text(vm.cells[row][hour]),
+        )
+        if vm.blocked[row][hour]:
+            text += " · " + t(self._lang, "usage_heat_tip_blocked", minutes=vm.blocked[row][hour])
+        return text
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt 的命名
+        p = self._begin()
+        plot = self._plot()
+        vm = self.vm
+        if vm is None or vm.empty:
+            self._empty(p, plot)
+            p.end()
+            return
+        row_h = self._rows(p, plot, vm.days)
+        cell_w = plot.width() / 24
+        levels = dialog_levels(self._palette)
+        accent = QColor(self._palette.accent)
+        crit = QColor(levels.level_color(Level.CRIT))
+        idle = QColor(self._palette.card_border)
+        p.setPen(Qt.PenStyle.NoPen)
+        for row, values in enumerate(vm.cells):
+            top = plot.top() + row * row_h
+            for hour, value in enumerate(values):
+                rect = QRectF(plot.left() + hour * cell_w + 1, top + 1, cell_w - 2, row_h - 2)
+                color = idle
+                if value > 0:
+                    color = QColor(accent)
+                    ratio = min(value / vm.scale_max, 1.0)
+                    color.setAlpha(round(HEAT_MIN_ALPHA + (255 - HEAT_MIN_ALPHA) * ratio))
+                p.fillRect(rect, color)
+                minutes = vm.blocked[row][hour]
+                if minutes:
+                    p.fillRect(
+                        QRectF(rect.left(), rect.bottom() - 2, rect.width() * minutes / 60, 2),
+                        crit,
+                    )
+        warn = QColor(levels.level_color(Level.WARN))
+        for row, total in enumerate(vm.day_totals):
+            p.setPen(warn if total > vm.daily_budget else QColor(self._palette.text_secondary))
+            box = QRectF(plot.right() + 4, plot.top() + row * row_h, self._GRID_RIGHT - 4, row_h)
+            p.drawText(box, _LEFT_MIDDLE, percent_text(total))
+        p.end()
+
+
+class WindowCalendarChart(_DayGrid):
+    """每個 5h 視窗：灰框（開始到結束），框內依 5h % 畫階梯色塊（綠／黃／紅）。"""
+
+    def __init__(self, palette: DialogPalette, empty_text: str, lang: Lang) -> None:
+        super().__init__(palette, empty_text, lang)
+        self.vm: CalendarVM | None = None
+
+    def set_vm(self, vm: CalendarVM | None) -> None:
+        self.vm = vm
+        self.update()
+
+    def tip_at(self, pos: QPointF) -> str | None:
+        vm = self.vm
+        cell = self.cell_at(pos, len(vm.days)) if vm else None
+        if vm is None or cell is None:
+            return None
+        row, hour = cell
+        return next((b.tip for b in vm.bars if b.row == row and b.start <= hour < b.end), None)
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt 的命名
+        p = self._begin()
+        plot = self._plot()
+        vm = self.vm
+        if vm is None or not vm.bars:
+            self._empty(p, plot)
+            p.end()
+            return
+        row_h = self._rows(p, plot, vm.days)
+        levels = dialog_levels(self._palette)
+
+        def x_of(hour: float) -> float:
+            return plot.left() + plot.width() * min(max(hour, 0.0), 24.0) / 24
+
+        for bar in vm.bars:
+            top = plot.top() + bar.row * row_h + 1
+            inner = row_h - 2
+            p.setPen(Qt.PenStyle.NoPen)
+            ends = [h for h, _ in bar.steps[1:]] + [bar.end]
+            for (start, percent), end in zip(bar.steps, ends, strict=True):
+                height = inner * min(max(percent, 0.0), 100.0) / 100
+                rect = QRectF(x_of(start), top + inner - height, x_of(end) - x_of(start), height)
+                # 對齊像素：相鄰色塊之間才不會有反鋸齒造成的細縫
+                p.fillRect(rect.toAlignedRect(), QColor(levels.level_color(level_of(percent))))
+            p.setPen(QPen(QColor(self._palette.text_secondary), 1))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRect(QRectF(x_of(bar.start), top, x_of(bar.end) - x_of(bar.start), inner))
         p.end()
