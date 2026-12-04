@@ -13,7 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
-- The Usage page lays services out in 1–3 columns depending on the window width, and the dashboard opens larger (1100×760) so two fit side by side. Rows in each card have fixed heights so cards in one row line up
+- The Usage page lays services out in 1–3 columns depending on the window width, and the dashboard opens wider (1100×600) so two fit side by side. Rows in each card have fixed heights so cards in one row line up
 - Usage history also records per-group quotas (Antigravity groups, per-model weekly limits) so the Usage page can follow each group's own reset time (ADR 0010)
 
 ### Removed

@@ -131,7 +131,7 @@ class SettingsDialog(QWidget):
         self._host = host
         self._lang = host.lang
         self.setWindowTitle(t(self._lang, "settings_title"))
-        self.resize(1100, 760)  # 用量頁預設排成兩欄
+        self.resize(1100, 600)  # 用量頁預設排成兩欄；高度照維護者的選擇（2026-12-04）
         self.setMinimumSize(640, 480)
         self._palette = host.dialog_palette()
         self._switches: list[LabeledSwitch] = []

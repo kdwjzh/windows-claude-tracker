@@ -613,7 +613,7 @@ def test_usage_page_default_size_has_two_columns(setup) -> None:
     store.update(lambda s: replace(s, providers=["claude", "codex"]))
     controller.open_settings()
     dialog = dialog_of(controller)
-    assert (dialog.width(), dialog.height()) == (1100, 760)
+    assert (dialog.width(), dialog.height()) == (1100, 600)  # 維護者 2026-12-04 改矮
     QApplication.processEvents()
     assert dialog.usage_grid.columns == 2
     claude, codex = dialog.usage_panels["claude"], dialog.usage_panels["codex"]
