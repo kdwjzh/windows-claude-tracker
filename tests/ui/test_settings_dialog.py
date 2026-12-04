@@ -818,33 +818,50 @@ def test_usage_card_drag_scrolls_at_the_edge(setup, qtbot) -> None:
     assert bar.value() == at  # 放開就停
 
 
-def test_kpi_text_is_one_line_and_elided(qapp) -> None:
+def test_kpi_text_wraps_and_rows_align(qapp, tmp_path: Path) -> None:
     """實測問題：說明文字太長會換成兩行，固定高度的數字卡把第二行切掉。
-    改成每行只顯示一行、太長的結尾用「…」，滑鼠停上去看完整文字。"""
-    from usage_monitor.ui.settings_dialog.usage_page import KpiRow
-    from usage_monitor.ui.usage_vm import KpiVM
-
-    row = KpiRow()
-    long = "用滿 2 個 5h 後才算得出來"
-    row.set_vms((KpiVM("本期被擋", "0 次", "—"), KpiVM("上週同期", "27%", "本期 48%"),
-                 KpiVM("1 個 5h ≈", "—", long)))  # fmt: skip
-    row.resize(360, row.height())
-    row.show()
-    QApplication.processEvents()
+    改成文字換行、數字卡高度跟著需要的行數，同一列的卡片對齊到最高那張（Jimmy 選）。"""
+    store = SettingsStore(tmp_path / "settings.json")
+    store.load()
+    store.update(lambda s: replace(s, language="zh-TW", providers=("claude", "codex")))
+    clock = FakeClock(NOW)
+    history = History(tmp_path / "history.db", clock)
+    states = StateStore()
+    states.subscribe(history.record)
+    controller = Controller(
+        qapp, store, states, CATALOG, clock,
+        refresh=lambda: None, log_file=tmp_path / "monitor.log", on_quit=lambda: None,
+        history=history,
+    )  # fmt: skip
+    controller.start()
     try:
-        box = row.boxes[2]
-        assert box.detail.text().endswith("…") and box.detail.text() != long
-        assert box.detail.toolTip() == long
-        short = row.boxes[1].detail
-        assert short.text() == "本期 48%" and short.toolTip() == ""
-        for b in row.boxes:  # 三行加起來放得進固定高度
-            needed = sum(w.sizeHint().height() for w in (b.title, b.value, b.detail))
-            assert needed + 8 + 8 + 2 * 2 <= theme.KPI_HEIGHT
-        row.resize(1200, row.height())  # 放寬就顯示完整文字
-        QApplication.processEvents()
-        assert box.detail.text() == long and box.detail.toolTip() == ""
+        week = NOW + timedelta(days=3)
+        for pid in ("claude", "codex"):
+            for minutes, percent in ((0, 10), (5, 30)):
+                at = NOW - timedelta(hours=1) + timedelta(minutes=minutes)
+                usage = Usage(Window(True, percent, NOW + timedelta(hours=2), "5h"),
+                              Window(True, 50, week, "7d"), at)  # fmt: skip
+                states.update(ProviderState(pid, usage, None, False, "cli"))
+        controller.open_settings()
+        dialog = dialog_of(controller)
+        dialog.show()
+        for _ in range(3):
+            QApplication.processEvents()
+        claude, codex = dialog.usage_panels["claude"], dialog.usage_panels["codex"]
+        assert dialog.usage_grid.columns == 2
+        wait = "用滿 2 個 5h 後才算得出來"
+        box = claude.kpis.boxes[2]
+        assert box.detail.text() == wait  # 完整文字，不截斷
+        one_line = box.detail.fontMetrics().height()
+        assert box.detail.heightForWidth(box.detail.width()) > one_line * 1.5  # 真的換行了
+        for panel in (claude, codex):  # 每張數字卡都裝得下
+            for b in panel.kpis.boxes:
+                layout = b.layout()
+                assert layout is not None
+                assert layout.totalHeightForWidth(b.width()) <= b.height()
+        assert claude.kpis.height() == codex.kpis.height() > theme.KPI_HEIGHT  # 同一列對齊
     finally:
-        row.hide()
+        controller.shutdown()
 
 
 def test_group_buttons_choose_the_group(qapp) -> None:

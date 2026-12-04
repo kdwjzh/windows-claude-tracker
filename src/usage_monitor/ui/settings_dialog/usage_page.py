@@ -7,14 +7,13 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtGui import QMouseEvent, QResizeEvent
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QHBoxLayout,
     QLabel,
     QMenu,
-    QSizePolicy,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -38,56 +37,33 @@ def _label(text: str, name: str) -> QLabel:
     return label
 
 
-class ElidedLabel(QLabel):
-    """只顯示一行，放不下的結尾用「…」，完整文字放在滑鼠提示裡。
-
-    數字卡高度固定（同一列的卡片才對齊），換行的話第二行會被切掉（2026-12-04 實測）。
-    """
-
-    def __init__(self, name: str) -> None:
-        super().__init__()
-        self.setObjectName(name)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self._full = ""
-
-    def set_full_text(self, text: str) -> None:
-        self._full = text
-        self._elide()
-
-    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt 的命名
-        super().resizeEvent(event)
-        self._elide()
-
-    def _elide(self) -> None:
-        shown = self.fontMetrics().elidedText(
-            self._full, Qt.TextElideMode.ElideRight, self.contentsRect().width()
-        )
-        self.setText(shown)
-        self.setToolTip("" if shown == self._full else self._full)
-
-
 class KpiBox(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.setObjectName("kpi")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        self.title = ElidedLabel("cardSubtitle")
-        self.value = ElidedLabel("kpiValue")
-        self.detail = ElidedLabel("cardSubtitle")
+        self.title = _label("", "cardSubtitle")
+        self.value = _label("", "kpiValue")
+        self.detail = _label("", "cardSubtitle")
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 8, 10, 8)
         lay.setSpacing(2)
         for w in (self.title, self.value, self.detail):
             lay.addWidget(w)
+        lay.addStretch(1)  # 同一列較矮的數字卡也靠上，標題和數字才對齊
 
     def set_vm(self, vm: KpiVM) -> None:
-        self.title.set_full_text(vm.title)
-        self.value.set_full_text(vm.value)
-        self.detail.set_full_text(vm.detail)
+        self.title.setText(vm.title)
+        self.value.setText(vm.value)
+        self.detail.setText(vm.detail)
 
 
 class KpiRow(QWidget):
-    """三張數字卡（只放小工具沒有的資訊）。"""
+    """三張數字卡（只放小工具沒有的資訊）。
+
+    文字會換行；高度由儀表板依實際寬度設定（同一列的卡片對齊到最高那張，至少 KPI_HEIGHT），
+    固定高度會把換行的第二行切掉（2026-12-04 實測）。
+    """
 
     def __init__(self) -> None:
         super().__init__()
@@ -309,6 +285,12 @@ class UsagePanel(QWidget):
         lay = self.status.layout()
         assert lay is not None
         return lay.totalHeightForWidth(self.status.width())
+
+    def kpi_height(self) -> int:
+        """數字卡在現在的寬度下需要多高（至少 KPI_HEIGHT）。"""
+        lay = self.kpis.layout()
+        assert lay is not None
+        return max(KPI_HEIGHT, lay.totalHeightForWidth(self.kpis.width()))
 
     def set_position(self, index: int, count: int) -> None:
         """第幾張（從 0 起）／共幾張：在兩端時對應的選單項目不能按；只有一張就不顯示把手。"""

@@ -529,13 +529,16 @@ class SettingsDialog(QWidget):
         QTimer.singleShot(0, self._align_status)  # 等版面排好、卡片有了實際寬度再量
 
     def _align_status(self) -> None:
-        """目前數字的行數各服務不同（Fable、錯誤訊息）：同一列的卡片對齊到需要最多的那張，
-        下面的圖才會在同一高度；不同列互不影響，不多墊空白。"""
+        """目前數字的行數、數字卡的換行各服務不同（Fable、錯誤訊息、說明文字）：
+        同一列的卡片對齊到需要最多的那張，下面的圖才會在同一高度；不同列互不影響，不多墊空白。"""
         for row in self.usage_grid.rows():
             panels = [card for card in row if isinstance(card, UsagePanel)]
             need = max((p.status_height() for p in panels), default=0)
+            kpi = max((p.kpi_height() for p in panels if p.kpis.isVisibleTo(p)), default=0)
             for panel in panels:
                 panel.status.setMinimumHeight(need)
+                if kpi:
+                    panel.kpis.setFixedHeight(kpi)
 
     def refresh_services(self) -> None:
         enabled = set(self._host.settings.providers)

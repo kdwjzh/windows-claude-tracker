@@ -225,7 +225,7 @@ def dialog_levels(dialog: DialogPalette) -> Palette:
 
 
 KPI_HEIGHT = 78
-"""用量頁數字卡那一列的高度（px）。"""
+"""用量頁數字卡那一列的最低高度（px）；文字換行時由儀表板依實際寬度加高。"""
 HEADER_ROW_HEIGHT = 28
 """用量頁卡片標題列、「熱力圖｜5h 視窗」標題列的高度：有沒有切換鈕都一樣高，兩欄才對齊。"""
 OVERLAY_HEIGHT = 190
