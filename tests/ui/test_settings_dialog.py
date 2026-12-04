@@ -658,6 +658,24 @@ def test_usage_status_rows_align_per_row_to_the_real_height(setup) -> None:
     assert panels["claude"].status.minimumHeight() == need("claude")
 
 
+def test_plan_badge_is_compact(setup) -> None:
+    """實測問題：方案標籤被標題列撐成整列高，外框比文字大很多。"""
+    controller, _, states = setup
+    week = NOW + timedelta(days=3)
+    usage = Usage(Window(True, 10, NOW + timedelta(hours=2), "5h"), Window(True, 50, week, "7d"),
+                  NOW, plan="Pro")  # fmt: skip
+    states.update(ProviderState("claude", usage, None, False, "cli"))
+    controller.open_settings()
+    dialog = dialog_of(controller)
+    dialog.show()
+    QApplication.processEvents()
+    panel = dialog.usage_panels["claude"]
+    badge, title = panel.badge, panel.title
+    assert badge.isVisible() and badge.text() == "PRO"
+    assert badge.height() == theme.USAGE_BADGE_HEIGHT < theme.HEADER_ROW_HEIGHT
+    assert abs(badge.geometry().center().y() - title.geometry().center().y()) <= 1  # 垂直置中
+
+
 def _card_order(dialog: SettingsDialog) -> list[str]:
     return [pid for pid, _ in dialog.usage_grid._cards]  # pyright: ignore[reportPrivateUsage]
 

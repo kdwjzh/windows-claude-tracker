@@ -26,7 +26,13 @@ from usage_monitor.ui.settings_dialog.charts import (
     PaceChart,
     WindowCalendarChart,
 )
-from usage_monitor.ui.theme import HEADER_ROW_HEIGHT, KPI_HEIGHT, DialogPalette, dialog_levels
+from usage_monitor.ui.theme import (
+    HEADER_ROW_HEIGHT,
+    KPI_HEIGHT,
+    USAGE_BADGE_HEIGHT,
+    DialogPalette,
+    dialog_levels,
+)
 from usage_monitor.ui.usage_vm import KpiVM, ServiceUsageVM
 
 
@@ -176,7 +182,8 @@ class UsagePanel(QWidget):
         self.grip = DragGrip(t(lang, "usage_drag_hint"))
         tl.addWidget(self.grip)
         tl.addWidget(self.title)
-        tl.addWidget(self.badge)
+        self.badge.setFixedHeight(USAGE_BADGE_HEIGHT)
+        tl.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignVCenter)
         tl.addStretch(1)
         tl.addWidget(self.groups_box)
         self.order_menu = QMenu(self)
