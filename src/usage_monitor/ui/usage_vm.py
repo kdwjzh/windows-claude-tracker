@@ -11,12 +11,14 @@ from datetime import datetime, timedelta, tzinfo
 from itertools import pairwise
 from typing import Literal
 
+from usage_monitor.core import timefmt
 from usage_monitor.core.i18n import Lang, t
 from usage_monitor.core.levels import Level, level_of
 from usage_monitor.core.models import ProviderState
 from usage_monitor.services.history import Sample
 from usage_monitor.ui.viewmodel import (
     DEFAULT_LABELS,
+    EMPTY,
     HoverLineVM,
     ProviderInfo,
     build_column,
@@ -68,6 +70,11 @@ class ServiceUsageVM:
     bars_title: str
     bars: tuple[BarVM, ...]
     average: str | None
+    kpis: tuple[KpiVM, ...] | None = None
+    """None：服務沒回報任何週期也沒有紀錄（Claude Free、Antigravity 沒開過），不畫。"""
+    pace_title: str = ""
+    pace: PaceVM | None = None
+    """None：沒有進行中的長週期（還沒有紀錄，或 Codex 還沒開始用）。"""
 
 
 def line_vm(samples: Sequence[Sample], now: datetime, tz: tzinfo | None = None) -> LineVM:
@@ -118,36 +125,6 @@ def average_text(bars: Sequence[BarVM], lang: Lang = Lang.ZH_TW) -> str | None:
     if len(done) < MIN_AVERAGE_CYCLES:
         return None
     return t(lang, "usage_average", n=len(done), percent=percent_text(sum(done) / len(done)))
-
-
-def build_service_usage(
-    provider: ProviderInfo,
-    state: ProviderState | None,
-    samples: Sequence[Sample],
-    now: datetime,
-    tz: tzinfo | None = None,
-    lang: Lang = Lang.ZH_TW,
-) -> ServiceUsageVM:
-    hover = build_column(provider, state, now, tz, lang).hover
-    usage = state.usage if state is not None else None
-    session_label = (usage.session.label if usage else None) or DEFAULT_LABELS[0]
-    long_labels = [s.label for s in samples if s.window == "long" and s.label]
-    long = (usage.long.label if usage else None) or (long_labels[-1] if long_labels else None)
-    bars = cycle_bars(samples, now, tz, lang)
-    line = line_vm(samples, now, tz)
-    reports_session = usage is not None and usage.session.available
-    return ServiceUsageVM(
-        provider_id=provider[0],
-        title=provider[1],
-        lines=hover.lines,
-        error=hover.error,
-        line_title=t(lang, "usage_line_title", period=long_label(session_label, lang)),
-        line=line,
-        show_line=reports_session or bool(line.segments),
-        bars_title=t(lang, "usage_bars_title", period=long_label(long or DEFAULT_LABELS[1], lang)),
-        bars=bars,
-        average=average_text(bars, lang),
-    )
 
 
 # ── 用量頁改版（notes 計畫 §2）：資料序列、長週期增量、5h 視窗、每期累積 ──────────
@@ -351,3 +328,242 @@ def cycles(long_series: Sequence[Sample]) -> tuple[Cycle, ...]:
             points.append(((b.fetched_at - start) / timedelta(hours=1), total))
         out.append(Cycle(start, key, tuple(points)))
     return tuple(out)
+
+
+# ── 用量頁改版階段 2：數字卡、本期配速 ────────────────────────────────
+
+PROJECTION_WINDOW = timedelta(hours=24)
+"""推估用完時間：用最近 24 小時的增量算速度。"""
+MIN_PROJECTION_DATA = timedelta(hours=1)
+"""最近 24 小時的紀錄涵蓋不到 1 小時就不推估（剛開機、剛開始記錄）。"""
+PER_WINDOW_SPAN = timedelta(days=14)
+MIN_FULL_WINDOWS = 2
+RECENT_SPAN = timedelta(days=8)
+
+
+@dataclass(frozen=True)
+class KpiVM:
+    title: str
+    value: str
+    detail: str
+
+
+@dataclass(frozen=True)
+class PaceVM:
+    start: datetime
+    end: datetime
+    segments: tuple[tuple[Point, ...], ...]
+    """API 用量（與小工具相同），遇到提前重置就斷段。"""
+    early_resets: tuple[EarlyReset, ...]
+    now: datetime
+    now_percent: float
+    time_progress: float
+    """0–1。"""
+    projected_full: datetime | None
+    note: str | None
+    ticks: tuple[tuple[datetime, str], ...]
+
+
+def _current(all_cycles: Sequence[Cycle], now: datetime) -> Cycle | None:
+    """進行中的那一期（重置時間還沒到）。"""
+    return next((c for c in reversed(all_cycles) if c.start <= now < c.end), None)
+
+
+def _total_at(cycle: Cycle, hours: float) -> float | None:
+    """這一期經過 `hours` 小時時的實際累積；那時還沒有紀錄時 None。"""
+    before = [total for h, total in cycle.points if h <= hours]
+    return before[-1] if before else None
+
+
+def _length_label(length: timedelta) -> str:
+    """週期長度 → 「7d」「30d」「5h」（給 long_label 轉成文字）。"""
+    if length % timedelta(days=1):
+        return f"{int(length / timedelta(hours=1))}h"
+    return f"{length.days}d"
+
+
+def _long_length(long_series: Sequence[Sample], all_cycles: Sequence[Cycle]) -> timedelta:
+    if all_cycles:
+        return all_cycles[-1].end - all_cycles[-1].start
+    return _period_length(long_series[-1].label if long_series else None, ())
+
+
+def _same_time_kpi(
+    all_cycles: Sequence[Cycle], current: Cycle | None, now: datetime, week: bool, lang: Lang
+) -> KpiVM:
+    title = t(lang, "usage_kpi_same_time_week" if week else "usage_kpi_same_time")
+    earlier = [c for c in all_cycles if current is not None and c.end <= current.start]
+    then = (
+        _total_at(earlier[-1], (now - current.start) / timedelta(hours=1))
+        if earlier and current is not None
+        else None
+    )
+    if then is None or current is None:
+        return KpiVM(title, EMPTY, t(lang, "usage_kpi_no_previous"))
+    detail = t(lang, "usage_kpi_same_time_detail", percent=percent_text(current.points[-1][1]))
+    return KpiVM(title, percent_text(then), detail)
+
+
+def kpi_vm(
+    short_series: Sequence[Sample],
+    long_series: Sequence[Sample],
+    now: datetime,
+    has_short: bool,
+    tz: tzinfo | None = None,
+    lang: Lang = Lang.ZH_TW,
+) -> tuple[KpiVM, KpiVM, KpiVM]:
+    """三張數字卡：只放小工具沒有的資訊（notes 計畫 §4.1）。"""
+    all_cycles = cycles(long_series)
+    current = _current(all_cycles, now)
+    deltas, _ = long_deltas(long_series)
+    length = _long_length(long_series, all_cycles)
+    period = long_label(_length_label(length), lang)
+    same = _same_time_kpi(all_cycles, current, now, length == timedelta(days=7), lang)
+    if has_short:
+        blocks = [b for b in window_blocks(short_series, deltas) if b.blocked_minutes]
+        mine = [b for b in blocks if current is not None and b.end > current.start]
+        minutes = sum(b.blocked_minutes for b in mine)
+        blocked = KpiVM(
+            t(lang, "usage_kpi_blocked"),
+            t(lang, "usage_kpi_blocked_value", n=len(mine)),
+            t(lang, "usage_kpi_blocked_detail", time=timefmt.countdown(
+                now + timedelta(minutes=minutes), now, lang
+            )) if mine else EMPTY,
+        )  # fmt: skip
+        full = [b.long_used for b in blocks if b.end > now - PER_WINDOW_SPAN]
+        title = t(lang, "usage_kpi_per_window")
+        per_window = (
+            KpiVM(
+                title,
+                percent_text(sum(full) / len(full)),
+                t(lang, "usage_kpi_per_window_detail", period=period),
+            )
+            if len(full) >= MIN_FULL_WINDOWS
+            else KpiVM(title, EMPTY, t(lang, "usage_kpi_per_window_wait"))
+        )
+        return blocked, same, per_window
+    used = KpiVM(
+        t(lang, "usage_kpi_used"),
+        percent_text(long_series[-1].percent) if long_series else EMPTY,
+        t(lang, "usage_kpi_time_progress", percent=percent_text(
+            100 * (now - current.start) / (current.end - current.start)
+        )) if current is not None else EMPTY,
+    )  # fmt: skip
+    recent = sum(p for at, p in deltas if at > now - RECENT_SPAN)
+    return (
+        used,
+        same,
+        KpiVM(
+            t(lang, "usage_kpi_recent"),
+            percent_text(recent),
+            t(lang, "usage_kpi_per_window_detail", period=period),
+        ),
+    )
+
+
+def _pace_ticks(
+    start: datetime, end: datetime, tz: tzinfo | None
+) -> tuple[tuple[datetime, str], ...]:
+    """7 天週期每天午夜一個刻度；更長的週期每 5 天一個。"""
+    step = 1 if end - start <= timedelta(days=7) else 5
+    ticks: list[tuple[datetime, str]] = []
+    day = start.astimezone(tz).replace(hour=0, minute=0, second=0, microsecond=0)
+    i = 0
+    while day <= end:
+        if day >= start:
+            if i % step == 0:
+                ticks.append((day, f"{day:%m/%d}"))
+            i += 1
+        day = (day + timedelta(days=1, hours=2)).replace(hour=0)  # 夏令時間也不會偏掉
+    return tuple(ticks)
+
+
+def pace_vm(
+    long_series: Sequence[Sample],
+    now: datetime,
+    tz: tzinfo | None = None,
+    lang: Lang = Lang.ZH_TW,
+) -> PaceVM | None:
+    """本期的 API 用量走勢與用完時間推估（notes 計畫 §4.2）。"""
+    current = _current(cycles(long_series), now)
+    if current is None:
+        return None
+    items = [s for s, key in _periods(long_series) if key == current.end]
+    segments: list[list[Point]] = [[]]
+    resets: list[EarlyReset] = []
+    prev: Sample | None = None
+    for s in items:
+        if prev is not None and s.percent < prev.percent:
+            resets.append(EarlyReset(s.fetched_at, prev.percent, s.percent))
+            segments.append([])
+        segments[-1].append((s.fetched_at, s.percent))
+        prev = s
+    now_percent = items[-1].percent
+    progress = min(1.0, max(0.0, (now - current.start) / (current.end - current.start)))
+
+    projected: datetime | None = None
+    note: str | None = None
+    recorded = [s.fetched_at for s in long_series if now - PROJECTION_WINDOW < s.fetched_at <= now]
+    deltas, _ = long_deltas(long_series)
+    rate = sum(p for at, p in deltas if now - PROJECTION_WINDOW < at <= now) / (
+        PROJECTION_WINDOW / timedelta(hours=1)
+    )
+    if now_percent >= 100:
+        note = t(lang, "usage_pace_used_up")
+    elif recorded and recorded[-1] - recorded[0] >= MIN_PROJECTION_DATA and rate > 0:
+        full = now + timedelta(hours=(100 - now_percent) / rate)
+        if full < current.end:
+            projected = full
+            note = t(lang, "usage_pace_full_at", time=f"{full.astimezone(tz):%m/%d %H:%M}")
+        else:
+            note = t(lang, "usage_pace_enough")
+    return PaceVM(
+        start=current.start,
+        end=current.end,
+        segments=tuple(tuple(seg) for seg in segments),
+        early_resets=tuple(resets),
+        now=now,
+        now_percent=now_percent,
+        time_progress=progress,
+        projected_full=projected,
+        note=note,
+        ticks=_pace_ticks(current.start, current.end, tz),
+    )
+
+
+def build_service_usage(
+    provider: ProviderInfo,
+    state: ProviderState | None,
+    samples: Sequence[Sample],
+    now: datetime,
+    tz: tzinfo | None = None,
+    lang: Lang = Lang.ZH_TW,
+) -> ServiceUsageVM:
+    hover = build_column(provider, state, now, tz, lang).hover
+    usage = state.usage if state is not None else None
+    session_label = (usage.session.label if usage else None) or DEFAULT_LABELS[0]
+    long_labels = [s.label for s in samples if s.window == "long" and s.label]
+    long = (usage.long.label if usage else None) or (long_labels[-1] if long_labels else None)
+    bars = cycle_bars(samples, now, tz, lang)
+    line = line_vm(samples, now, tz)
+    reports_session = usage is not None and usage.session.available
+    group = default_group(samples) if provider[0] in GROUPED_PROVIDERS else None
+    short, longs = series(samples, provider[0], group)
+    grouped = provider[0] in GROUPED_PROVIDERS
+    has_short = bool(short) or (reports_session and not grouped)
+    has_long = bool(longs) or (usage is not None and usage.long.available)
+    return ServiceUsageVM(
+        provider_id=provider[0],
+        title=provider[1],
+        lines=hover.lines,
+        error=hover.error,
+        line_title=t(lang, "usage_line_title", period=long_label(session_label, lang)),
+        line=line,
+        show_line=reports_session or bool(line.segments),
+        bars_title=t(lang, "usage_bars_title", period=long_label(long or DEFAULT_LABELS[1], lang)),
+        bars=bars,
+        average=average_text(bars, lang),
+        kpis=kpi_vm(short, longs, now, has_short, tz, lang) if has_short or has_long else None,
+        pace_title=t(lang, "usage_pace_title"),
+        pace=pace_vm(longs, now, tz, lang),
+    )

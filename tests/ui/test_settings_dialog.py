@@ -456,6 +456,11 @@ def test_usage_page_is_first_and_shows_history(qapp, tmp_path: Path) -> None:
         assert [b.label for b in panel.bars.bars] == ["本期"]
         assert "5 小時  30%" in panel.current.text()
         assert not panel.average.isVisible()
+        assert panel.kpis.isVisible() and panel.pace.isVisible()
+        assert [box.title.text() for box in panel.kpis.boxes] == [
+            "本期被擋", "上週同期", "1 個 5h ≈",
+        ]  # fmt: skip
+        assert panel.pace.vm is not None and panel.pace.vm.now_percent == 50
         panel.grab()  # 畫得出來、不丟例外
 
         controller.clear_history()
@@ -492,3 +497,37 @@ def test_tray_icon_auto_follows_the_service_in_use(setup) -> None:
     push("codex", 8, 5)
     tray_vm = controller.tray._vm  # pyright: ignore[reportPrivateUsage]
     assert tray_vm.bars[0] is not None and tray_vm.bars[0].percent == 8
+
+
+def test_pace_chart_draws_every_part(qapp) -> None:
+    """配速圖：提前重置、推估線、說明文字、沒有資料時的空狀態都畫得出來。"""
+    from usage_monitor.core.i18n import Lang
+    from usage_monitor.ui.settings_dialog.charts import PaceChart
+    from usage_monitor.ui.settings_dialog.usage_page import KpiRow
+    from usage_monitor.ui.usage_vm import EarlyReset, KpiVM, PaceVM
+
+    h = timedelta(hours=1)
+    vm = PaceVM(
+        start=NOW - 96 * h,
+        end=NOW + 72 * h,
+        segments=(((NOW - 90 * h, 40.0), (NOW - 50 * h, 55.0)), ((NOW - 49 * h, 9.0),)),
+        early_resets=(EarlyReset(NOW - 49 * h, 55, 9),),
+        now=NOW,
+        now_percent=94,
+        time_progress=96 / 168,
+        projected_full=NOW + 7 * h,
+        note="≈ 11/18 05:00 用完",
+        ticks=((NOW - 72 * h, "11/14"),),
+    )
+    chart = PaceChart(theme.DIALOG_DARK, "還沒有紀錄", Lang.ZH_TW)
+    chart.resize(500, theme.PACE_HEIGHT)
+    for value in (vm, None):
+        chart.set_vm(value)
+        chart.grab()
+    chart.set_palette(theme.DIALOG_LIGHT)
+    chart.set_vm(replace(vm, segments=((),), projected_full=None, note=None))
+    chart.grab()
+    row = KpiRow()
+    row.set_vms((KpiVM("本期被擋", "6 次", "約 11時17分"),) * 3)
+    assert row.boxes[2].value.text() == "6 次"
+    row.grab()

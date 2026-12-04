@@ -221,3 +221,7 @@ def dialog_levels(dialog: DialogPalette) -> Palette:
 
 
 CHART_HEIGHT = 150
+PACE_HEIGHT = 180
+"""用量頁「本期配速」圖的高度（px）。"""
+PACE_FUTURE_ALPHA = 28
+"""配速圖「現在」之後那一段的淡底（0–255）。"""

@@ -14,14 +14,17 @@ from usage_monitor.ui.usage_vm import (
     MAX_CYCLES,
     BarVM,
     EarlyReset,
+    KpiVM,
     average_text,
     build_service_usage,
     cycle_bars,
     cycles,
     default_group,
     groups,
+    kpi_vm,
     line_vm,
     long_deltas,
+    pace_vm,
     series,
     split_group_label,
     window_blocks,
@@ -317,3 +320,106 @@ def test_real_history_matches_hand_count() -> None:
     assert len(blocked) == 7
     assert sum(b.blocked_minutes for b in blocked) == 723
     assert all(11 <= b.long_used <= 15 for b in blocked)
+
+
+# ── 階段 2：數字卡、本期配速 ─────────────────────────────────────────
+
+FIXTURE_NOW = datetime(2026, 11, 17, 14, 16, tzinfo=UTC)  # 台北 22:16
+
+
+def test_kpis_on_real_history_zh_and_en() -> None:
+    sh, lo = series(load_fixture(), "claude")
+    assert kpi_vm(sh, lo, FIXTURE_NOW, True, TPE) == (
+        KpiVM("本期被擋", "6 次", "約 11時17分"),
+        KpiVM("上週同期", "10%", "本期 140%"),
+        KpiVM("1 個 5h ≈", "12%", "7 天額度"),
+    )
+    assert kpi_vm(sh, lo, FIXTURE_NOW, True, TPE, Lang.EN) == (
+        KpiVM("Blocked this period", "6 times", "About 11h 17m"),
+        KpiVM("Same time last week", "10%", "This period 140%"),
+        KpiVM("One full 5h ≈", "12%", "of the 7-day limit"),
+    )
+
+
+def test_kpis_without_enough_history() -> None:
+    end = NOW + timedelta(days=3)
+    sh = [short(NOW - H, 100, NOW + H), short(NOW - 50 * M, 100, NOW + H)]
+    lo = [long(NOW - H, 40, end), long(NOW, 41, end)]
+    assert kpi_vm(sh, lo, NOW, True, TPE) == (
+        KpiVM("本期被擋", "1 次", "約 10分"),
+        KpiVM("上週同期", "—", "還沒有上一期紀錄"),
+        KpiVM("1 個 5h ≈", "—", "用滿 2 個 5h 後才算得出來"),
+    )
+    assert kpi_vm([], [], NOW, True, TPE)[0] == KpiVM("本期被擋", "0 次", "—")
+
+
+def test_kpis_for_long_only_services() -> None:
+    """Codex Free 只有 30 天：本期已用、上期同期、最近 8 天。"""
+    first_end = NOW - timedelta(days=15)
+    end = NOW + timedelta(days=15)  # 本期過了一半
+    lo = [
+        Sample("codex", "long", "30d", NOW - timedelta(days=35), 10, first_end),
+        Sample("codex", "long", "30d", NOW - timedelta(days=31), 30, first_end),
+        Sample("codex", "long", "30d", NOW - timedelta(days=15), 4, end),
+        Sample("codex", "long", "30d", NOW - timedelta(days=1), 20, end),
+        Sample("codex", "long", "30d", NOW, 25, end),
+    ]
+    assert kpi_vm([], lo, NOW, False, TPE) == (
+        KpiVM("本期已用", "25%", "時間過了 50%"),
+        KpiVM("上期同期", "30%", "本期 25%"),
+        KpiVM("最近 8 天", "21%", "30 天額度"),
+    )
+    assert kpi_vm([], [], NOW, False, TPE, Lang.EN) == (
+        KpiVM("Used this period", "—", "—"),
+        KpiVM("Same time last week", "—", "No earlier period yet"),
+        KpiVM("Last 8 days", "0%", "of the 7-day limit"),
+    )
+
+
+def pace_series(*points: tuple[float, float]) -> list[Sample]:
+    """(幾小時前, %)，同一期（3 天後重置）。"""
+    end = NOW + timedelta(days=3)
+    return [long(NOW - timedelta(hours=h), p, end) for h, p in points]
+
+
+def test_pace_projects_run_out_time() -> None:
+    vm = pace_vm(pace_series((24, 40), (12, 52), (0, 64)), NOW, TPE)
+    assert vm is not None
+    assert vm.start == NOW - timedelta(days=4)
+    assert vm.time_progress == 4 / 7
+    assert vm.now_percent == 64
+    assert vm.projected_full == NOW + timedelta(hours=36)  # 24 小時用了 24% → 還要 36 小時
+    assert vm.note == "≈ 11/06 08:00 用完"
+    assert [label for _, label in vm.ticks][:2] == ["11/01", "11/02"]
+
+
+def test_pace_lasts_until_reset_or_used_up() -> None:
+    enough = pace_vm(pace_series((23, 10), (0, 12)), NOW, TPE, Lang.EN)
+    assert enough is not None and enough.projected_full is None
+    assert enough.note == "At this rate it lasts until the reset"
+    used = pace_vm(pace_series((2, 99), (0, 100)), NOW, TPE)
+    assert used is not None and used.note == "已用完"
+
+
+def test_pace_needs_an_hour_of_recent_history() -> None:
+    old = pace_vm(pace_series((48, 10), (30, 20), (0.5, 40), (0, 45)), NOW, TPE)
+    assert old is not None and old.note is None and old.projected_full is None
+    flat = pace_vm(pace_series((5, 30), (0, 30)), NOW, TPE)
+    assert flat is not None and flat.note is None
+    assert pace_vm([], NOW, TPE) is None
+
+
+def test_pace_breaks_at_early_reset() -> None:
+    vm = pace_vm(pace_series((5, 55), (4, 60), (3, 9), (0, 20)), NOW, TPE)
+    assert vm is not None
+    assert [len(seg) for seg in vm.segments] == [2, 2]
+    assert vm.early_resets == (EarlyReset(NOW - 3 * H, 60, 9),)
+    assert vm.now_percent == 20
+
+
+def test_pace_ticks_every_five_days_for_30_day_periods() -> None:
+    end = NOW + timedelta(days=10)
+    vm = pace_vm([Sample("codex", "long", "30d", NOW, 5, end)], NOW, TPE)
+    assert vm is not None
+    labels = [label for _, label in vm.ticks]
+    assert labels == ["10/16", "10/21", "10/26", "10/31", "11/05", "11/10"]

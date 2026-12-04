@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- The Usage page shows this period's pace against an even pace, a projected run-out time (from the last 24 hours) and any early resets, plus three summary cards: times blocked by the 5-hour limit this period, usage at the same point last period, and how much of the long limit one full 5-hour window uses. Services with only a long period (for example a 30-day limit) get used this period, same point last period and the last 8 days instead (ADR 0010)
+
 ### Changed
 
 - Usage history also records per-group quotas (Antigravity groups, per-model weekly limits) so the Usage page can follow each group's own reset time (ADR 0010)
