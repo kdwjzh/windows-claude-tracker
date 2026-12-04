@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-04
+
+Redesigns the dashboard's Usage page around what you actually used: this period's pace, when you used it and hit the 5-hour limit, and how it compares with earlier periods, with early resets counted. Cards sit side by side and can be reordered. From v2.0.0, use Settings → About → "Update now".
+
 ### Added
 
 - Drag a card's handle, or use its "⋯" menu, to reorder services on the Usage page. The order is saved and only affects the Usage page; the widget and tray keep their order
