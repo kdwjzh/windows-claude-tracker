@@ -1,6 +1,7 @@
 """用量歷史紀錄：每次成功輪詢記一筆到 sqlite3（%APPDATA%\\MyUsageMonitor\\history.db）。
 
 - 只存服務、週期、百分比、時間與重置時間；不存 token、帳號或任何對話內容
+- Usage.scoped 也各記一筆（window="scoped"）：Antigravity 各分組有自己的重置時間，用量頁要分組追蹤
 - 訂閱 StateStore（在輪詢執行緒上呼叫）；失敗或資料過期（stale）時不記，避免重複
 - 保留 RETENTION_DAYS 天，每次寫入時順便刪掉更舊的
 - 任何資料庫錯誤只記 log，不影響輪詢；「清除歷史紀錄」直接刪檔，檔案壞掉也能藉此恢復
@@ -40,7 +41,8 @@ CREATE INDEX IF NOT EXISTS samples_by_time ON samples (provider, fetched_at);
 class Sample:
     provider_id: str
     window: str
-    """"session"（短週期）或 "long"（7d／30d）。"""
+    """"session"（短週期）、"long"（7d／30d）或 "scoped"（Usage.scoped 的分組／模型額度，
+    label 是它的名稱）。"""
     label: str | None
     fetched_at: datetime
     percent: float
@@ -82,7 +84,11 @@ class History:
         rows = [
             (state.provider_id, name, w.label, _ts(usage.fetched_at), w.percent,
              _ts(w.resets_at) if w.resets_at else None)
-            for name, w in (("session", usage.session), ("long", usage.long))
+            for name, w in (
+                ("session", usage.session),
+                ("long", usage.long),
+                *(("scoped", s) for s in usage.scoped),
+            )
             if w.available
         ]  # fmt: skip
         cutoff = _ts(self._clock.now() - timedelta(days=RETENTION_DAYS))

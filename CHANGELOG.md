@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- Usage history also records per-group quotas (Antigravity groups, per-model weekly limits) so the Usage page can follow each group's own reset time (ADR 0010)
+
 ## [2.2.0] - 2026-11-23
 
 Adds Antigravity as a third service you can monitor, and explains Claude Free accounts instead of showing a sign-in error. From v2.0.0, use Settings → About → "Update now".

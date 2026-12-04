@@ -49,7 +49,7 @@ The Microsoft Store version of Claude Desktop moved its data to `%LOCALAPPDATA%\
 | Single instance | Named mutex `Local\MyUsageMonitor_SingleInstance` | |
 | Show/hide shortcut | `Ctrl+Alt+U` by default, changeable in Settings; a failed registration is reported | Still usable if it clashes with other software |
 | Settings / log location | `%APPDATA%\MyUsageMonitor\settings.json`, `monitor.log` (RotatingFileHandler 1 MB × 2) | |
-| Usage history | `%APPDATA%\MyUsageMonitor\history.db` (stdlib `sqlite3`): one row per reported window per successful poll (service, `session`/`long`, label, `fetched_at`, percent, `resets_at`), kept 90 days; errors and stale states are not recorded; any database error is only logged; "Clear usage history" deletes the file (added 2026-11-04) | Feeds the dashboard's Usage page; only numbers and times, nothing that identifies the account |
+| Usage history | `%APPDATA%\MyUsageMonitor\history.db` (stdlib `sqlite3`): one row per reported window per successful poll (service, `session`/`long`/`scoped`, label, `fetched_at`, percent, `resets_at`), kept 90 days; errors and stale states are not recorded; any database error is only logged; "Clear usage history" deletes the file (added 2026-11-04). `scoped` rows hold each reported `Usage.scoped` window (Antigravity groups, per-model limits) with its label, so the Usage page can follow each group's own reset time (added 2026-12-04, ADR 0010) | Feeds the dashboard's Usage page; only numbers and times, nothing that identifies the account |
 | Settings format | JSON with `schema_version`; newer versions migrate old settings automatically | New fields don't break old settings files |
 | Quality tools | `ruff` (lint + format), `pyright`, `import-linter`, `pytest` (with `pytest-qt`, `pytest-cov`), `pre-commit` + `gitleaks` | See §5.4 |
 | Version control | **Public** GitHub repo `https://github.com/kdwjzh/windows-claude-tracker`, default branch `main`. Never commit tokens, personal paths, account details or screenshots; `.gitignore` excludes `settings.json`, `*.log`, `dist/`, `build/`; `gitleaks` in `pre-commit` scans for secrets before each commit | Anyone can see the full history |
@@ -456,7 +456,7 @@ windows_Claude-usage-monitor/
 │  │
 │  └─ diagnose.py              diagnostics checks: report_text() for the app window, main() for python -m (+ --dump-response)
 └─ tests/
-   ├─ fixtures/                anonymized API response samples (no tokens)
+   ├─ fixtures/                anonymized API response samples (no tokens); history/ holds real usage history (times and percentages only)
    ├─ fakes.py                 FakeTransport, FakeClock, FakeProvider, FakeCredentialSource
    ├─ core/                    mirrors the src layout
    ├─ providers/

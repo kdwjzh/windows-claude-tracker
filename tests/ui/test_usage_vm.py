@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import csv
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
 
 from usage_monitor.core.i18n import Lang
 from usage_monitor.core.levels import Level
@@ -11,10 +13,18 @@ from usage_monitor.services.history import Sample
 from usage_monitor.ui.usage_vm import (
     MAX_CYCLES,
     BarVM,
+    EarlyReset,
     average_text,
     build_service_usage,
     cycle_bars,
+    cycles,
+    default_group,
+    groups,
     line_vm,
+    long_deltas,
+    series,
+    split_group_label,
+    window_blocks,
 )
 
 TPE = timezone(timedelta(hours=8))
@@ -112,3 +122,198 @@ def test_build_service_usage_without_state_uses_history_label() -> None:
     assert not vm.show_line
     assert vm.line_title == "5-hour usage, last 7 days"
     assert vm.bars_title == "Peak usage per 30-day period"
+
+
+# ── 用量頁改版：資料層 ──────────────────────────────────────────────
+
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "history" / "claude_2026-11.csv"
+H = timedelta(hours=1)
+M = timedelta(minutes=1)
+
+
+def short(at: datetime, percent: float, resets_at: datetime | None) -> Sample:
+    return Sample("claude", "session", "5h", at, percent, resets_at)
+
+
+def scoped(at: datetime, label: str, percent: float, resets_at: datetime) -> Sample:
+    return Sample("antigravity", "scoped", label, at, percent, resets_at)
+
+
+def test_split_group_label() -> None:
+    assert split_group_label("Gem") == ("Gem", "long")
+    assert split_group_label("C/G") == ("C/G", "long")
+    assert split_group_label("Gem 5h") == ("Gem", "session")
+    assert split_group_label("C/G 7d") == ("C/G", "long")
+    assert split_group_label("Argon 7d") == ("Argon", "long")
+    assert split_group_label("Some Group") == ("Some Group", "long")
+
+
+def test_groups_and_default_group() -> None:
+    reset = NOW + timedelta(days=3)
+    samples = [
+        scoped(NOW - H, "Gem 5h", 90, NOW),
+        scoped(NOW - H, "Gem 7d", 40, reset),
+        scoped(NOW - H, "C/G 7d", 60, reset),
+        scoped(NOW, "Gem 7d", 70, reset),  # 最新一筆才算
+        scoped(NOW, "C/G 7d", 60, reset),
+    ]
+    assert groups(samples) == ("Gem", "C/G")
+    assert default_group(samples) == "Gem"
+    assert default_group([]) is None
+
+
+def test_series_for_plain_and_grouped_providers() -> None:
+    a = short(NOW, 10, NOW + H)
+    b = long(NOW, 20, NOW + timedelta(days=2))
+    assert series([a, b, scoped(NOW, "Fable", 5, NOW)], "claude") == ((a,), (b,))
+    g5, g7, c7 = (
+        scoped(NOW, "Gem 5h", 1, NOW + H),
+        scoped(NOW, "Gem 7d", 2, NOW + timedelta(days=2)),
+        scoped(NOW, "C/G 7d", 3, NOW + timedelta(days=2)),
+    )
+    grouped = [Sample("antigravity", "long", "7d", NOW, 3, NOW), g5, g7, c7]
+    assert series(grouped, "antigravity", "Gem") == ((g5,), (g7,))
+    assert series(grouped, "antigravity", "C/G") == ((), (c7,))
+
+
+def test_grouped_series_ignore_which_group_is_highest() -> None:
+    """Antigravity 的 long 會在兩組之間跳（各有自己的重置時間），分組序列不受影響。"""
+    gem_reset, cg_reset = NOW + timedelta(days=2), NOW + timedelta(days=5)
+    samples: list[Sample] = []
+    for i, (gem, cg) in enumerate([(10, 30), (40, 30), (40, 50), (60, 50)]):
+        at = NOW - timedelta(hours=4 - i)
+        samples += [scoped(at, "Gem", gem, gem_reset), scoped(at, "C/G", cg, cg_reset)]
+    for group, total in (("Gem", 60.0), ("C/G", 50.0)):
+        _, lo = series(samples, "antigravity", group)
+        deltas, resets = long_deltas(lo)
+        assert resets == ()
+        assert len(cycles(lo)) == 1
+        assert cycles(lo)[0].points[-1][1] == total
+        assert sum(p for _, p in deltas) == total - lo[0].percent
+
+
+def test_early_reset_keeps_counting_actual_usage() -> None:
+    end = NOW + timedelta(days=3)
+    lo = [long(NOW - 3 * H, 55, end), long(NOW - 2 * H, 9, end), long(NOW - H, 94, end)]
+    deltas, resets = long_deltas(lo)
+    assert resets == (EarlyReset(NOW - 2 * H, 55, 9),)
+    assert deltas == ((NOW - H, 85),)
+    (cycle,) = cycles(lo)
+    assert cycle.start == end - timedelta(days=7)
+    assert cycle.points[-1][1] == 55 + (94 - 9)
+
+
+def test_new_period_is_not_an_early_reset() -> None:
+    first, second = NOW, NOW + timedelta(days=7)
+    lo = [long(NOW - H, 80, first), long(NOW + H, 3, second + 20 * M), long(NOW + 2 * H, 5, second)]
+    deltas, resets = long_deltas(lo)
+    assert resets == ()
+    assert deltas == ((NOW + H, 3), (NOW + 2 * H, 2))
+    assert [c.end for c in cycles(lo)] == [first, second]
+
+
+def test_long_samples_without_reset_time_are_skipped() -> None:
+    end = NOW + timedelta(days=1)
+    lo = [long(NOW - 2 * H, 10, end), Sample("claude", "long", "7d", NOW - H, 0, None)]
+    lo.append(long(NOW, 12, end))
+    assert long_deltas(lo) == (((NOW, 2),), ())
+    assert cycles([Sample("claude", "long", "7d", NOW, 5, None)]) == ()
+
+
+def test_sliding_reset_at_zero_percent_is_not_a_period() -> None:
+    """Codex 還沒開始用時 resets_at＝現在＋30 天，每次輪詢往後移：不算一期，也不算視窗。"""
+    lo = [
+        Sample("codex", "long", "30d", NOW + i * H, 0, NOW + i * H + timedelta(days=30))
+        for i in range(5)
+    ]
+    assert cycles(lo) == ()
+    started = NOW + 5 * H + timedelta(days=30)
+    lo += [Sample("codex", "long", "30d", NOW + 5 * H, 2, started)]
+    lo += [Sample("codex", "long", "30d", NOW + 6 * H, 0, NOW + 6 * H + timedelta(days=30))]
+    assert long_deltas(lo) == (((NOW + 5 * H, 2),), ())
+    assert [c.end for c in cycles(lo)] == [started]
+    sliding = [short(NOW + i * 5 * M, 0, NOW + i * 5 * M + 5 * H) for i in range(6)]
+    assert window_blocks(sliding, ()) == ()
+
+
+def test_early_reset_to_zero_is_kept() -> None:
+    end = NOW + timedelta(days=3)
+    lo = [long(NOW - H, 55, end), long(NOW, 0, end)]
+    assert long_deltas(lo) == ((), (EarlyReset(NOW, 55, 0),))
+
+
+def test_unknown_period_length_comes_from_key_gaps() -> None:
+    first = NOW + timedelta(days=1)
+    lo = [
+        Sample("x", "long", "Gem", NOW, 5, first),
+        Sample("x", "long", "Gem", NOW + 2 * H, 5, first + timedelta(days=30)),
+    ]
+    assert [c.start for c in cycles(lo)] == [first - timedelta(days=30), first]
+    assert cycles(lo[:1])[0].start == first - timedelta(days=7)  # 只有一期：當 7 天
+
+
+def test_short_windows_follow_the_previous_reset_time() -> None:
+    """resets_at 差一分鐘是同一個視窗，跨過 xx:15 也一樣；差一小時或中間沒有視窗就分開。"""
+    r = datetime(2026, 11, 4, 14, 14, 30, tzinfo=UTC)
+    samples = [
+        short(NOW - 4 * H, 10, r),
+        short(NOW - 3 * H, 20, r + M),  # 14:15:30：四捨五入到 10 分鐘會被拆開
+        short(NOW - 2 * H, 30, r + H),
+        short(NOW - 90 * M, 0, None),
+        short(NOW - H, 5, r + H),
+    ]
+    blocks = window_blocks(samples, ())
+    assert [len(b.steps) for b in blocks] == [2, 1, 1]
+    assert blocks[0].start == r + M - timedelta(hours=5)
+    assert blocks[0].end == NOW - 3 * H + 5 * M
+    assert window_blocks([short(NOW, 0, None)], ()) == ()
+
+
+def test_window_block_blocked_minutes_and_long_used() -> None:
+    reset = NOW + 3 * H
+    samples = [
+        short(NOW - 2 * H, 90, reset),
+        short(NOW - 110 * M, 100, reset),
+        short(NOW - 100 * M, 100, reset),  # +10 分
+        short(NOW - 95 * M, 100, reset),  # +5 分
+        short(NOW + 25 * M, 100, reset),  # 中間 2 小時沒資料：不算
+        short(NOW + 30 * M, 99, reset),  # 已經降下來：不算
+    ]
+    deltas = ((NOW - 2 * H - 4 * M, 1.0), (NOW, 2.0), (NOW + 31 * M, 4.0), (NOW + H, 8.0))
+    (block,) = window_blocks(samples, deltas)
+    assert block.blocked_minutes == 15
+    assert block.peak == 100
+    assert block.long_used == 7
+    assert block.end == NOW + 35 * M
+
+
+def load_fixture() -> list[Sample]:
+    """維護者 2026-11-06～11-17 的 Claude 紀錄（只有時間與百分比）。"""
+
+    def at(value: str) -> datetime | None:
+        return datetime.fromtimestamp(int(value), UTC) if value else None
+
+    with FIXTURE.open(encoding="utf-8") as f:
+        return [
+            Sample("claude", r["window"], "5h" if r["window"] == "session" else "7d",
+                   at(r["fetched_at"]) or NOW, float(r["percent"]), at(r["resets_at"]))
+            for r in csv.DictReader(f)
+        ]  # fmt: skip
+
+
+def test_real_history_matches_hand_count() -> None:
+    sh, lo = series(load_fixture(), "claude")
+    deltas, resets = long_deltas(lo)
+    assert resets == (EarlyReset(datetime(2026, 11, 14, 16, 7, 18, tzinfo=UTC), 55, 9),)
+    current = cycles(lo)[-1]
+    assert current.end == datetime(2026, 11, 20, 12, tzinfo=UTC)
+    assert current.points[-1][1] == 140  # 55 + (94 − 9)
+    end = datetime(2026, 11, 17, 14, 16, tzinfo=UTC)
+    blocked = [
+        b
+        for b in window_blocks(sh, deltas)
+        if b.blocked_minutes and b.end > end - timedelta(days=7)
+    ]
+    assert len(blocked) == 7
+    assert sum(b.blocked_minutes for b in blocked) == 723
+    assert all(11 <= b.long_used <= 15 for b in blocked)

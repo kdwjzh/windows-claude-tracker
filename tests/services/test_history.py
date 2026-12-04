@@ -45,6 +45,34 @@ def test_skips_unreported_window(tmp_path: Path) -> None:
     assert [s.window for s in history.samples("codex", T0 - timedelta(days=1))] == ["long"]
 
 
+def test_records_each_reported_scoped_window(tmp_path: Path) -> None:
+    """Antigravity 各分組有自己的重置時間：每個有回報的 scoped 視窗各記一筆。"""
+    history, _ = make(tmp_path)
+    u = Usage(
+        Window(label="5h"),
+        Window(True, 30, RESET, "7d"),
+        fetched_at=T0,
+        scoped=(
+            Window(True, 30, RESET, "Gem"),
+            Window(label="Argon"),  # 沒回報的不記
+            Window(True, 12, None, "C/G"),
+        ),
+    )
+    history.record(ProviderState("antigravity", u, None, False, "antigravity"))
+    assert history.samples("antigravity", T0 - timedelta(days=1)) == [
+        Sample("antigravity", "long", "7d", T0, 30.0, RESET),
+        Sample("antigravity", "scoped", "Gem", T0, 30.0, RESET),
+        Sample("antigravity", "scoped", "C/G", T0, 12.0, None),
+    ]
+
+
+def test_scoped_windows_not_recorded_on_stale(tmp_path: Path) -> None:
+    history, _ = make(tmp_path)
+    u = Usage(Window(label="5h"), Window(label="7d"), T0, scoped=(Window(True, 5, None, "Gem"),))
+    history.record(ProviderState("antigravity", u, PollError(ErrKind.TRANSIENT, "x"), True, None))
+    assert history.samples("antigravity", T0 - timedelta(days=1)) == []
+
+
 def test_skips_errors_stale_and_repeats(tmp_path: Path) -> None:
     """失敗時 StateStore 仍帶著上一筆資料（stale），不能重複記成新的一筆。"""
     history, _ = make(tmp_path)
