@@ -596,7 +596,7 @@ lint-imports
 pytest --cov=usage_monitor --cov-fail-under=90
 ```
 
-- `pre-commit`: runs ruff and gitleaks (secret scanning) before each commit
+- `pre-commit`: runs ruff, gitleaks (secret scanning) and `scripts/check_private_words.py` before each commit. gitleaks can't recognize names, so the maintainer's private words (real name, email) are listed one per line in `.git/info/private-words`, which is never pushed; without that file the check passes (CI, other contributors). Added 2026-12-04 after the maintainer's first name was found in comments already pushed
 - CI (GitHub Actions) runs on pushes and PRs in two jobs: the pure-logic tests for `core` / `providers` / `services` / `viewmodel` on `ubuntu-latest` (starts and runs faster), and the `windows_only` and pytest-qt tests on `windows-latest`
 - pyright: strict mode for `core`, `providers`, `services`; basic for `ui`
 - **Qt test files**: the ubuntu job has no `libEGL`, so importing `PySide6.QtGui` there raises `ImportError`. A test file that imports PySide6 at module level must start with `pytest.importorskip("pytestqt")` and `pytest.importorskip("PySide6.QtGui", exc_type=ImportError)` (pytest 9 only skips a missing module by default), and mark its tests `qt`; it then runs only in the windows job. Missing this broke the ubuntu job from 2026-11-04 to 2026-11-06

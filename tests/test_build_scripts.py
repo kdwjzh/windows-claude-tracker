@@ -169,3 +169,22 @@ def test_third_party_licenses_cover_bundled_packages(tmp_path: Path) -> None:
 )
 def test_third_party_requirement_parsing(req: str, expected: str | None) -> None:
     assert third_party.requirement_name(req) == expected
+
+
+private_words = load("check_private_words")
+
+
+def test_private_words_found_case_insensitive(tmp_path: Path) -> None:
+    listing = tmp_path / "private-words"
+    listing.write_text("# 註解\nAlice\n\nalice@example.com\n", encoding="utf-8")
+    words = private_words.load_words(listing)
+    assert words == ["alice", "alice@example.com"]
+    clean = tmp_path / "clean.py"
+    clean.write_text("# 維護者要求\n", encoding="utf-8")
+    dirty = tmp_path / "dirty.py"
+    dirty.write_text("x = 1\n# ALICE 要求\n", encoding="utf-8")
+    assert private_words.find(words, [clean, dirty]) == [f"{dirty}:2"]
+
+
+def test_private_words_pass_without_a_list(tmp_path: Path) -> None:
+    assert private_words.load_words(tmp_path / "missing") == []
