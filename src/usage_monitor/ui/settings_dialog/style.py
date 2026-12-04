@@ -24,6 +24,11 @@ def stylesheet(p: DialogPalette, lang: Lang) -> str:
         font-family: {families}; font-size: 14px; font-weight: {bold}; color: {p.text};
     }}
     QLabel {{ background: transparent; }}
+    QMenu {{ background: {p.card}; border: 1px solid {p.control_border}; padding: 4px; }}
+    QMenu::item {{ padding: 6px 20px 6px 12px; border-radius: 4px; }}
+    QMenu::item:selected {{ background: {p.nav_selected}; }}
+    QMenu::item:disabled {{ color: {p.disabled_text}; }}
+    QMenu::separator {{ height: 1px; background: {p.control_border}; margin: 4px 6px; }}
 
     QListWidget#nav {{ background: transparent; border: none; outline: none; }}
     QListWidget#nav::item {{

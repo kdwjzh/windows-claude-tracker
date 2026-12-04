@@ -152,6 +152,8 @@ class DialogPalette:
     control_border: str
     text: str
     text_secondary: str
+    disabled_text: str
+    """停用的選單項目（樣式表的 QWidget 文字色會蓋掉 Qt 預設的灰色）。"""
     accent: str
     """開關、滑桿、導覽列選取標記。"""
     accent_text: str
@@ -169,6 +171,7 @@ DIALOG_DARK = DialogPalette(
     control_border="#454545",
     text="#e6e6e6",
     text_secondary="#a0a4ab",
+    disabled_text="#6b6e75",
     accent="#7fb3ff",
     accent_text="#10213a",
     switch_off_border="#9aa0a6",
@@ -185,6 +188,7 @@ DIALOG_LIGHT = DialogPalette(
     control_border="#d1d1d1",
     text="#1f1f1f",
     text_secondary="#5f6368",
+    disabled_text="#a8abb0",
     accent="#0067c0",
     accent_text="#ffffff",
     switch_off_border="#868686",

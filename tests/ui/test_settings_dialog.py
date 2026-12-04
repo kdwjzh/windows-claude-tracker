@@ -656,6 +656,35 @@ def test_usage_cards_reorder_from_the_menu(setup) -> None:
     assert store.current.usage_order == ()
 
 
+def _contrast(menu, action) -> int:
+    """選單某一列文字跟背景最大的亮度差（越小越淡）。"""
+    image = menu.grab().toImage()
+    rect = menu.actionGeometry(action)
+    background = image.pixelColor(rect.left() + 2, rect.center().y()).lightness()
+    return max(
+        abs(image.pixelColor(x, y).lightness() - background)
+        for x in range(rect.left(), rect.right(), 2)
+        for y in range(rect.top(), rect.bottom())
+    )
+
+
+def test_disabled_order_items_look_gray(setup) -> None:
+    """實測問題：樣式表的 QWidget 文字色蓋掉了停用項目的灰色，看起來能按、其實按不了。"""
+    controller, store, _ = setup
+    store.update(lambda s: replace(s, providers=["claude", "codex"]))
+    controller.open_settings()
+    panel = dialog_of(controller).usage_panels["claude"]  # 第一張：往前不能按、往後可以
+    menu = panel.order_menu
+    menu.popup(QPoint(0, 0))
+    QApplication.processEvents()
+    try:
+        enabled = _contrast(menu, panel.order_items["next"])
+        disabled = _contrast(menu, panel.order_items["prev"])
+        assert disabled < enabled * 0.6
+    finally:
+        menu.hide()
+
+
 def test_usage_cards_drop_target_and_save(setup) -> None:
     """拖拉：一欄看上下半、多欄看左右半；放開就存新的順序。"""
     from PySide6.QtCore import QMimeData, QPoint, QPointF
