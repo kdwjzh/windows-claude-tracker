@@ -188,6 +188,7 @@ class SettingsDialog(QWidget):
             panel.grip.moved.connect(lambda pos, p=pid: self.usage_grid.drag_move(p, pos))
             panel.grip.released.connect(lambda pos, p=pid: self.usage_grid.drop(p, pos))
             self.usage_panels[pid] = panel
+        self.usage_grid.laid_out.connect(self._schedule_align)
         self.usage_grid.dropped.connect(
             lambda pid, neighbor, after: self._save_order(
                 reorder(self._usage_order(), pid, neighbor, after)
@@ -518,15 +519,23 @@ class SettingsDialog(QWidget):
                 )
             )
             shown.append(panel)
-        # 目前數字的行數各服務不同（Fable、錯誤訊息）：對齊到最高的，下面的圖才會在同一高度
-        for panel in shown:
-            panel.status.setMinimumHeight(0)
-        tallest = max((p.status.sizeHint().height() for p in shown), default=0)
         for i, panel in enumerate(shown):
-            panel.status.setMinimumHeight(tallest)
             panel.set_position(i, len(shown))
         self.usage_grid.set_cards([(p.provider_id, p) for p in shown])
+        self._schedule_align()
         self.usage_none.setVisible(not enabled)
+
+    def _schedule_align(self) -> None:
+        QTimer.singleShot(0, self._align_status)  # 等版面排好、卡片有了實際寬度再量
+
+    def _align_status(self) -> None:
+        """目前數字的行數各服務不同（Fable、錯誤訊息）：同一列的卡片對齊到需要最多的那張，
+        下面的圖才會在同一高度；不同列互不影響，不多墊空白。"""
+        for row in self.usage_grid.rows():
+            panels = [card for card in row if isinstance(card, UsagePanel)]
+            need = max((p.status_height() for p in panels), default=0)
+            for panel in panels:
+                panel.status.setMinimumHeight(need)
 
     def refresh_services(self) -> None:
         enabled = set(self._host.settings.providers)

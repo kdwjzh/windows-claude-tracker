@@ -23,6 +23,8 @@ _SCROLL_MS = 40
 class UsageGrid(QWidget):
     dropped = Signal(str, str, bool)
     """(拖的卡片, 放在哪張卡片旁邊, 是否放在它後面)。"""
+    laid_out = Signal()
+    """卡片或寬度變了（卡片寬度可能跟著變）：儀表板據此重新對齊同一列卡片的高度。"""
 
     def __init__(self) -> None:
         super().__init__()
@@ -47,10 +49,18 @@ class UsageGrid(QWidget):
         if list(cards) != self._cards:
             self._cards = list(cards)
             self._relayout(force=True)
+            self.laid_out.emit()
+
+    def rows(self) -> list[list[QWidget]]:
+        """目前排版的每一列卡片（左到右）。"""
+        cols = max(self.columns, 1)
+        cards = [card for _, card in self._cards]
+        return [cards[i : i + cols] for i in range(0, len(cards), cols)]
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt 的命名
         super().resizeEvent(event)
         self._relayout()
+        self.laid_out.emit()
 
     def _relayout(self, force: bool = False) -> None:
         columns = column_count(self.width(), len(self._cards), SPACING)

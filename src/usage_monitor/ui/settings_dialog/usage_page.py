@@ -304,6 +304,12 @@ class UsagePanel(QWidget):
         self.overlay_title.setText(vm.overlay_title)
         self.overlay.set_vm(vm.overlay)
 
+    def status_height(self) -> int:
+        """目前數字區塊在現在的寬度下需要多高（換行文字的建議高度在 Windows 上會多算行數）。"""
+        lay = self.status.layout()
+        assert lay is not None
+        return lay.totalHeightForWidth(self.status.width())
+
     def set_position(self, index: int, count: int) -> None:
         """第幾張（從 0 起）／共幾張：在兩端時對應的選單項目不能按；只有一張就不顯示把手。"""
         self.grip.setVisible(count > 1)

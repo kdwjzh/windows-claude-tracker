@@ -624,6 +624,40 @@ def test_usage_page_default_size_has_two_columns(setup) -> None:
     assert dialog.usage_grid.columns == 1 and not claude.isVisible()
 
 
+def test_usage_status_rows_align_per_row_to_the_real_height(setup) -> None:
+    """實測問題：目前數字區塊被墊得太高（數字卡上面一大塊空白）。
+    高度要用實際寬度算（Windows 上換行文字的建議高度會多算行數），而且只對齊同一列的卡片。"""
+    controller, store, states = setup
+    store.update(lambda s: replace(s, providers=["claude", "codex"]))
+    week = NOW + timedelta(days=3)
+    fable = Window(True, 20, week, "Fable")
+    claude = Usage(Window(True, 10, NOW + timedelta(hours=2), "5h"), Window(True, 50, week, "7d"),
+                   NOW, scoped=(fable,))  # fmt: skip
+    codex = Usage(Window(True, 5, NOW + timedelta(hours=2), "5h"), Window(True, 9, week, "7d"), NOW)
+    states.update(ProviderState("claude", claude, None, False, "cli"))
+    states.update(ProviderState("codex", codex, None, False, "codex_cli"))
+    controller.open_settings()
+    dialog = dialog_of(controller)
+    QApplication.processEvents()
+    QApplication.processEvents()
+    panels = dialog.usage_panels
+
+    def need(pid: str) -> int:
+        return panels[pid].status_height()
+
+    assert need("claude") > need("codex")  # Claude 多一行 Fable
+    assert dialog.usage_grid.columns == 2  # 同一列：對齊到需要最多的那張，不多墊
+    assert panels["claude"].status.minimumHeight() == need("claude")
+    assert panels["codex"].status.minimumHeight() == need("claude")
+
+    dialog.resize(700, 760)  # 一欄：各自一列，各用各的高度
+    QApplication.processEvents()
+    QApplication.processEvents()
+    assert dialog.usage_grid.columns == 1
+    assert panels["codex"].status.minimumHeight() == need("codex")
+    assert panels["claude"].status.minimumHeight() == need("claude")
+
+
 def _card_order(dialog: SettingsDialog) -> list[str]:
     return [pid for pid, _ in dialog.usage_grid._cards]  # pyright: ignore[reportPrivateUsage]
 
