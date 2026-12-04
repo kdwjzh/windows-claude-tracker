@@ -18,7 +18,7 @@ Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱
 - Claude 只提供付費方案（Pro／Max）的用量：Free 帳號的 Claude 欄會顯示「不支援」
 - Antigravity（預設關閉，在「AI 監控對象」打開）：Antigravity 開著時才會顯示。免費／Google AI Plus 方案只有每週限制，兩列改成模型分組：`Gem`（Gemini）和 `C/G`（Claude 和 GPT）
 - 綠色 < 70%、黃色 70–89%、紅色 ≥ 90%；滑鼠停在小工具上會顯示確切的重置時刻，以及 Fable 這類模型專屬的每週限制
-- 儀表板「用量」頁：過去 7 天的 5 小時用量、每個 7 天（或 30 天）週期的最高用量，以及最近的平均
+- 儀表板「用量」頁：這期的額度夠不夠用（配速與用完時間推估）、過去 8 天什麼時候在用、什麼時候被 5 小時上限擋住，以及這期和前幾期的比較（含提前重置）
 - 系統匣圖示（小工具隱藏時看這裡）、全螢幕時自動隱藏、`Ctrl+Alt+U` 顯示／隱藏
 - 支援 **Microsoft Store 版 Claude 桌面版**（資料在 `%LOCALAPPDATA%\Claude-Data\`）
 - 繁體中文／English，預設跟隨 Windows

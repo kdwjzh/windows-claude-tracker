@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -37,6 +37,7 @@ from usage_monitor.services.settings.schema import MIN_OPACITY, Settings, Widget
 from usage_monitor.services.update_check import UpdateState, UpdateStatus
 from usage_monitor.ui import theme
 from usage_monitor.ui.settings_dialog.style import stylesheet
+from usage_monitor.ui.settings_dialog.usage_grid import UsageGrid
 from usage_monitor.ui.settings_dialog.usage_page import UsagePanel
 from usage_monitor.ui.settings_dialog.widgets import (
     ComboBox,
@@ -46,7 +47,7 @@ from usage_monitor.ui.settings_dialog.widgets import (
     section_label,
 )
 from usage_monitor.ui.theme import DialogPalette
-from usage_monitor.ui.usage_vm import build_service_usage
+from usage_monitor.ui.usage_vm import build_service_usage, history_span
 from usage_monitor.ui.viewmodel import (
     TRAY_AUTO,
     ProviderInfo,
@@ -124,7 +125,7 @@ class SettingsDialog(QWidget):
         self._host = host
         self._lang = host.lang
         self.setWindowTitle(t(self._lang, "settings_title"))
-        self.resize(780, 680)
+        self.resize(1100, 760)  # 用量頁預設排成兩欄
         self.setMinimumSize(640, 480)
         self._palette = host.dialog_palette()
         self._switches: list[LabeledSwitch] = []
@@ -172,10 +173,13 @@ class SettingsDialog(QWidget):
         self.usage_none.setObjectName("cardSubtitle")
         lay.addWidget(self.usage_none)
         self.usage_panels: dict[str, UsagePanel] = {}
+        self.usage_grid = UsageGrid()
         for pid, name in self._host.catalog:
-            panel = UsagePanel(name, self._palette, self._lang)
+            panel = UsagePanel(pid, name, self._palette, self._lang)
+            panel.setParent(self.usage_grid)
+            panel.group_chosen.connect(lambda _name: self.refresh_usage())
             self.usage_panels[pid] = panel
-            lay.addWidget(panel)
+        lay.addWidget(self.usage_grid)
         lay.addStretch(1)
         return page
 
@@ -467,15 +471,28 @@ class SettingsDialog(QWidget):
         """重讀用量歷史並重畫「用量」頁（只顯示已啟用的服務）。"""
         enabled = set(self._host.settings.providers)
         now = self._host.now()
-        since = now - timedelta(days=RETENTION_DAYS)
+        shown: list[UsagePanel] = []
         for provider in self._host.catalog:
             pid = provider[0]
             panel = self.usage_panels[pid]
             panel.setVisible(pid in enabled)
-            if pid in enabled:
-                samples = self._host.history_samples(pid, since)
-                state = self._host.provider_state(pid)
-                panel.set_vm(build_service_usage(provider, state, samples, now, lang=self._lang))
+            if pid not in enabled:
+                continue
+            state = self._host.provider_state(pid)
+            samples = self._host.history_samples(pid, now - history_span(state, RETENTION_DAYS))
+            panel.set_vm(
+                build_service_usage(
+                    provider, state, samples, now, lang=self._lang, group=panel.group
+                )
+            )
+            shown.append(panel)
+        # 目前數字的行數各服務不同（Fable、錯誤訊息）：對齊到最高的，下面的圖才會在同一高度
+        for panel in shown:
+            panel.status.setMinimumHeight(0)
+        tallest = max((p.status.sizeHint().height() for p in shown), default=0)
+        for panel in shown:
+            panel.status.setMinimumHeight(tallest)
+        self.usage_grid.set_cards(shown)
         self.usage_none.setVisible(not enabled)
 
     def refresh_services(self) -> None:

@@ -220,7 +220,14 @@ def dialog_levels(dialog: DialogPalette) -> Palette:
     return LIGHT if dialog == DIALOG_LIGHT else DARK
 
 
-CHART_HEIGHT = 150
+KPI_HEIGHT = 78
+"""用量頁數字卡那一列的高度（px）。"""
+HEADER_ROW_HEIGHT = 28
+"""用量頁卡片標題列、「熱力圖｜5h 視窗」標題列的高度：有沒有切換鈕都一樣高，兩欄才對齊。"""
+OVERLAY_HEIGHT = 190
+"""用量頁「跟前幾期比」圖的高度（px）。"""
+OVERLAY_PAST_ALPHAS = (70, 120, 180)
+"""疊圖前幾期的線：越舊越淡（最舊的在前）。"""
 PACE_HEIGHT = 180
 """用量頁「本期配速」圖的高度（px）。"""
 PACE_FUTURE_ALPHA = 28

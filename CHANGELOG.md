@@ -6,12 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- On the Usage page, earlier periods are drawn on top of this one by actual usage (including early resets), so you can see whether you are ahead of last week. Antigravity cards with two or more quota groups get 「Gem｜C/G」 buttons to switch groups
 - The Usage page shows this period's pace against an even pace, a projected run-out time (from the last 24 hours) and any early resets, plus three summary cards: times blocked by the 5-hour limit this period, usage at the same point last period, and how much of the long limit one full 5-hour window uses. Services with only a long period (for example a 30-day limit) get used this period, same point last period and the last 8 days instead (ADR 0010)
 - An hour-by-hour heat map of the last 8 days on the Usage page: darker cells mean more of the long limit used, a red line marks time spent at the 5-hour limit, and each day's total turns yellow above an even daily share. Services with a 5-hour limit can switch it to a calendar of 5-hour windows, each filled green/yellow/red as its usage rose. Hover a cell or window for the details
 
 ### Changed
 
+- The Usage page lays services out in 1–3 columns depending on the window width, and the dashboard opens larger (1100×760) so two fit side by side. Rows in each card have fixed heights so cards in one row line up
 - Usage history also records per-group quotas (Antigravity groups, per-model weekly limits) so the Usage page can follow each group's own reset time (ADR 0010)
+
+### Removed
+
+- The Usage page's 5-hour line chart, per-period peak bars and average line: the new charts show the same things with early resets counted
 
 ## [2.2.0] - 2026-11-23
 

@@ -1,4 +1,4 @@
-"""儀表板「用量」頁的小圖：用 QPainter 自己畫（不引入 QtCharts，exe 才不會變大）。
+"""儀表板「用量」頁的圖表：用 QPainter 自己畫（不引入 QtCharts，exe 才不會變大）。
 
 只畫 ui.usage_vm 給的資料，不對資料做任何假設；沒有資料時顯示一行提示。
 """
@@ -14,32 +14,33 @@ from PySide6.QtWidgets import QToolTip, QWidget
 from usage_monitor.core.i18n import Lang, t
 from usage_monitor.core.levels import Level, level_of
 from usage_monitor.ui.theme import (
-    CHART_HEIGHT,
     HEAT_HEIGHT,
     HEAT_MIN_ALPHA,
+    OVERLAY_HEIGHT,
+    OVERLAY_PAST_ALPHAS,
     PACE_FUTURE_ALPHA,
     PACE_HEIGHT,
     DialogPalette,
     dialog_levels,
 )
-from usage_monitor.ui.usage_vm import BarVM, CalendarVM, HeatVM, LineVM, PaceVM
+from usage_monitor.ui.usage_vm import CalendarVM, HeatVM, OverlayVM, PaceVM
 from usage_monitor.ui.viewmodel import percent_text
 
 _LEFT = 40
 _BOTTOM = 22
 _TOP = 18
 _RIGHT = 8
-_BAR_MAX_W = 36
 _LEFT_MIDDLE = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 _RIGHT_MIDDLE = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
 
 
 class _Chart(QWidget):
-    def __init__(self, palette: DialogPalette, empty_text: str) -> None:
+    def __init__(self, palette: DialogPalette, empty_text: str, height: int) -> None:
         super().__init__()
         self._palette = palette
         self._empty_text = empty_text
-        self.setMinimumHeight(CHART_HEIGHT)
+        # 固定高度：沒有資料時空狀態也一樣高，同一列的卡片才對齊
+        self.setFixedHeight(height)
 
     def set_palette(self, palette: DialogPalette) -> None:
         self._palette = palette
@@ -72,102 +73,13 @@ class _Chart(QWidget):
         p.drawText(plot, Qt.AlignmentFlag.AlignCenter, self._empty_text)
 
 
-class LineChart(_Chart):
-    """過去 7 天的短週期（5h）用量折線。"""
-
-    def __init__(self, palette: DialogPalette, empty_text: str) -> None:
-        super().__init__(palette, empty_text)
-        self.vm: LineVM | None = None
-
-    def set_vm(self, vm: LineVM) -> None:
-        self.vm = vm
-        self.update()
-
-    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt 的命名
-        p = self._begin()
-        plot = self._plot()
-        self._grid(p, plot)
-        vm = self.vm
-        span = (vm.end - vm.start).total_seconds() if vm else 0
-        if vm is None or span <= 0:
-            p.end()
-            return
-
-        def point(at: datetime, percent: float) -> QPointF:
-            return QPointF(
-                plot.left() + plot.width() * (at - vm.start).total_seconds() / span,
-                plot.bottom() - plot.height() * min(max(percent, 0.0), 100.0) / 100,
-            )
-
-        p.setPen(QColor(self._palette.text_secondary))
-        for at, label in vm.ticks:
-            x = plot.left() + plot.width() * (at - vm.start).total_seconds() / span
-            box = QRectF(x - 24, plot.bottom() + 4, 48, _BOTTOM - 4)
-            if box.left() >= 0 and box.right() <= self.width():
-                p.drawText(box, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, label)
-        if not vm.segments:
-            self._empty(p, plot)
-            p.end()
-            return
-        accent = QColor(self._palette.accent)
-        p.setPen(QPen(accent, 2))
-        for seg in vm.segments:
-            points = [point(at, percent) for at, percent in seg]
-            if len(points) == 1:
-                p.setBrush(accent)
-                p.drawEllipse(points[0], 2.5, 2.5)
-                p.setBrush(Qt.BrushStyle.NoBrush)
-            else:
-                p.drawPolyline(points)
-        p.end()
-
-
-class BarChart(_Chart):
-    """長週期每一期的最高用量（綠／黃／紅與小工具相同）。"""
-
-    def __init__(self, palette: DialogPalette, empty_text: str) -> None:
-        super().__init__(palette, empty_text)
-        self.bars: tuple[BarVM, ...] = ()
-
-    def set_bars(self, bars: tuple[BarVM, ...]) -> None:
-        self.bars = bars
-        self.update()
-
-    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt 的命名
-        p = self._begin()
-        plot = self._plot()
-        self._grid(p, plot)
-        if not self.bars:
-            self._empty(p, plot)
-            p.end()
-            return
-        levels = dialog_levels(self._palette)
-        slot = plot.width() / len(self.bars)
-        width = min(_BAR_MAX_W, slot * 0.6)
-        for i, bar in enumerate(self.bars):
-            center = plot.left() + slot * (i + 0.5)
-            height = plot.height() * min(max(bar.percent, 0.0), 100.0) / 100
-            rect = QRectF(center - width / 2, plot.bottom() - height, width, height)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(levels.level_color(bar.level)))
-            p.drawRoundedRect(rect, 2, 2)
-            p.setPen(QColor(self._palette.text))
-            above = QRectF(center - slot / 2, rect.top() - 16, slot, 14)
-            p.drawText(above, Qt.AlignmentFlag.AlignCenter, percent_text(bar.percent))
-            p.setPen(QColor(self._palette.text_secondary))
-            below = QRectF(center - slot / 2, plot.bottom() + 4, slot, _BOTTOM - 4)
-            p.drawText(below, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, bar.label)
-        p.end()
-
-
 class PaceChart(_Chart):
     """本期的 API 用量走勢、平均配速虛線、提前重置與用完時間推估。"""
 
     def __init__(self, palette: DialogPalette, empty_text: str, lang: Lang) -> None:
-        super().__init__(palette, empty_text)
+        super().__init__(palette, empty_text, PACE_HEIGHT)
         self._lang = lang
         self.vm: PaceVM | None = None
-        self.setMinimumHeight(PACE_HEIGHT)
 
     def set_vm(self, vm: PaceVM | None) -> None:
         self.vm = vm
@@ -259,9 +171,8 @@ class _DayGrid(_Chart):
     _GRID_BOTTOM = 18
 
     def __init__(self, palette: DialogPalette, empty_text: str, lang: Lang) -> None:
-        super().__init__(palette, empty_text)
+        super().__init__(palette, empty_text, HEAT_HEIGHT)
         self._lang = lang
-        self.setMinimumHeight(HEAT_HEIGHT)
         self.setMouseTracking(True)
 
     def set_empty_text(self, text: str) -> None:
@@ -424,3 +335,74 @@ class WindowCalendarChart(_DayGrid):
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRect(QRectF(x_of(bar.start), top, x_of(bar.end) - x_of(bar.start), inner))
         p.end()
+
+
+class OverlayChart(_Chart):
+    """本期與前幾期的實際累積用量疊在一起（橫軸是這期過了多久）；100% 上限與平均配速虛線。"""
+
+    def __init__(self, palette: DialogPalette, empty_text: str, lang: Lang) -> None:
+        super().__init__(palette, empty_text, OVERLAY_HEIGHT)
+        self._lang = lang
+        self.vm: OverlayVM | None = None
+
+    def set_vm(self, vm: OverlayVM | None) -> None:
+        self.vm = vm
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt 的命名
+        p = self._begin()
+        plot = self._plot()
+        vm = self.vm
+        if vm is None or not vm.lines or vm.length_hours <= 0 or vm.y_max <= 0:
+            self._empty(p, plot)
+            p.end()
+            return
+
+        def point(hours: float, percent: float) -> QPointF:
+            x = plot.left() + plot.width() * min(max(hours / vm.length_hours, 0.0), 1.0)
+            y = plot.bottom() - plot.height() * min(max(percent, 0.0), vm.y_max) / vm.y_max
+            return QPointF(x, y)
+
+        secondary = QColor(self._palette.text_secondary)
+        for value in range(0, int(vm.y_max) + 1, 50):
+            y = point(0, value).y()
+            p.setPen(QPen(QColor(self._palette.card_border), 1))
+            p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
+            p.setPen(secondary)
+            p.drawText(QRectF(0, y - 8, _LEFT - 6, 16), _RIGHT_MIDDLE, f"{value}%")
+        p.setPen(QPen(secondary, 1, Qt.PenStyle.DashLine))
+        p.drawLine(point(0, 0), point(vm.length_hours, 100))
+        limit = point(0, 100)
+        p.drawLine(limit, QPointF(plot.right(), limit.y()))
+        p.setPen(secondary)
+        label = t(self._lang, "usage_overlay_limit")
+        p.drawText(QRectF(plot.left() + 4, limit.y() - 16, 80, 14), _LEFT_MIDDLE, label)
+
+        past = [line for line in vm.lines if not line.current]
+        alphas = OVERLAY_PAST_ALPHAS[-len(past) :] if past else ()
+        for line, alpha in zip(past, alphas, strict=False):
+            color = QColor(secondary)
+            color.setAlpha(alpha)
+            self._line(p, [point(*xy) for xy in line.points], color, 1.2, line.points[-1][1])
+        for line in vm.lines:
+            if line.current:
+                accent = QColor(self._palette.accent)
+                self._line(p, [point(*xy) for xy in line.points], accent, 2.5, line.points[-1][1])
+        p.end()
+
+    def _line(
+        self, p: QPainter, points: list[QPointF], color: QColor, width: float, last: float
+    ) -> None:
+        """一期的線，線尾標百分比（擠到圖外時往內縮）。"""
+        if not points:
+            return
+        p.setPen(QPen(color, width))
+        if len(points) == 1:
+            p.setBrush(color)
+            p.drawEllipse(points[0], 2.5, 2.5)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+        else:
+            p.drawPolyline(points)
+        end = points[-1]
+        box = QRectF(min(end.x() + 4, self.width() - 40), end.y() - 8, 40, 16)
+        p.drawText(box, _LEFT_MIDDLE, percent_text(last))

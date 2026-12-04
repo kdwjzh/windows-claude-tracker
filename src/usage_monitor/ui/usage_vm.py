@@ -1,4 +1,4 @@
-"""儀表板「用量」頁的 ViewModel：用量歷史（services.history.Sample）→ 圖表要畫的資料。
+"""儀表板「用量」頁的 ViewModel：用量歷史（services.history.Sample）→ 圖表要畫的資料（ADR 0010）。
 
 純函式、不碰 Qt，可在 Linux 測試。時間一律 UTC aware，只有刻度文字轉成本地時間。
 """
@@ -13,11 +13,9 @@ from typing import Literal
 
 from usage_monitor.core import timefmt
 from usage_monitor.core.i18n import Lang, t
-from usage_monitor.core.levels import Level, level_of
 from usage_monitor.core.models import ProviderState
 from usage_monitor.services.history import Sample
 from usage_monitor.ui.viewmodel import (
-    DEFAULT_LABELS,
     EMPTY,
     HoverLineVM,
     ProviderInfo,
@@ -26,34 +24,7 @@ from usage_monitor.ui.viewmodel import (
     percent_text,
 )
 
-LINE_DAYS = 7
-GAP_BREAK = timedelta(hours=2)
-"""兩筆紀錄相隔超過這麼久（程式沒開、睡眠）就斷開折線，不畫一條假的連線。"""
-MAX_CYCLES = 8
-AVERAGE_CYCLES = 4
-MIN_AVERAGE_CYCLES = 2
-"""只有一期時「平均」沒有意義，至少要兩期已結束的週期才顯示。"""
-
 Point = tuple[datetime, float]
-
-
-@dataclass(frozen=True)
-class LineVM:
-    start: datetime
-    end: datetime
-    segments: tuple[tuple[Point, ...], ...]
-    """連續的幾段折線；只有一個點的段落畫成圓點。"""
-    ticks: tuple[tuple[datetime, str], ...]
-    """每天本地午夜的刻度與「11/03」文字。"""
-
-
-@dataclass(frozen=True)
-class BarVM:
-    label: str
-    """重置日期「11/08」；進行中的週期是「本期」。"""
-    percent: float
-    level: Level
-    current: bool
 
 
 @dataclass(frozen=True)
@@ -63,15 +34,14 @@ class ServiceUsageVM:
     lines: tuple[HoverLineVM, ...]
     """目前數字＋重置時間（與懸停卡相同）。"""
     error: str | None
-    line_title: str
-    line: LineVM
-    show_line: bool
-    """服務沒有短週期（Codex 只有 30 天額度）且沒有紀錄時不畫折線。"""
-    bars_title: str
-    bars: tuple[BarVM, ...]
-    average: str | None
+    badge: str | None = None
+    """方案標籤「PRO」「MAX 5x」（同小工具）。"""
+    groups: tuple[str, ...] = ()
+    """分組服務（Antigravity）有兩組以上時的分組名稱，標題列放切換鈕；其他服務空的。"""
+    group: str | None = None
+    """目前顯示的分組。"""
     kpis: tuple[KpiVM, ...] | None = None
-    """None：服務沒回報任何週期也沒有紀錄（Claude Free、Antigravity 沒開過），不畫。"""
+    """None：服務沒回報任何週期也沒有紀錄（Claude Free、Antigravity 沒開過），只顯示狀態文字。"""
     pace_title: str = ""
     pace: PaceVM | None = None
     """None：沒有進行中的長週期（還沒有紀錄，或 Codex 還沒開始用）。"""
@@ -80,56 +50,13 @@ class ServiceUsageVM:
     heat: HeatVM | None = None
     calendar: CalendarVM | None = None
     """None：服務沒有短週期，只畫熱力圖、沒有切換鈕。"""
-
-
-def line_vm(samples: Sequence[Sample], now: datetime, tz: tzinfo | None = None) -> LineVM:
-    start = now - timedelta(days=LINE_DAYS)
-    segments: list[list[Point]] = []
-    last: datetime | None = None
-    for s in samples:
-        if s.window != "session" or s.fetched_at < start:
-            continue
-        if last is None or s.fetched_at - last > GAP_BREAK:
-            segments.append([])
-        segments[-1].append((s.fetched_at, s.percent))
-        last = s.fetched_at
-    ticks: list[tuple[datetime, str]] = []
-    day = start.astimezone(tz).replace(hour=0, minute=0, second=0, microsecond=0)
-    while day <= now:
-        if day >= start:
-            ticks.append((day, f"{day:%m/%d}"))
-        # 用日期往後推再重設午夜：遇到夏令時間也不會偏掉
-        day = (day + timedelta(days=1, hours=2)).replace(hour=0)
-    return LineVM(start, now, tuple(tuple(seg) for seg in segments), tuple(ticks))
+    overlay_title: str = ""
+    overlay: OverlayVM | None = None
 
 
 def _cycle_key(resets_at: datetime) -> datetime:
     """重置時間四捨五入到整點：API 回的時間可能差幾秒，不能因此拆成兩個週期。"""
     return (resets_at + timedelta(minutes=30)).replace(minute=0, second=0, microsecond=0)
-
-
-def cycle_bars(
-    samples: Sequence[Sample], now: datetime, tz: tzinfo | None = None, lang: Lang = Lang.ZH_TW
-) -> tuple[BarVM, ...]:
-    """長週期每一期的最高用量（同一個重置時間＝同一期），最多 MAX_CYCLES 期。"""
-    peaks: dict[datetime, float] = {}
-    for s in samples:
-        if s.window == "long" and s.resets_at is not None:
-            key = _cycle_key(s.resets_at)
-            peaks[key] = max(peaks.get(key, 0.0), s.percent)
-    bars: list[BarVM] = []
-    for key in sorted(peaks)[-MAX_CYCLES:]:
-        current = key > now
-        label = t(lang, "usage_current") if current else f"{key.astimezone(tz):%m/%d}"
-        bars.append(BarVM(label, peaks[key], level_of(peaks[key]), current))
-    return tuple(bars)
-
-
-def average_text(bars: Sequence[BarVM], lang: Lang = Lang.ZH_TW) -> str | None:
-    done = [b.percent for b in bars if not b.current][-AVERAGE_CYCLES:]
-    if len(done) < MIN_AVERAGE_CYCLES:
-        return None
-    return t(lang, "usage_average", n=len(done), percent=percent_text(sum(done) / len(done)))
 
 
 # ── 用量頁改版（notes 計畫 §2）：資料序列、長週期增量、5h 視窗、每期累積 ──────────
@@ -679,6 +606,79 @@ def window_calendar_vm(
     return CalendarVM(tuple(f"{m:%m/%d}" for m in midnights[:-1]), tuple(bars))
 
 
+# ── 用量頁改版階段 4：週期疊圖、多欄版面 ────────────────────────────────
+
+OVERLAY_PERIODS = 4
+OVERLAY_PERIODS_LONG = 3
+"""30 天週期最多 3 期：紀錄只留 90 天。"""
+MIN_OVERLAY_TOP = 150.0
+MIN_COLUMN_WIDTH = 360
+MAX_COLUMNS = 3
+HISTORY_DAYS = 8
+"""熱力圖與數字卡要的天數；疊圖另外要 4 期，兩者取長、不超過紀錄保留的天數。"""
+
+
+@dataclass(frozen=True)
+class OverlayLine:
+    label: str
+    """「本期」或「11/06–11/13」。"""
+    points: tuple[tuple[float, float], ...]
+    """(經過時數, 實際累積 %)。"""
+    current: bool
+
+
+@dataclass(frozen=True)
+class OverlayVM:
+    length_hours: float
+    lines: tuple[OverlayLine, ...]
+    """舊的在前，本期（若有）在最後。"""
+    y_max: float
+    """max(150, 向上取到 50 的倍數)。"""
+
+
+def overlay_vm(
+    long_series: Sequence[Sample],
+    now: datetime,
+    tz: tzinfo | None = None,
+    lang: Lang = Lang.ZH_TW,
+) -> OverlayVM | None:
+    """本期與前幾期的實際累積用量（提前重置後接著往上，notes 計畫 §6.1）。"""
+    all_cycles = cycles(long_series)
+    if not all_cycles:
+        return None
+    length = _long_length(long_series, all_cycles)
+    keep = OVERLAY_PERIODS if length <= timedelta(days=7) else OVERLAY_PERIODS_LONG
+    current = _current(all_cycles, now)
+    lines = tuple(
+        OverlayLine(
+            t(lang, "usage_current")
+            if c is current
+            else f"{c.start.astimezone(tz):%m/%d}–{c.end.astimezone(tz):%m/%d}",
+            c.points,
+            c is current,
+        )
+        for c in all_cycles[-keep:]
+    )
+    top = max(total for line in lines for _, total in line.points)
+    return OverlayVM(length / timedelta(hours=1), lines, max(MIN_OVERLAY_TOP, -(-top // 50) * 50))
+
+
+def column_count(width: int, cards: int, spacing: int) -> int:
+    """用量頁的欄數：每欄至少 MIN_COLUMN_WIDTH，1–3 欄，不超過卡片數。"""
+    fit = (width + spacing) // (MIN_COLUMN_WIDTH + spacing)
+    return max(1, min(fit, MAX_COLUMNS, max(cards, 1)))
+
+
+def history_span(state: ProviderState | None, retention_days: int) -> timedelta:
+    """用量頁要讀多久以前的紀錄：max(8 天, 4 × 週期長度)，不超過保留天數。"""
+    label = state.usage.long.label if state is not None and state.usage is not None else None
+    length = PERIOD_LENGTHS.get(label or "", DEFAULT_LONG)
+    return min(
+        max(timedelta(days=HISTORY_DAYS), OVERLAY_PERIODS * length),
+        timedelta(days=retention_days),
+    )
+
+
 def build_service_usage(
     provider: ProviderInfo,
     state: ProviderState | None,
@@ -686,36 +686,38 @@ def build_service_usage(
     now: datetime,
     tz: tzinfo | None = None,
     lang: Lang = Lang.ZH_TW,
+    group: str | None = None,
 ) -> ServiceUsageVM:
-    hover = build_column(provider, state, now, tz, lang).hover
+    """整張卡片。`group`：分組服務使用者選的分組；不在清單裡（或 None）就用預設分組。"""
+    pid = provider[0]
+    column = build_column(provider, state, now, tz, lang)
     usage = state.usage if state is not None else None
-    session_label = (usage.session.label if usage else None) or DEFAULT_LABELS[0]
-    long_labels = [s.label for s in samples if s.window == "long" and s.label]
-    long = (usage.long.label if usage else None) or (long_labels[-1] if long_labels else None)
-    bars = cycle_bars(samples, now, tz, lang)
-    line = line_vm(samples, now, tz)
+    grouped = pid in GROUPED_PROVIDERS
+    names = groups(samples) if grouped else ()
+    if grouped and group not in names:
+        group = default_group(samples)
+    short, longs = series(samples, pid, group)
     reports_session = usage is not None and usage.session.available
-    group = default_group(samples) if provider[0] in GROUPED_PROVIDERS else None
-    short, longs = series(samples, provider[0], group)
-    grouped = provider[0] in GROUPED_PROVIDERS
     has_short = bool(short) or (reports_session and not grouped)
     has_long = bool(longs) or (usage is not None and usage.long.available)
+    hover = column.hover
+    if not (has_short or has_long):
+        return ServiceUsageVM(pid, provider[1], hover.lines, hover.error, column.badge)
     return ServiceUsageVM(
-        provider_id=provider[0],
+        provider_id=pid,
         title=provider[1],
         lines=hover.lines,
         error=hover.error,
-        line_title=t(lang, "usage_line_title", period=long_label(session_label, lang)),
-        line=line,
-        show_line=reports_session or bool(line.segments),
-        bars_title=t(lang, "usage_bars_title", period=long_label(long or DEFAULT_LABELS[1], lang)),
-        bars=bars,
-        average=average_text(bars, lang),
-        kpis=kpi_vm(short, longs, now, has_short, tz, lang) if has_short or has_long else None,
+        badge=column.badge,
+        groups=names if len(names) > 1 else (),
+        group=group,
+        kpis=kpi_vm(short, longs, now, has_short, tz, lang),
         pace_title=t(lang, "usage_pace_title"),
         pace=pace_vm(longs, now, tz, lang),
         hours_title=t(lang, "usage_hours_title"),
         hours_empty=t(lang, "usage_empty_hours", service=provider[1]),
         heat=heat_vm(short, longs, now, tz),
         calendar=window_calendar_vm(short, longs, now, tz, lang) if has_short else None,
+        overlay_title=t(lang, "usage_overlay_title"),
+        overlay=overlay_vm(longs, now, tz, lang),
     )

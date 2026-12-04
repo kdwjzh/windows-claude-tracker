@@ -1,11 +1,12 @@
-"""儀表板「用量」頁：每個 AI 監控對象一張卡片。
+"""儀表板「用量」頁：每個 AI 監控對象一張卡片（ADR 0010）。
 
-目前數字、數字卡、本期配速、熱力圖｜5h 視窗，以及（階段 4 才換掉的）7 天折線、每期長條、平均。
+由上到下：標題列（服務名稱＋方案標籤；Antigravity 另有分組切換）、目前數字、三張數字卡、
+本期配速、熱力圖｜5h 視窗、跟前幾期比。各列高度固定，同一列的卡片才對齊。
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
     QHBoxLayout,
@@ -17,13 +18,12 @@ from PySide6.QtWidgets import (
 
 from usage_monitor.core.i18n import Lang, t
 from usage_monitor.ui.settings_dialog.charts import (
-    BarChart,
     HeatChart,
-    LineChart,
+    OverlayChart,
     PaceChart,
     WindowCalendarChart,
 )
-from usage_monitor.ui.theme import DialogPalette
+from usage_monitor.ui.theme import HEADER_ROW_HEIGHT, KPI_HEIGHT, DialogPalette, dialog_levels
 from usage_monitor.ui.usage_vm import KpiVM, ServiceUsageVM
 
 
@@ -59,6 +59,7 @@ class KpiRow(QWidget):
 
     def __init__(self) -> None:
         super().__init__()
+        self.setFixedHeight(KPI_HEIGHT)
         self.boxes = (KpiBox(), KpiBox(), KpiBox())
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -79,15 +80,59 @@ def _segment(text: str) -> QToolButton:
     return button
 
 
+def _row(*widgets: QWidget, stretch_first: bool = True) -> QWidget:
+    row = QWidget()
+    lay = QHBoxLayout(row)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(4)
+    for i, w in enumerate(widgets):
+        lay.addWidget(w, 1 if stretch_first and i == 0 else 0)
+    return row
+
+
 class UsagePanel(QWidget):
-    def __init__(self, title: str, palette: DialogPalette, lang: Lang) -> None:
+    group_chosen = Signal(str)
+    """使用者點了分組切換鈕（Antigravity）：儀表板用這個分組重算這張卡片。"""
+
+    def __init__(self, provider_id: str, title: str, palette: DialogPalette, lang: Lang) -> None:
         super().__init__()
         self.setObjectName("card")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.provider_id = provider_id
+        self.group: str | None = None
+        """選了哪個分組只存在記憶體，關掉儀表板就回到預設。"""
+        self._lang = lang
         empty = t(lang, "usage_no_data")
+
         self.title = _label(title, "cardTitle")
+        self.title.setWordWrap(False)
+        self.badge = QLabel()
+        self.groups_box = QWidget()
+        self._groups_lay = QHBoxLayout(self.groups_box)
+        self._groups_lay.setContentsMargins(0, 0, 0, 0)
+        self._groups_lay.setSpacing(4)
+        self._group_buttons: dict[str, QToolButton] = {}
+        self._group_names: tuple[str, ...] = ()
+        title_row = QWidget()
+        title_row.setFixedHeight(HEADER_ROW_HEIGHT)
+        tl = QHBoxLayout(title_row)
+        tl.setContentsMargins(0, 0, 0, 0)
+        tl.setSpacing(6)
+        tl.addWidget(self.title)
+        tl.addWidget(self.badge)
+        tl.addStretch(1)
+        tl.addWidget(self.groups_box)
+
         self.current = _label("", "valueLabel")
         self.error = _label("", "statusError")
+        self.status = QWidget()
+        sl = QVBoxLayout(self.status)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.setSpacing(4)
+        sl.addWidget(self.current)
+        sl.addWidget(self.error)
+        sl.addStretch(1)
+
         self.kpis = KpiRow()
         self.pace_title = _label("", "cardSubtitle")
         self.pace = PaceChart(palette, empty, lang)
@@ -95,80 +140,95 @@ class UsagePanel(QWidget):
         self.view_heat = _segment(t(lang, "usage_view_heat"))
         self.view_windows = _segment(t(lang, "usage_view_windows"))
         self.view_heat.setChecked(True)  # 選哪個只存在記憶體，關掉儀表板就回到熱力圖
-        group = QButtonGroup(self)
-        group.addButton(self.view_heat)
-        group.addButton(self.view_windows)
-        group.buttonToggled.connect(lambda *_: self._apply_view())
-        self.hours_header = QWidget()
-        header = QHBoxLayout(self.hours_header)
-        header.setContentsMargins(0, 0, 0, 0)
-        header.setSpacing(4)
-        header.addWidget(self.hours_title, 1)
-        header.addWidget(self.view_heat)
-        header.addWidget(self.view_windows)
+        views = QButtonGroup(self)
+        views.addButton(self.view_heat)
+        views.addButton(self.view_windows)
+        views.buttonToggled.connect(lambda *_: self._apply_view())
+        self.hours_header = _row(self.hours_title, self.view_heat, self.view_windows)
+        self.hours_header.setFixedHeight(HEADER_ROW_HEIGHT)
         self.heat = HeatChart(palette, empty, lang)
         self.calendar = WindowCalendarChart(palette, empty, lang)
+        self.overlay_title = _label("", "cardSubtitle")
+        self.overlay = OverlayChart(palette, empty, lang)
         self._has_calendar = False
         self._shown = False
-        self.line_title = _label("", "cardSubtitle")
-        self.line = LineChart(palette, empty)
-        self.bars_title = _label("", "cardSubtitle")
-        self.bars = BarChart(palette, empty)
-        self.average = _label("", "cardSubtitle")
+
+        self.details = QWidget()
+        dl = QVBoxLayout(self.details)
+        dl.setContentsMargins(0, 0, 0, 0)
+        dl.setSpacing(6)
+        for w in (self.kpis, self.pace_title, self.pace):
+            dl.addWidget(w)
+        dl.addSpacing(6)
+        for w in (self.hours_header, self.heat, self.calendar):
+            dl.addWidget(w)
+        dl.addSpacing(6)
+        for w in (self.overlay_title, self.overlay):
+            dl.addWidget(w)
+
         lay = QVBoxLayout(self)
         lay.setContentsMargins(18, 12, 18, 12)
         lay.setSpacing(6)
-        for w in (self.title, self.current, self.error, self.kpis, self.pace_title, self.pace):
+        for w in (title_row, self.status, self.details):
             lay.addWidget(w)
-        lay.addSpacing(6)
-        for w in (self.hours_header, self.heat, self.calendar):
-            lay.addWidget(w)
-        lay.addSpacing(6)
-        for w in (self.line_title, self.line):
-            lay.addWidget(w)
-        lay.addSpacing(6)
-        for w in (self.bars_title, self.bars, self.average):
-            lay.addWidget(w)
+        lay.addStretch(1)
         # 放進版面之後才設定顯示（沒有父元件的 QLabel 會被開成獨立視窗，見 SettingCard）
         self.error.setVisible(False)
-        self.average.setVisible(False)
-        self.kpis.setVisible(False)
-        self.hours_header.setVisible(False)
-        self.heat.setVisible(False)
+        self.badge.setVisible(False)
+        self.details.setVisible(False)
         self.calendar.setVisible(False)
+        self.set_palette(palette)
 
     def set_vm(self, vm: ServiceUsageVM) -> None:
+        self.badge.setText(vm.badge or "")
+        self.badge.setVisible(vm.badge is not None)
+        self._set_groups(vm.groups, vm.group)
         self.current.setText(
             "\n".join(f"{line.label}  {line.percent} · {line.detail}" for line in vm.lines)
         )
         self.current.setVisible(bool(vm.lines))
         self.error.setText(vm.error or "")
         self.error.setVisible(vm.error is not None)
+        self._shown = vm.kpis is not None
+        self.details.setVisible(self._shown)
         self.kpis.set_vms(vm.kpis or ())
-        self.kpis.setVisible(vm.kpis is not None)
         self.pace_title.setText(vm.pace_title)
         self.pace.set_vm(vm.pace)
-        self.pace_title.setVisible(vm.kpis is not None)
-        self.pace.setVisible(vm.kpis is not None)
         self.hours_title.setText(vm.hours_title)
         self.heat.set_vm(vm.heat)
         self.heat.set_empty_text(vm.hours_empty)
         self.calendar.set_vm(vm.calendar)
         self.calendar.set_empty_text(vm.hours_empty)
         self._has_calendar = vm.calendar is not None
-        self._shown = vm.kpis is not None
-        self.hours_header.setVisible(self._shown)
         self.view_heat.setVisible(self._has_calendar)
         self.view_windows.setVisible(self._has_calendar)
         self._apply_view()
-        self.line_title.setText(vm.line_title)
-        self.line.set_vm(vm.line)
-        self.line_title.setVisible(vm.show_line)
-        self.line.setVisible(vm.show_line)
-        self.bars_title.setText(vm.bars_title)
-        self.bars.set_bars(vm.bars)
-        self.average.setText(vm.average or "")
-        self.average.setVisible(vm.average is not None)
+        self.overlay_title.setText(vm.overlay_title)
+        self.overlay.set_vm(vm.overlay)
+
+    def _set_groups(self, names: tuple[str, ...], chosen: str | None) -> None:
+        """分組切換鈕（「Gem｜C/G」）：分組清單變了才重建。"""
+        if names != self._group_names:
+            for button in self._group_buttons.values():
+                self._groups_lay.removeWidget(button)
+                button.deleteLater()
+            self._group_buttons = {}
+            buttons = QButtonGroup(self.groups_box)
+            for name in names:
+                button = _segment(name)
+                button.clicked.connect(lambda _=False, n=name: self._choose(n))
+                buttons.addButton(button)
+                self._groups_lay.addWidget(button)
+                self._group_buttons[name] = button
+            self._group_names = names
+        for name, button in self._group_buttons.items():
+            button.setChecked(name == chosen)
+        self.groups_box.setVisible(bool(names))
+        self.group = chosen
+
+    def _choose(self, name: str) -> None:
+        self.group = name
+        self.group_chosen.emit(name)
 
     def _apply_view(self) -> None:
         """熱力圖或 5h 視窗；沒有短週期的服務只有熱力圖。"""
@@ -177,8 +237,11 @@ class UsagePanel(QWidget):
         self.calendar.setVisible(self._shown and windows)
 
     def set_palette(self, palette: DialogPalette) -> None:
-        self.pace.set_palette(palette)
-        self.heat.set_palette(palette)
-        self.calendar.set_palette(palette)
-        self.line.set_palette(palette)
-        self.bars.set_palette(palette)
+        color = dialog_levels(palette).title_color(self.provider_id)
+        self.title.setStyleSheet(f"color: {color};")
+        self.badge.setStyleSheet(
+            f"color: {color}; border: 1px solid {color}; border-radius: 3px;"
+            " font-size: 10px; padding: 0 3px;"
+        )
+        for chart in (self.pace, self.heat, self.calendar, self.overlay):
+            chart.set_palette(palette)

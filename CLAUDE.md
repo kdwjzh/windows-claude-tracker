@@ -260,7 +260,7 @@ The UI text examples below are in Traditional Chinese because the designs are; e
 **Settings window (artboard 5)**
 
 - Windows 11 style, navigation on the left: Usage / General / Advanced / About (opens on Usage)
-- Usage (added 2026-11-04, not in the designs): one card per enabled service with the current numbers and reset times (same text as the hover card), a line chart of the short (5h) window over the past 7 days (the line breaks where two records are more than 2 hours apart; hidden when the service reports no short window and has no records), a bar chart of each long period's peak percentage (records grouped by `resets_at` rounded to the hour, last 8 periods, the running one labeled 「本期」/ "Now", bar colors from `core/levels.py`) and 「最近 N 個週期平均用到 X%」/ "Last N periods averaged X%" over the last 4 finished periods (shown only with at least 2); drawn with `QPainter`, never `QtCharts`; data from `history.db`, re-read when the dashboard refreshes
+- Usage (added 2026-11-04, redesigned 2026-12-04 in ADR 0010, not in the designs): one card per enabled service, laid out in 1–3 columns by width (`column_count`: at least 360 px per column, never more columns than cards; the window opens at 1100×760, so two columns). Each card, top to bottom: the service name in its title color + plan badge (Antigravity with two or more groups also gets 「Gem｜C/G」 buttons; the choice lives in memory only, default is the group with the highest weekly use); the current numbers and reset times (same text as the hover card, all cards padded to the tallest); three summary cards (with a 5-hour window: times blocked this period, actual usage at the same point of the previous period — 「上週同期」 for 7-day periods —, and the average long-limit share of one full 5-hour window over the last 14 days, needing two; long-only: used this period, same point last period, last 8 days); this period's pace (API percentage against an even-pace dashed line, early resets marked, run-out estimate from the last 24 hours); 「熱力圖｜5h 視窗」 (8 days × 24 local hours of long-limit increases with time at the 5-hour limit, or a calendar of 5-hour windows; services without a 5-hour window get only the heat map); and earlier periods overlaid by actual usage (up to 4 periods, 3 for 30-day ones). Rows have fixed heights (`theme.py`) and empty rows say so at the same height, so cards in one row line up. A service with no window and no history (Claude Free, Antigravity never opened) shows only its status. Antigravity's rows come from its per-group `scoped` history, never its `session` / `long` rows. Data rules (increases, early resets, 5-hour windows, a 0% sample never starts a period) are in ADR 0010 and `ui/usage_vm.py`; history is read for max(8 days, 4 periods), at most 90 days; drawn with `QPainter`, never `QtCharts`
 - Font: **bold** everywhere; Traditional Chinese uses Microsoft JhengHei (微軟正黑體), English keeps the widget's font list (`theme.FONT_FAMILIES`) (decided 2026-11-02)
 - General: Updates (refresh interval, start with Windows), Widget (show, lock position, opacity slider, hide in full screen, show/hide shortcut, theme), AI services to monitor (「AI 監控對象」; Claude, Codex and Antigravity switches + connection status and source — the same on/off as the context-menu submenu — and 「系統匣圖示顯示」/ "Tray icon shows": 「自動（最近使用的）」/ "Auto (most recently used)" / Claude / Codex / Antigravity)
 - Advanced: allow CLI token refresh (off by default), open log folder, run diagnostics, clear usage history (asks for confirmation first)
@@ -439,7 +439,7 @@ windows_Claude-usage-monitor/
 │  ├─ ui/                      ④ UI: reads only ViewModels, never touches providers directly
 │  │  ├─ theme.py              every color and size constant (the §3.7 values live only here)
 │  │  ├─ viewmodel.py          ProviderState → WidgetVM / TrayVM (pure functions, testable)
-│  │  ├─ usage_vm.py           usage history → Usage page charts and average (pure functions, testable)
+│  │  ├─ usage_vm.py           usage history → Usage page cards, charts and column count (pure functions, testable)
 │  │  ├─ bridge.py             turns services callbacks into Qt signals delivered on the main thread
 │  │  ├─ controller.py         wires widget, tray, hover card, settings and scheduler together (main thread)
 │  │  ├─ widget/
@@ -452,7 +452,7 @@ windows_Claude-usage-monitor/
 │  │  │  └─ icon.py            draws the icon from TrayVM
 │  │  ├─ hovercard.py
 │  │  ├─ diagnose_window.py    diagnostics window (runs the injected report function on a background thread)
-│  │  └─ settings_dialog/      Settings window (dashboard); charts.py + usage_page.py draw the Usage page
+│  │  └─ settings_dialog/      Settings window (dashboard); charts.py, usage_page.py and usage_grid.py draw the Usage page
 │  │
 │  └─ diagnose.py              diagnostics checks: report_text() for the app window, main() for python -m (+ --dump-response)
 └─ tests/

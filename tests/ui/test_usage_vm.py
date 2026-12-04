@@ -1,4 +1,4 @@
-"""儀表板「用量」頁的 ViewModel（ROADMAP 第 5b 項）：歷史紀錄 → 折線、長條、平均。"""
+"""儀表板「用量」頁的 ViewModel（ADR 0010）：歷史紀錄 → 數字卡、配速、熱力圖、5h 視窗、週期疊圖。"""
 
 from __future__ import annotations
 
@@ -7,24 +7,22 @@ from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 from usage_monitor.core.i18n import Lang
-from usage_monitor.core.levels import Level
 from usage_monitor.core.models import ProviderState, Usage, Window
 from usage_monitor.services.history import Sample
 from usage_monitor.ui.usage_vm import (
-    MAX_CYCLES,
-    BarVM,
     EarlyReset,
     KpiVM,
-    average_text,
+    OverlayLine,
     build_service_usage,
-    cycle_bars,
+    column_count,
     cycles,
     default_group,
     groups,
     heat_vm,
+    history_span,
     kpi_vm,
-    line_vm,
     long_deltas,
+    overlay_vm,
     pace_vm,
     series,
     split_group_label,
@@ -36,97 +34,8 @@ TPE = timezone(timedelta(hours=8))
 NOW = datetime(2026, 11, 4, 12, tzinfo=UTC)  # 台北 20:00
 
 
-def session(at: datetime, percent: float) -> Sample:
-    return Sample("claude", "session", "5h", at, percent, at + timedelta(hours=1))
-
-
 def long(at: datetime, percent: float, resets_at: datetime, label: str = "7d") -> Sample:
     return Sample("claude", "long", label, at, percent, resets_at)
-
-
-def test_line_keeps_last_7_days_and_breaks_on_gaps() -> None:
-    old = session(NOW - timedelta(days=8), 50)
-    a = session(NOW - timedelta(hours=5), 10)
-    b = session(NOW - timedelta(hours=4, minutes=55), 12)
-    c = session(NOW - timedelta(hours=1), 40)  # 相隔約 4 小時（程式沒開）→ 新的一段
-    vm = line_vm([old, a, b, long(NOW, 99, NOW), c], NOW, TPE)
-    assert vm.start == NOW - timedelta(days=7)
-    assert vm.end == NOW
-    assert vm.segments == (
-        ((a.fetched_at, 10), (b.fetched_at, 12)),
-        ((c.fetched_at, 40),),
-    )
-
-
-def test_line_ticks_are_local_midnights() -> None:
-    vm = line_vm([], NOW, TPE)
-    assert [label for _, label in vm.ticks] == [
-        "10/29", "10/30", "10/31", "11/01", "11/02", "11/03", "11/04",
-    ]  # fmt: skip
-    assert all(at.astimezone(TPE).hour == 0 for at, _ in vm.ticks)
-    assert vm.segments == ()
-
-
-def test_cycle_bars_take_peak_per_reset_and_mark_current() -> None:
-    week1 = datetime(2026, 10, 28, 3, tzinfo=UTC)
-    week2 = week1 + timedelta(days=7)
-    week3 = week2 + timedelta(days=7)  # 還沒到 → 本期
-    samples = [
-        long(week1 - timedelta(days=3), 20, week1),
-        long(week1 - timedelta(days=1), 75, week1 + timedelta(seconds=2)),  # 差幾秒也是同一期
-        long(week2 - timedelta(days=1), 95, week2),
-        long(NOW, 30, week3),
-        session(NOW, 99),
-    ]
-    assert cycle_bars(samples, NOW, TPE) == (
-        BarVM("10/28", 75, Level.WARN, False),
-        BarVM("11/04", 95, Level.CRIT, False),
-        BarVM("本期", 30, Level.OK, True),
-    )
-
-
-def test_cycle_bars_keep_only_the_latest_cycles() -> None:
-    first = datetime(2026, 8, 1, tzinfo=UTC)
-    samples = [long(first, i, first + timedelta(days=7 * i)) for i in range(MAX_CYCLES + 3)]
-    bars = cycle_bars(samples, NOW, TPE)
-    assert len(bars) == MAX_CYCLES
-    assert bars[-1].percent == MAX_CYCLES + 2
-
-
-def test_average_ignores_current_cycle_and_uses_last_four() -> None:
-    def bar(p: float, current: bool = False) -> BarVM:
-        return BarVM("x", p, Level.OK, current)
-
-    assert average_text([bar(10), bar(60), bar(70), bar(80), bar(90), bar(5, True)]) == (
-        "最近 4 個週期平均用到 75%"
-    )
-    assert average_text([bar(40), bar(50, True)]) is None  # 只有一期已結束
-    assert average_text([bar(40), bar(61)], Lang.EN) == "Last 2 periods averaged 51%"
-
-
-def test_build_service_usage_titles_follow_labels() -> None:
-    reset = NOW + timedelta(days=20)
-    usage = Usage(Window(label="5h"), Window(True, 6, reset, "30d"), fetched_at=NOW)
-    state = ProviderState("codex", usage, None, False, "codex_cli")
-    vm = build_service_usage(("codex", "Codex"), state, [long(NOW, 6, reset, "30d")], NOW, TPE)
-    assert vm.title == "Codex"
-    assert vm.line_title == "過去 7 天的 5 小時用量"
-    assert vm.bars_title == "每個 30 天週期的最高用量"
-    assert [line.percent for line in vm.lines] == ["0%", "6%"]
-    assert vm.bars == (BarVM("本期", 6, Level.OK, True),)
-    assert vm.average is None
-    assert vm.error is None
-    assert not vm.show_line  # 沒有 5h 視窗也沒有紀錄：不畫折線
-
-
-def test_build_service_usage_without_state_uses_history_label() -> None:
-    vm = build_service_usage(
-        ("codex", "Codex"), None, [long(NOW, 6, NOW + timedelta(days=1), "30d")], NOW, TPE, Lang.EN
-    )
-    assert vm.lines == ()
-    assert not vm.show_line
-    assert vm.line_title == "5-hour usage, last 7 days"
-    assert vm.bars_title == "Peak usage per 30-day period"
 
 
 # ── 用量頁改版：資料層 ──────────────────────────────────────────────
@@ -497,3 +406,106 @@ def test_calendar_on_real_history() -> None:
     tips = {b.tip for b in vm.bars}
     assert "11/14 18:20–23:20 · peak 100% · used 12% of the 7-day limit · blocked 226 min" in tips
     assert all(0 <= b.start < b.end <= 24 for b in vm.bars)
+
+
+# ── 階段 4：週期疊圖、多欄版面、整張卡片 ────────────────────────────────
+
+
+def test_overlay_keeps_counting_after_early_reset_and_limits_periods() -> None:
+    _, lo = series(load_fixture(), "claude")
+    vm = overlay_vm(lo, FIXTURE_NOW, TPE)
+    assert vm is not None
+    assert vm.length_hours == 168
+    assert [line.label for line in vm.lines] == ["11/06–11/13", "本期"]
+    assert vm.lines[-1].current and not vm.lines[0].current
+    assert vm.lines[-1].points[-1][1] == 140
+    assert vm.y_max == 150
+    first = datetime(2026, 8, 1, 12, tzinfo=UTC)
+    many = [long(first + timedelta(days=7 * i, hours=1), 99, first + timedelta(days=7 * (i + 1)))
+            for i in range(6)]  # fmt: skip
+    many.append(long(many[-1].fetched_at + H, 160, many[-1].resets_at or NOW))
+    past = overlay_vm(many, NOW, TPE, Lang.EN)
+    assert past is not None
+    assert len(past.lines) == 4 and not any(line.current for line in past.lines)
+    assert past.y_max == 200  # 99 → 160：往上取到 50 的倍數
+    assert overlay_vm([], NOW, TPE) is None
+
+
+def test_overlay_partial_first_period_and_30_day_limit() -> None:
+    """紀錄不滿一期：從第一筆開始畫，起點是那一筆的 API 用量；30 天週期最多 3 期。"""
+    end = NOW + timedelta(days=2)
+    vm = overlay_vm([long(NOW - 2 * H, 40, end), long(NOW, 45, end)], NOW, TPE)
+    assert vm is not None
+    assert vm.lines == (OverlayLine("本期", ((118.0, 40.0), (120.0, 45.0)), True),)
+    lo = [
+        Sample(
+            "codex",
+            "long",
+            "30d",
+            NOW - timedelta(days=30 * i + 1),
+            5,
+            NOW - timedelta(days=30 * i - 1),
+        )
+        for i in range(5, -1, -1)
+    ]
+    vm30 = overlay_vm(lo, NOW, TPE)
+    assert vm30 is not None and len(vm30.lines) == 3 and vm30.length_hours == 720
+
+
+def test_column_count() -> None:
+    assert column_count(500, 3, 12) == 1
+    assert column_count(830, 3, 12) == 2
+    assert column_count(1200, 3, 12) == 3
+    assert column_count(1200, 1, 12) == 1
+    assert column_count(100, 0, 12) == 1
+
+
+def test_history_span_covers_four_periods_within_retention() -> None:
+    def state(label: str) -> ProviderState:
+        usage = Usage(Window(label="5h"), Window(True, 1, None, label), NOW)
+        return ProviderState("x", usage, None, False, None)
+
+    assert history_span(state("7d"), 90) == timedelta(days=28)
+    assert history_span(state("30d"), 90) == timedelta(days=90)
+    assert history_span(None, 90) == timedelta(days=28)
+    assert history_span(state("5h"), 90) == timedelta(days=8)
+
+
+def test_build_service_usage_for_long_only_service() -> None:
+    reset = NOW + timedelta(days=20)
+    usage = Usage(Window(label="5h"), Window(True, 6, reset, "30d"), fetched_at=NOW, plan="Free")
+    state = ProviderState("codex", usage, None, False, "codex_cli")
+    vm = build_service_usage(("codex", "Codex"), state, [long(NOW, 6, reset, "30d")], NOW, TPE)
+    assert vm.title == "Codex" and vm.badge == "FREE"
+    assert [line.percent for line in vm.lines] == ["0%", "6%"]
+    assert vm.error is None
+    assert vm.kpis is not None and vm.kpis[0].title == "本期已用"
+    assert vm.calendar is None  # 沒有 5h：只有熱力圖
+    assert vm.heat is not None
+    assert vm.overlay is not None and vm.overlay.length_hours == 720
+    assert vm.overlay_title == "跟前幾期比（實際累積用量）"
+    assert vm.groups == ()
+
+
+def test_build_service_usage_without_any_window_shows_status_only() -> None:
+    vm = build_service_usage(("claude", "Claude"), None, [], NOW, TPE, Lang.EN)
+    assert vm.kpis is None and vm.pace is None and vm.heat is None and vm.overlay is None
+
+
+def test_build_service_usage_follows_the_chosen_group() -> None:
+    gem_reset, cg_reset = NOW + timedelta(days=2), NOW + timedelta(days=5)
+    samples = [
+        scoped(NOW - H, "Gem", 30, gem_reset),
+        scoped(NOW - H, "C/G", 50, cg_reset),
+        scoped(NOW, "Gem", 35, gem_reset),
+        scoped(NOW, "C/G", 60, cg_reset),
+    ]
+    default = build_service_usage(("antigravity", "Antigravity"), None, samples, NOW, TPE)
+    assert default.groups == ("Gem", "C/G") and default.group == "C/G"
+    assert default.pace is not None and default.pace.now_percent == 60
+    gem = build_service_usage(("antigravity", "Antigravity"), None, samples, NOW, TPE, group="Gem")
+    assert gem.group == "Gem" and gem.pace is not None and gem.pace.end == gem_reset
+    stale = build_service_usage(("antigravity", "A"), None, samples, NOW, TPE, group="Argon")
+    assert stale.group == "C/G"  # 已經沒有的分組：回到預設
+    one = build_service_usage(("antigravity", "A"), None, samples[::2], NOW, TPE)
+    assert one.groups == ()  # 只有一組不用切換

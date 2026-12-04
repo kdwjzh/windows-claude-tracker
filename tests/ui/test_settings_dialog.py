@@ -450,12 +450,8 @@ def test_usage_page_is_first_and_shows_history(qapp, tmp_path: Path) -> None:
         assert dialog.nav.currentRow() == 0
         panel = dialog.usage_panels["claude"]
         assert panel.isVisible() and not dialog.usage_panels["codex"].isVisible()
-        assert panel.line_title.text() == "過去 7 天的 5 小時用量"
-        assert panel.line.isVisible()
-        assert panel.line.vm is not None and len(panel.line.vm.segments[0]) == 2
-        assert [b.label for b in panel.bars.bars] == ["本期"]
         assert "5 小時  30%" in panel.current.text()
-        assert not panel.average.isVisible()
+        assert dialog.usage_grid.columns == 1  # 只啟用一個服務
         assert panel.kpis.isVisible() and panel.pace.isVisible()
         assert [box.title.text() for box in panel.kpis.boxes] == [
             "本期被擋", "上週同期", "1 個 5h ≈",
@@ -468,10 +464,12 @@ def test_usage_page_is_first_and_shows_history(qapp, tmp_path: Path) -> None:
         panel.grab()
         panel.view_heat.click()
         assert panel.heat.isVisible()
+        assert panel.overlay.isVisible() and panel.overlay.vm is not None
+        assert [line.label for line in panel.overlay.vm.lines] == ["本期"]
         panel.grab()  # 畫得出來、不丟例外
 
         controller.clear_history()
-        assert panel.bars.bars == ()
+        assert panel.overlay.vm is None
         panel.grab()
     finally:
         controller.shutdown()
@@ -574,7 +572,7 @@ def test_hour_charts_tips_and_long_only_view(qapp) -> None:
 
     end = NOW + timedelta(days=20)
     samples = [Sample("codex", "long", "30d", NOW - timedelta(hours=1), 5, end)]
-    panel = UsagePanel("Codex", theme.DIALOG_DARK, Lang.ZH_TW)
+    panel = UsagePanel("codex", "Codex", theme.DIALOG_DARK, Lang.ZH_TW)
     panel.set_vm(build_service_usage(("codex", "Codex"), None, samples, NOW))
     panel.show()
     try:
@@ -582,3 +580,72 @@ def test_hour_charts_tips_and_long_only_view(qapp) -> None:
         assert not panel.view_windows.isVisible()
     finally:
         panel.hide()
+
+
+def test_usage_grid_columns_follow_the_width(qapp) -> None:
+    """寬度 500 → 1 欄、830 → 2 欄、1200 → 3 欄；卡片依閱讀順序（左到右、上到下）。"""
+    from usage_monitor.ui.settings_dialog.usage_grid import UsageGrid
+
+    grid = UsageGrid()
+    cards = [QWidget() for _ in range(3)]
+    for card in cards:
+        card.setFixedHeight(40)
+    grid.set_cards(cards)
+    grid.show()
+    try:
+        for width, columns, third in ((1200, 3, (0, 2)), (830, 2, (1, 0)), (500, 1, (2, 0))):
+            grid.resize(width, 300)
+            qapp.processEvents()
+            assert grid.columns == columns
+            layout = grid._grid  # pyright: ignore[reportPrivateUsage]
+            item = layout.itemAtPosition(*third)
+            assert item is not None and item.widget() is cards[2]
+        grid.resize(1200, 300)
+        qapp.processEvents()
+        grid.set_cards(cards[:1])  # 停用兩個服務：剩下的重排
+        assert grid.columns == 1
+    finally:
+        grid.hide()
+
+
+def test_usage_page_default_size_has_two_columns(setup) -> None:
+    controller, store, _ = setup
+    store.update(lambda s: replace(s, providers=["claude", "codex"]))
+    controller.open_settings()
+    dialog = dialog_of(controller)
+    assert (dialog.width(), dialog.height()) == (1100, 760)
+    QApplication.processEvents()
+    assert dialog.usage_grid.columns == 2
+    claude, codex = dialog.usage_panels["claude"], dialog.usage_panels["codex"]
+    assert claude.status.minimumHeight() == codex.status.minimumHeight()  # 下面的圖對齊
+    store.update(lambda s: replace(s, providers=["codex"]))
+    dialog.refresh()
+    QApplication.processEvents()
+    assert dialog.usage_grid.columns == 1 and not claude.isVisible()
+
+
+def test_group_buttons_choose_the_group(qapp) -> None:
+    """Antigravity 有兩組以上時標題列有分組切換；點了就送出訊號，選擇只存在記憶體。"""
+    from usage_monitor.core.i18n import Lang
+    from usage_monitor.services.history import Sample
+    from usage_monitor.ui.settings_dialog.usage_page import UsagePanel
+    from usage_monitor.ui.usage_vm import build_service_usage
+
+    reset = NOW + timedelta(days=2)
+    samples = [
+        Sample("antigravity", "scoped", "Gem", NOW, 30, reset),
+        Sample("antigravity", "scoped", "C/G", NOW, 50, reset),
+    ]
+    provider = ("antigravity", "Antigravity")
+    panel = UsagePanel("antigravity", "Antigravity", theme.DIALOG_DARK, Lang.ZH_TW)
+    panel.set_vm(build_service_usage(provider, None, samples, NOW))
+    assert panel.group == "C/G"
+    chosen: list[str] = []
+    panel.group_chosen.connect(chosen.append)
+    panel._group_buttons["Gem"].click()  # pyright: ignore[reportPrivateUsage]
+    assert chosen == ["Gem"] and panel.group == "Gem"
+    panel.set_vm(build_service_usage(provider, None, samples, NOW, group=panel.group))
+    assert panel._group_buttons["Gem"].isChecked()  # pyright: ignore[reportPrivateUsage]
+    panel.set_vm(build_service_usage(provider, None, samples[:1], NOW, group="Gem"))
+    assert panel.groups_box.isHidden()  # 只剩一組：不用切換
+    panel.grab()
