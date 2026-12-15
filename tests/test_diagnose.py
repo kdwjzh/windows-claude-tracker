@@ -411,18 +411,46 @@ def test_fixtures_are_anonymized() -> None:
         assert diagnose.anonymize(data) == data, path.name
 
 
-def test_dump_payload_prefers_json_then_ratelimit_headers() -> None:
+def test_dump_payloads_prefers_json_then_ratelimit_headers() -> None:
     from usage_monitor.core.interfaces import Response
 
     json_resp = Response(200, {}, b'{"email": "a@b.c", "x": 1}')
     headers_resp = Response(
         429, {"anthropic-ratelimit-unified-5h-utilization": "0.4", "Server": "x"}, b"not json"
     )
-    assert diagnose.dump_payload([json_resp, headers_resp]) == {"email": "<redacted>", "x": 1}
-    assert diagnose.dump_payload([headers_resp]) == {
-        "headers": {"anthropic-ratelimit-unified-5h-utilization": "0.4"}
+    assert diagnose.dump_payloads([json_resp, headers_resp]) == [{"email": "<redacted>", "x": 1}]
+    assert diagnose.dump_payloads([headers_resp]) == [
+        {"headers": {"anthropic-ratelimit-unified-5h-utilization": "0.4"}}
+    ]
+    assert diagnose.dump_payloads([]) == []
+
+
+def test_dump_payloads_keep_the_usage_response_before_the_plan_one() -> None:
+    """用量回應之後還會查方案（Claude profile、Antigravity GetUserStatus）。
+
+    以前只存最後一個，用量那份沒存到。
+    """
+    from usage_monitor.core.interfaces import Response
+
+    quota = Response(200, {}, b'{"response": {"groups": [{"displayName": "Gemini Models"}]}}')
+    error = Response(403, {}, b'{"error": "forbidden"}')
+    status = Response(
+        200, {}, b'{"userStatus": {"email": "a@b.c", "userTier": {"id": "g1-plus-tier"}}}'
+    )
+    assert diagnose.dump_payloads([error, quota, status]) == [
+        {"response": {"groups": [{"displayName": "Gemini Models"}]}},
+        {"userStatus": {"email": "<redacted>", "userTier": {"id": "g1-plus-tier"}}},
+    ]
+
+
+def test_anonymize_keeps_antigravity_tier_ids_only() -> None:
+    """方案代碼（g1-plus-tier）是 parse_plan 唯一讀的欄位，不是帳號資料；其他 id 照樣遮掉。"""
+    data = {"userTier": {"id": "g1-ultra-lite-tier"}, "user": {"id": "g1-abc"}, "tierId": "x-tier"}
+    assert diagnose.anonymize(data) == {
+        "userTier": {"id": "g1-ultra-lite-tier"},
+        "user": {"id": "<redacted>"},
+        "tierId": "<redacted>",
     }
-    assert diagnose.dump_payload([]) is None
 
 
 def test_dump_response_writes_fixture_file(
@@ -431,8 +459,12 @@ def test_dump_response_writes_fixture_file(
     from fakes import FakeTransport
     from usage_monitor.core.interfaces import Response
 
-    url = "https://example.test/usage"
-    fake = FakeTransport().add("GET", url, Response(200, {}, b'{"user_id": "u1", "percent": 5}'))
+    url, plan_url = "https://example.test/usage", "https://example.test/plan"
+    fake = (
+        FakeTransport()
+        .add("GET", url, Response(200, {}, b'{"user_id": "u1", "percent": 5}'))
+        .add("GET", plan_url, Response(200, {}, b'{"plan": "plus"}'))
+    )
     monkeypatch.setattr(diagnose, "RequestsTransport", lambda: fake)
 
     class CallsApi(FakeProvider):
@@ -442,6 +474,7 @@ def test_dump_response_writes_fixture_file(
 
         def poll(self):  # type: ignore[no-untyped-def]
             self._transport.get(url, {}, timeout=30)
+            self._transport.get(plan_url, {}, timeout=30)
             return super().poll()
 
     monkeypatch.setattr(
@@ -450,4 +483,6 @@ def test_dump_response_writes_fixture_file(
     assert diagnose.dump_response("codex", tmp_path, FakeClock(NOW), Lang.EN) == 0
     (saved,) = tmp_path.glob("usage_codex_*.json")
     assert json.loads(saved.read_text(encoding="utf-8")) == {"user_id": "<redacted>", "percent": 5}
-    assert "Saved to" in capsys.readouterr().out
+    (plan,) = tmp_path.glob("plan_codex_*.json")
+    assert json.loads(plan.read_text(encoding="utf-8")) == {"plan": "plus"}
+    assert capsys.readouterr().out.count("Saved to") == 2

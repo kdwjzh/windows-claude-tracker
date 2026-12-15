@@ -43,6 +43,15 @@ def test_weekly_only_groups_become_scoped_rows_named_by_group() -> None:
     assert usage.scoped[1].resets_at == at("2026-11-30T06:31:17Z")
 
 
+def test_plus_after_2026_11_30_has_only_the_gemini_group() -> None:
+    """Plus 2026-12-15 實測：Claude／GPT 分組消失，只剩 Gemini 週限制；長週期就是這一組。"""
+    usage = parse_usage(load("quota_summary_gemini_only.json"), NOW)
+    assert usage.session == Window(label="5h")
+    reset = at("2026-12-22T11:36:46Z")
+    assert (usage.long.percent, usage.long.resets_at) == (0, reset)
+    assert usage.scoped == (Window(True, 0, reset, "Gem"),)
+
+
 def test_paid_plan_takes_highest_of_each_window_and_labels_period() -> None:
     usage = parse_usage(load("quota_summary_5h.json"), NOW)
     assert (round(usage.session.percent), usage.session.resets_at) == (

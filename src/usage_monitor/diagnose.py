@@ -378,6 +378,8 @@ REDACTED = "<redacted>"
 _SENSITIVE_KEY = re.compile(r"id$|_id|uuid|email|user|account|org|name|token|secret|key", re.I)
 # Antigravity 配額分組與桶的名稱（"Gemini Models"、"gemini-weekly"）：不是帳號資料，留著才看得懂
 _SAFE_KEYS = frozenset({"displayName", "bucketId"})
+# Antigravity 方案代碼（userTier.id，例如 "g1-plus-tier"）：parse_plan 只讀它，不是帳號資料
+_SAFE_VALUE = re.compile(r"^g1-[a-z0-9-]+-tier$")
 _SENSITIVE_VALUE = re.compile(
     r"@|^sk-|^eyJ|^Bearer\s|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-|^[A-Za-z0-9_\-]{32,}$", re.I
 )
@@ -396,6 +398,7 @@ def anonymize(value: object) -> object:
                 isinstance(v, str)
                 and key not in _SAFE_KEYS
                 and _SENSITIVE_KEY.search(key) is not None
+                and _SAFE_VALUE.match(v) is None
             )
             result[key] = REDACTED if sensitive else anonymize(v)
         return result
@@ -430,21 +433,29 @@ class RecordingTransport:
         return resp
 
 
-def dump_payload(responses: Sequence[Response]) -> object | None:
-    """最後一個 JSON 回應的去識別化內容；只有 header（Messages 備援）時改存 rate-limit header。"""
-    for resp in reversed(responses):
+def dump_payloads(responses: Sequence[Response]) -> list[object]:
+    """每個成功 JSON 回應的去識別化內容，依呼叫順序：第一個是用量，之後是方案查詢。
+
+    以前只存最後一個，結果存到的是方案（Claude profile、Antigravity GetUserStatus）而不是用量。
+    沒有成功的 JSON 回應時改存 rate-limit header。
+    """
+    payloads: list[object] = []
+    for resp in responses:
+        if resp.status != 200:
+            continue
         try:
-            body = resp.json()
+            payloads.append(anonymize(resp.json()))
         except ValueError:
             continue
-        return anonymize(body)
+    if payloads:
+        return payloads
     for resp in reversed(responses):
         limits = {
             k: v for k, v in resp.headers.items() if k.lower().startswith("anthropic-ratelimit")
         }
         if limits:
-            return {"headers": limits}
-    return None
+            return [{"headers": limits}]
+    return []
 
 
 def dump_response(provider_id: str, out_dir: Path, clock: Clock, lang: Lang) -> int:
@@ -452,14 +463,17 @@ def dump_response(provider_id: str, out_dir: Path, clock: Clock, lang: Lang) -> 
     recorder = RecordingTransport(RequestsTransport())
     report = Report(lang=lang)
     check_api(report, registry.create(provider_id, recorder, clock), clock)
-    payload = dump_payload(recorder.responses)
+    payloads = dump_payloads(recorder.responses)
     print(report.text())
-    if payload is None:
+    if not payloads:
         print(t(lang, "diag_dump_none"))
         return 1
-    path = out_dir / f"usage_{provider_id}_{clock.now().astimezone():%Y%m%d-%H%M%S}.json"
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(t(lang, "diag_dump_saved", path=path))
+    stamp = f"{provider_id}_{clock.now().astimezone():%Y%m%d-%H%M%S}"
+    # 一次輪詢最多兩個成功回應：用量、方案
+    for kind, payload in zip(("usage", "plan"), payloads, strict=False):
+        path = out_dir / f"{kind}_{stamp}.json"
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(t(lang, "diag_dump_saved", path=path))
     return 0
 
 

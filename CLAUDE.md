@@ -582,7 +582,7 @@ Scheduler (background thread)
 Rules:
 
 - **For every bug, first write a failing test that reproduces it, then fix it**; that test stays forever
-- When an API response shows a new shape, save it (anonymized) as a new fixture and add a test: `python -m usage_monitor.diagnose --dump-response claude|codex|antigravity` calls the usage API once and writes the anonymized JSON (IDs, emails, names and token-like strings → `<redacted>`) to `usage_<service>_<time>.json` in the current folder; look it over before committing. Parsers log unknown non-null fields at debug level (`docs/algorithms.md` §4, §5); `tests/test_diagnose.py` checks every fixture is already anonymized
+- When an API response shows a new shape, save it (anonymized) as a new fixture and add a test: `python -m usage_monitor.diagnose --dump-response claude|codex|antigravity` calls the usage API once and writes the anonymized JSON (IDs, emails, names and token-like strings → `<redacted>`) to `usage_<service>_<time>.json` in the current folder, plus the plan lookup (Claude profile, Antigravity `GetUserStatus`) to `plan_<service>_<time>.json` when one ran (Antigravity tier ids such as `g1-plus-tier` are kept: `parse_plan` reads only them; fixed 2026-12-15, it used to save only the last response, the plan); look it over before committing. Parsers log unknown non-null fields at debug level (`docs/algorithms.md` §4, §5); `tests/test_diagnose.py` checks every fixture is already anonymized
 - Coverage threshold: `core` + `providers` + `services` combined ≥ 90%; CI fails below it
 
 ### 5.4 Tools and checks

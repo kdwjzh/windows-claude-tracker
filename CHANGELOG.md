@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - Usage page: an Antigravity group that is no longer reported (Google AI Plus lost the Claude/GPT group on 2026-11-30) no longer gets a 「Gem｜C/G」 button or becomes the default from old history. A group counts while it was recorded within one period of the newest record, so a group that is briefly missing, or Antigravity being closed for days, changes nothing
 - Hover card and tray tooltip: when Antigravity reports a single weekly group (Google AI Plus now has only Gemini), it is the same as the 7d row and is no longer listed a second time as 「Gem」
+- `python -m usage_monitor.diagnose --dump-response` saved only the last response, which was the plan lookup rather than the usage: it now writes the usage response to `usage_<service>_<time>.json` and the plan lookup to `plan_<service>_<time>.json`, and keeps Antigravity tier ids such as `g1-plus-tier`
 
 ## [2.3.0] - 2026-12-04
 
