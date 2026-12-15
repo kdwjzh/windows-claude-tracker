@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- `python -m usage_monitor.diagnose --help`: `--dump-response` now says it also saves the plan response, matching what 2.3.1 writes
+
 ## [2.3.1] - 2026-12-15
 
 Follows Google AI Plus losing its Claude/GPT group in Antigravity on 2026-11-30: the hover card and tray tooltip no longer repeat the remaining Gemini group, and the Usage page drops groups that are no longer reported. From v2.0.0, use Settings → About → "Update now".

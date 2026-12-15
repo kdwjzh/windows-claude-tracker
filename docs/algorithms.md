@@ -223,5 +223,6 @@ X-Codeium-Csrf-Token: <csrfToken>
 - `Usage.scoped`: every bucket, labeled with the short name (weekly only) or short name + period (`Gem 5h`) when any `5h` bucket exists
 - No usable bucket at all → `TRANSIENT` / `BAD_RESPONSE`
 - Measured 2026-11-23 (Google AI Plus, "Antigravity Starter Quota"): weekly buckets only; `tests/fixtures/antigravity/quota_summary_weekly.json`. The 5h shape (`quota_summary_5h.json`) is hand-written from other clients' code, not measured
+- Measured 2026-12-15 (same Google AI Plus account): the Claude/GPT group is gone, leaving one `Gemini Models` group with a single `gemini-weekly` bucket; `tests/fixtures/antigravity/quota_summary_gemini_only.json` (saved with `--dump-response antigravity`). With one group, `Usage.long` is that group
 
 **Plan**: `GetUserStatus` (same headers) → `userStatus.userTier.id` `g1-<plan>-tier` → "Plus", "Pro", "Ultra Lite". Only that field is read: the response also has the email and name. `planStatus.planInfo.planName` is a leftover (a Plus account says "Pro") and isn't used. A failed plan call only leaves the badge out

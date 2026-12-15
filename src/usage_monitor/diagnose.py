@@ -459,7 +459,10 @@ def dump_payloads(responses: Sequence[Response]) -> list[object]:
 
 
 def dump_response(provider_id: str, out_dir: Path, clock: Clock, lang: Lang) -> int:
-    """呼叫一次用量 API，把去識別化的回應存成 JSON 檔（可直接當測試 fixture）。"""
+    """呼叫一次用量 API，把去識別化的用量回應存成 JSON 檔（可直接當測試 fixture）。
+
+    有查方案時，方案回應另存一個檔。
+    """
     recorder = RecordingTransport(RequestsTransport())
     report = Report(lang=lang)
     check_api(report, registry.create(provider_id, recorder, clock), clock)
