@@ -252,6 +252,21 @@ def group_rows(usage: Usage | None) -> tuple[Window, Window] | None:
     return usage.scoped[0], usage.scoped[1]
 
 
+def extra_scoped(usage: Usage | None) -> tuple[Window, ...]:
+    """懸停卡和提示文字在 5h／7d 之後另外列的分組／模型限制。
+
+    已經是小工具兩列的分組不重複；沒有 5h、唯一的分組又跟 7d 一樣時
+    （Antigravity Plus 2026-11-30 後只剩 Gemini），它就是 7d，也不重複。
+    """
+    if usage is None or group_rows(usage) is not None:
+        return ()
+    if not usage.session.available and len(usage.scoped) == 1:
+        only = usage.scoped[0]
+        if (only.percent, only.resets_at) == (usage.long.percent, usage.long.resets_at):
+            return ()
+    return usage.scoped
+
+
 def _label(w: Window, index: int) -> str:
     return w.label or DEFAULT_LABELS[index]
 
@@ -288,7 +303,10 @@ def _hover(
         if group_rows(state.usage) is None:
             windows = enumerate(_windows(state.usage))
             periods = [(long_label(_label(w, i), lang), w) for i, w in windows]
-        periods += [(w.label or EMPTY, w) for w in state.usage.scoped]
+            scoped = extra_scoped(state.usage)
+        else:
+            scoped = state.usage.scoped  # 分組列取代 5h／7d
+        periods += [(w.label or EMPTY, w) for w in scoped]
         for period, w in periods:
             if not w.available:
                 detail = t(lang, "unreported_detail")
@@ -503,9 +521,7 @@ def build_tray_vm(
         state = states.get(p[0])
         column = build_column(p, state, now, tz, lang)
         lines.append(_tooltip_line(column, state, lang))
-        scoped = state.usage.scoped if state and state.usage else ()
-        if state is not None and group_rows(state.usage) is not None:
-            scoped = ()  # 分組已經是小工具的兩列
+        scoped = extra_scoped(state.usage if state else None)
         extra = tuple(f"{w.label} {window_text(w, now, tz, lang)}" for w in scoped)
         full.append(_tooltip_line(column, state, lang, extra))
     if len("\n".join(full)) <= TOOLTIP_MAX:

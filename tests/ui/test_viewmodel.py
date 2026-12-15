@@ -720,6 +720,23 @@ def test_weekly_only_groups_are_the_widget_rows() -> None:
     assert tray.bars == (None, TrayBar(11, Level.OK))  # 系統匣仍畫 5h／7d
 
 
+def test_single_weekly_group_is_not_repeated_after_7d() -> None:
+    """Plus 在 2026-11-30 後只剩 Gemini 一組：它就是 7d，懸停卡和提示文字不再多列一行 Gem。"""
+    gem_only = replace(AG_WEEKLY, scoped=(win(11, 6 * D, "Gem"),))
+    (column,) = vm({"antigravity": ok("antigravity", gem_only)}, [AG]).columns
+    assert [row.label for row in column.rows] == ["5h", "7d"]
+    assert [line.label for line in column.hover.lines] == ["5 小時", "7 天"]
+    tray = build_tray_vm([AG], {"antigravity": ok("antigravity", gem_only)}, NOW, TPE)
+    assert tray.tooltip == "Antigravity 5h 0% | 7d 11% · 6天0時"
+
+
+def test_single_scoped_window_different_from_7d_is_kept() -> None:
+    """只有一個模型專屬限制、但不等於 7d（例如 Fable，或分組和 7d 不同步）時照樣列出。"""
+    fable = replace(AG_WEEKLY, scoped=(win(40, 6 * D, "Fable"),))
+    (column,) = vm({"antigravity": ok("antigravity", fable)}, [AG]).columns
+    assert [line.label for line in column.hover.lines] == ["5 小時", "7 天", "Fable"]
+
+
 def test_groups_with_session_window_keep_5h_7d_rows() -> None:
     paid = replace(
         AG_WEEKLY,
