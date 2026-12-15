@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-15
+
+Follows Google AI Plus losing its Claude/GPT group in Antigravity on 2026-11-30: the hover card and tray tooltip no longer repeat the remaining Gemini group, and the Usage page drops groups that are no longer reported. From v2.0.0, use Settings → About → "Update now".
+
 ### Fixed
 
 - Usage page: an Antigravity group that is no longer reported (Google AI Plus lost the Claude/GPT group on 2026-11-30) no longer gets a 「Gem｜C/G」 button or becomes the default from old history. A group counts while it was recorded within one period of the newest record, so a group that is briefly missing, or Antigravity being closed for days, changes nothing
@@ -356,7 +360,8 @@ First public release. The app works the same as 0.11.2; this version marks the m
 - `pre-commit`: ruff, gitleaks
 - ADRs 0001–0003
 
-[Unreleased]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.3.1...HEAD
+[2.3.1]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.0.0...v2.1.0
