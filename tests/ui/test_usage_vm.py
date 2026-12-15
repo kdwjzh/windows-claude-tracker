@@ -79,6 +79,36 @@ def test_groups_and_default_group() -> None:
     assert default_group([]) is None
 
 
+def test_groups_skip_groups_not_reported_in_the_last_period() -> None:
+    """Antigravity Plus 在 2026-11-30 後不再回報 C/G：只剩舊紀錄的分組不出現，也不會被預設選到。
+
+    「最近一個週期」從最新一筆紀錄往回算，不是從現在：Antigravity 關了很多天也照樣有分組。
+    """
+    old = NOW - timedelta(days=10)
+    samples = [
+        scoped(old, "Gem", 20, old + timedelta(days=3)),
+        scoped(old, "C/G", 60, old + timedelta(days=3)),
+        scoped(NOW, "Gem", 0, NOW + timedelta(days=7)),
+    ]
+    assert groups(samples) == ("Gem",)
+    assert default_group(samples) == "Gem"
+    much_later = NOW + timedelta(days=30)
+    vm = build_service_usage(("antigravity", "A"), None, samples, much_later, TPE, group="C/G")
+    assert vm.group == "Gem" and vm.groups == ()
+    # 一個週期內回報過就還在（例如額度用完時那組暫時沒有回報）
+    recent = [*samples, scoped(NOW - timedelta(days=6), "C/G", 100, NOW + H)]
+    assert groups(recent) == ("Gem", "C/G")
+    # 有 5h 的方案：同一組的 5h 和 7d 合在一起看，7d 一週內回報過就算
+    pro = [
+        scoped(NOW - timedelta(days=2), "C/G 5h", 10, NOW),
+        scoped(NOW - timedelta(days=2), "C/G 7d", 30, NOW + timedelta(days=3)),
+        scoped(NOW, "Gem 5h", 5, NOW + H),
+        scoped(NOW, "Gem 7d", 10, NOW + timedelta(days=3)),
+    ]
+    assert groups(pro) == ("C/G", "Gem")
+    assert default_group(pro) == "C/G"
+
+
 def test_series_for_plain_and_grouped_providers() -> None:
     a = short(NOW, 10, NOW + H)
     b = long(NOW, 20, NOW + timedelta(days=2))

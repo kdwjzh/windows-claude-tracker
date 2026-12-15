@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- Usage page: an Antigravity group that is no longer reported (Google AI Plus lost the Claude/GPT group on 2026-11-30) no longer gets a 「Gem｜C/G」 button or becomes the default from old history. A group counts while it was recorded within one period of the newest record, so a group that is briefly missing, or Antigravity being closed for days, changes nothing
+
 ## [2.3.0] - 2026-12-04
 
 Redesigns the dashboard's Usage page around what you actually used: this period's pace, when you used it and hit the 5-hour limit, and how it compares with earlier periods, with early resets counted. Cards sit side by side and can be reordered. From v2.0.0, use Settings → About → "Update now".

@@ -121,16 +121,33 @@ def split_group_label(label: str) -> tuple[str, Period]:
 
 
 def _scoped(samples: Sequence[Sample]) -> list[tuple[Sample, str, Period]]:
-    return [(s, *split_group_label(s.label)) for s in samples if s.window == "scoped" and s.label]
+    """還在回報的分組的紀錄：最新一筆往回一個週期內（該組最長的週期）出現過才算。
+
+    方案異動會讓分組消失（Antigravity Plus 2026-11-30 後沒有 C/G），
+    只剩舊紀錄的分組不該再顯示或被預設選到；
+    從最新一筆往回算而不是從現在，Antigravity 關了很多天也照樣有分組。
+    """
+    rows = [(s, *split_group_label(s.label)) for s in samples if s.window == "scoped" and s.label]
+    if not rows:
+        return []
+    newest = max(s.fetched_at for s, _, _ in rows)
+    last: dict[str, datetime] = {}
+    length: dict[str, timedelta] = {}
+    for s, name, period in rows:
+        last[name] = max(last.get(name, s.fetched_at), s.fetched_at)
+        default = DEFAULT_SHORT if period == "session" else DEFAULT_LONG
+        own = PERIOD_LENGTHS.get((s.label or "").rpartition(" ")[2], default)
+        length[name] = max(length.get(name, own), own)
+    return [row for row in rows if last[row[1]] >= newest - length[row[1]]]
 
 
 def groups(samples: Sequence[Sample]) -> tuple[str, ...]:
-    """分組服務的分組名稱，依第一次出現的順序。"""
+    """分組服務還在回報的分組名稱，依第一次出現的順序。"""
     return tuple(dict.fromkeys(name for _, name, _ in _scoped(samples)))
 
 
 def default_group(samples: Sequence[Sample]) -> str | None:
-    """目前（最新一筆）長週期用量最高的分組；同分時取先出現的。"""
+    """還在回報的分組中，目前（最新一筆）長週期用量最高的；同分時取先出現的。"""
     latest: dict[str, float] = {}
     for s, name, period in _scoped(samples):
         if period == "long":
