@@ -349,3 +349,14 @@ First public release. The app works the same as 0.11.2; this version marks the m
 - `scripts/check.ps1`, GitHub Actions CI (ubuntu runs pure logic, windows runs Windows/Qt tests)
 - `pre-commit`: ruff, gitleaks
 - ADRs 0001–0003
+
+[Unreleased]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.2.0...v2.3.0
+[2.2.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.1.0...v2.2.0
+[2.1.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.0.0...v2.1.0
+[2.0.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v1.3.0...v2.0.0
+[1.3.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v0.11.2...v1.0.0
+[0.11.2]: https://github.com/kdwjzh/windows-claude-tracker/releases/tag/v0.11.2

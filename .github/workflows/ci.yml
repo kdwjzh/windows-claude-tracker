@@ -38,7 +38,6 @@ jobs:
           cache: pip
       - run: pip install -e ".[dev]"
       - name: pytest (windows / qt)
-        # 還沒有任何 windows／qt 測試時，pytest 回傳 5（沒收集到），視為通過
+        # 沒收集到測試（回傳 5）要算失敗：代表標記寫錯，Windows／Qt 測試其實沒跑
         shell: bash
-        run: |
-          pytest -m "(windows or qt) and not live" || [ $? -eq 5 ]
+        run: pytest -m "(windows or qt) and not live"
