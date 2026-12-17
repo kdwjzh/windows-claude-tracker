@@ -641,7 +641,7 @@ Progress and per-version details are in `CHANGELOG.md`.
 | 14 Per-model limits and plans | Per-model weekly limits such as Fable in the hover card and tooltip (ADR 0008); plan badges (Pro, Max 5x, Plus, Free) next to the service names | v2.1.0 |
 | 15 Antigravity | Antigravity quota from its local language server, grouped rows for the weekly-only plan, plan badge (ADR 0009); Claude Free accounts shown as unsupported | v2.2.0 |
 | 16 Usage page redesign | Per-group history, pace chart and summary cards, heat map and 5-hour windows, period overlay, 1–3 columns, card order (ADR 0010); groups a plan change removed are dropped (v2.3.1) | v2.3.0–v2.3.1 |
-| 17 Chart hover and one service order | Values under the mouse on the Usage page line charts; the widget, tray tooltip and Usage page share one service order (ADR 0011) | Unreleased |
+| 17 Chart hover and one service order | Values under the mouse on the Usage page line charts; the widget, tray tooltip and Usage page share one service order (ADR 0011); today's date highlighted on the Usage page charts; "Check for updates" in the widget and tray menus | Unreleased |
 
 ### Possible future work
 
