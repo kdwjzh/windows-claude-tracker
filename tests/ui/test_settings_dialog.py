@@ -642,6 +642,60 @@ def test_line_charts_show_values_under_the_mouse(qapp) -> None:
     overlay.grab()
 
 
+def test_today_is_highlighted_in_dates(qapp, monkeypatch) -> None:
+    """熱力圖、5h 視窗最後一列（今天）和配速圖今天的刻度，日期用主色藍（其他日期不用）。
+
+    offscreen 沒有字型、畫不出文字，所以記下每個日期有沒有被標成今天。"""
+    from datetime import UTC, datetime
+
+    from usage_monitor.core.i18n import Lang
+    from usage_monitor.ui.settings_dialog import charts
+    from usage_monitor.ui.usage_vm import CalendarBar, CalendarVM, HeatVM, PaceVM
+
+    drawn: list[tuple[str, bool]] = []
+    monkeypatch.setattr(
+        charts._Chart,  # pyright: ignore[reportPrivateUsage]
+        "_date",
+        lambda _self, _p, _box, _align, text, today: drawn.append((text, today)),
+    )
+    days = tuple(f"12/{d:02d}" for d in range(10, 18))
+    cells = tuple(tuple(1.0 if r == 3 else 0.0 for _ in range(24)) for r in range(8))
+    blocked = tuple(tuple(0 for _ in range(24)) for _ in range(8))
+    heat = charts.HeatChart(theme.DIALOG_DARK, "", Lang.ZH_TW)
+    heat.set_vm(HeatVM(days, cells, blocked, (0, 0, 0, 24, 0, 0, 0, 0), 1, 7))
+    calendar = charts.WindowCalendarChart(theme.DIALOG_DARK, "", Lang.ZH_TW)
+    calendar.set_vm(CalendarVM(days, (CalendarBar(3, 1, 2, ((1.0, 50.0),), False, ""),)))
+    for chart in (heat, calendar):
+        drawn.clear()
+        chart.resize(300, theme.HEAT_HEIGHT)
+        chart.grab()
+        assert [text for text, today in drawn if today] == ["12/17"]
+        assert len(drawn) == 8
+
+    now = datetime.now(UTC)
+    midnight = now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+    h = timedelta(hours=1)
+    pace = charts.PaceChart(theme.DIALOG_DARK, "", Lang.ZH_TW)
+    pace.resize(40 + 168 * 2 + 8, theme.PACE_HEIGHT)
+    pace.set_vm(
+        PaceVM(
+            start=midnight - 96 * h,
+            end=midnight + 72 * h,
+            segments=(),
+            early_resets=(),
+            now=now,
+            now_percent=0,
+            time_progress=96 / 168,
+            projected_full=None,
+            note=None,
+            ticks=((midnight - 24 * h, "昨天"), (midnight, "今天"), (midnight + 24 * h, "明天")),
+        )
+    )
+    drawn.clear()
+    pace.grab()
+    assert drawn == [("昨天", False), ("今天", True), ("明天", False)]
+
+
 def test_hour_charts_tips_and_long_only_view(qapp) -> None:
     """熱力圖與 5h 視窗：滑鼠停在格子上有說明；只有長週期的服務沒有切換鈕。"""
     from PySide6.QtCore import QPointF

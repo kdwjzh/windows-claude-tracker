@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 
 - Usage page: hover the pace chart or the period overlay to see the values at that moment. A dashed line follows the mouse with a dot on each line, and a tooltip shows the time, usage and the even pace (plus an early reset, if any). On the overlay, the period line nearest the mouse lights up (bright orange, or a thicker blue for this period) and the others dim, and its row in the tooltip is shown in the same color, so overlapping end labels can be told apart
+- Usage page: today's date is shown in bold blue in the heat map, the 5-hour window calendar and under the pace chart, so you can see at a glance which row and day is today
 
 ### Changed
 

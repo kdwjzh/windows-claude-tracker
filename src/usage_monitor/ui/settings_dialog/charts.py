@@ -87,6 +87,21 @@ class _Chart(QWidget):
             align = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
             p.drawText(box, align, f"{value}%")
 
+    def _date(
+        self, p: QPainter, box: QRectF, align: Qt.AlignmentFlag, text: str, today: bool
+    ) -> None:
+        """日期文字；今天的用主色藍粗體，一眼看得出是哪天（維護者 2026-12-17 選的）。"""
+        if not today:
+            p.drawText(box, align, text)
+            return
+        p.save()
+        font = p.font()
+        font.setBold(True)
+        p.setFont(font)
+        p.setPen(QColor(self._palette.accent))
+        p.drawText(box, align, text)
+        p.restore()
+
     def _empty(self, p: QPainter, plot: QRectF) -> None:
         p.setPen(QColor(self._palette.text_secondary))
         p.drawText(plot, Qt.AlignmentFlag.AlignCenter, self._empty_text)
@@ -192,10 +207,12 @@ class PaceChart(_LineChart):
         p.fillRect(QRectF(now_x, plot.top(), plot.right() - now_x, plot.height()), future)
 
         p.setPen(secondary)
+        today = vm.now.astimezone().date()
         for at, label in vm.ticks:
             box = QRectF(x_of(at) - 24, plot.bottom() + 4, 48, _BOTTOM - 4)
             if box.left() >= 0 and box.right() <= self.width():
-                p.drawText(box, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, label)
+                align = Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop
+                self._date(p, box, align, label, at.astimezone().date() == today)
         p.setPen(QPen(secondary, 1, Qt.PenStyle.DashLine))
         p.drawLine(point(vm.start, 0), point(vm.end, 100))
 
@@ -278,7 +295,7 @@ class _DayGrid(_Chart):
         p.setPen(QColor(self._palette.text_secondary))
         for row, day in enumerate(days):
             box = QRectF(0, plot.top() + row * row_h, self._GRID_LEFT - 6, row_h)
-            p.drawText(box, _RIGHT_MIDDLE, day)
+            self._date(p, box, _RIGHT_MIDDLE, day, row == len(days) - 1)  # 最後一列是今天
         for hour in (0, 6, 12, 18, 24):
             x = plot.left() + plot.width() * hour / 24
             box = QRectF(x - 14, plot.bottom() + 2, 28, self._GRID_BOTTOM - 2)
