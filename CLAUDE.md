@@ -302,7 +302,7 @@ The UI text examples below are in Traditional Chinese because the designs are; e
 - API: `GET https://api.github.com/repos/kdwjzh/windows-claude-tracker/releases/latest` with headers `Accept: application/vnd.github+json` and `User-Agent: windows-claude-tracker/<version>`; **no token of any kind**
 - The repo owner and name live only in `core/app_info.py` (`REPO_OWNER`, `REPO_NAME`, `RELEASES_URL`); a rename only touches that file
 - Strip the `v` from `tag_name` and compare with SemVer; ignore pre-releases and drafts; only a newer version counts as an update
-- When: once 30 seconds after start, then every 24 hours, and immediately when "Check for updates" is pressed on the About page; `update_check.enabled` defaults to `true`, and when it's `false` only the manual button checks
+- When: once 30 seconds after start, then every 24 hours, and immediately when "Check for updates" is pressed on the About page or chosen in the widget or tray menu (which also opens About); `update_check.enabled` defaults to `true`, and when it's `false` only those manual checks run
 - "Skip this version": stored in `update_check.skipped_version`; that version isn't reminded again, newer versions still are
 - Errors: 404 (no Release yet or the API is temporarily unavailable), 403/429 (API rate limit) and network errors → status "Can't check right now", **no notification and no error icon**, a debug log entry only
 - When a new version exists: an extra tray menu item + blue dot (§3.7); the Windows notification appears when it's first found and then **about once a day** (at most every 23 hours, checked with `update_check.notified_version` + `notified_at`) until the user updates or skips that version (revised 2026-11-06; previously once per version)

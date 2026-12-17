@@ -18,7 +18,7 @@ A small always-on-top widget that sits just above the Windows taskbar and shows 
 - Claude shows usage only for paid plans (Pro/Max): with a Free account the Claude column shows "Unsupported"
 - Antigravity (off by default; turn it on under "AI services to monitor"): shown while Antigravity is running. The free / Google AI Plus quota has only weekly limits, and since 2026-11-30 only the Gemini group, so its rows are 5h (empty) and 7d. When the weekly-only quota reports exactly two model groups, the two rows are those groups instead: `Gem` (Gemini) and `C/G` (Claude and GPT)
 - Green below 70%, yellow 70–89%, red 90% and above; hover over the widget to see the exact reset time and per-model weekly limits such as Fable
-- Dashboard "Usage" page: whether this period's quota will last (pace and a run-out estimate), when you used it and hit the 5-hour limit over the last 8 days, and how this period compares with earlier ones, counting early resets. Drag a card's handle (or use its ⋯ menu) to change the order
+- Dashboard "Usage" page: whether this period's quota will last (pace and a run-out estimate), when you used it and hit the 5-hour limit over the last 8 days, and how this period compares with earlier ones, counting early resets. Hover over a line chart to see the values at that moment. Drag a card's handle (or use its ⋯ menu) to change the order; the widget columns follow the same order
 - Tray icon (check it when the widget is hidden), auto-hide in full screen, `Ctrl+Alt+U` to show/hide
 - Supports the **Microsoft Store version of Claude Desktop** (data in `%LOCALAPPDATA%\Claude-Data\`)
 - English and Traditional Chinese; follows your Windows display language by default and can be switched in Settings
@@ -82,7 +82,7 @@ Location: `%APPDATA%\MyUsageMonitor\settings.json`. Prefer the Settings window (
 | `widget.hide_on_fullscreen` | `true` | Hide automatically while a video or game is full screen |
 | `widget.hotkey` | `"Ctrl+Alt+U"` | Show/hide shortcut (modifiers + A–Z / 0–9 / F1–F24) |
 | `widget.theme` | `"system"` | `"system"` (follow Windows), `"dark"`, `"light"` |
-| `update_check.enabled` | `true` | Check GitHub for the latest version 30 seconds after start and every 24 hours (connects only to `api.github.com` and sends no personal data); when off, only "Check for updates" in About checks |
+| `update_check.enabled` | `true` | Check GitHub for the latest version 30 seconds after start and every 24 hours (connects only to `api.github.com` and sends no personal data); when off, it checks only when you press "Check for updates" in About or choose it from the right-click menu |
 | `update_check.skipped_version` | `null` | Version saved by "Skip this version"; you won't be reminded about it again |
 | `update_check.last_checked_at` / `notified_version` / `notified_at` | `null` | Maintained by the app: time of the last successful check, and the version and time of the last new-version notification |
 

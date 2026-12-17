@@ -123,7 +123,7 @@ class UpdateChecker:
         return self._subscribers.add(callback)
 
     def check_now(self) -> None:
-        """「關於」頁的「檢查更新」：不管設定與排程，立即在背景檢查一次。"""
+        """「關於」頁的「檢查更新」與右鍵／系統匣選單的「檢查版本更新」：不管設定與排程，立即在背景檢查一次。"""
         self._force = True
         self._wake.set()
 

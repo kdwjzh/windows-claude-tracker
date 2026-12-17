@@ -18,7 +18,7 @@ Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱
 - Claude 只提供付費方案（Pro／Max）的用量：Free 帳號的 Claude 欄會顯示「不支援」
 - Antigravity（預設關閉，在「AI 監控對象」打開）：Antigravity 開著時才會顯示。免費／Google AI Plus 方案只有每週限制，2026-11-30 起也只剩 Gemini 一組，所以兩列是 5h（空條）和 7d。只有每週限制、又剛好回報兩個模型分組時，兩列才改成分組：`Gem`（Gemini）和 `C/G`（Claude 和 GPT）
 - 綠色 < 70%、黃色 70–89%、紅色 ≥ 90%；滑鼠停在小工具上會顯示確切的重置時刻，以及 Fable 這類模型專屬的每週限制
-- 儀表板「用量」頁：這期的額度夠不夠用（配速與用完時間推估）、過去 8 天什麼時候在用、什麼時候被 5 小時上限擋住，以及這期和前幾期的比較（含提前重置）；拖拉卡片的把手（或用 ⋯ 選單）可調整順序
+- 儀表板「用量」頁：這期的額度夠不夠用（配速與用完時間推估）、過去 8 天什麼時候在用、什麼時候被 5 小時上限擋住，以及這期和前幾期的比較（含提前重置）；滑鼠停在線圖上會顯示那個時間點的數值；拖拉卡片的把手（或用 ⋯ 選單）可調整順序，小工具的欄位也會照同一個順序
 - 系統匣圖示（小工具隱藏時看這裡）、全螢幕時自動隱藏、`Ctrl+Alt+U` 顯示／隱藏
 - 支援 **Microsoft Store 版 Claude 桌面版**（資料在 `%LOCALAPPDATA%\Claude-Data\`）
 - 繁體中文／English，預設跟隨 Windows
@@ -82,7 +82,7 @@ Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱
 | `widget.hide_on_fullscreen` | `true` | 全螢幕看影片、玩遊戲時自動隱藏 |
 | `widget.hotkey` | `"Ctrl+Alt+U"` | 顯示／隱藏快捷鍵（修飾鍵＋A–Z／0–9／F1–F24） |
 | `widget.theme` | `"system"` | `"system"`（跟隨 Windows）、`"dark"`、`"light"` |
-| `update_check.enabled` | `true` | 啟動 30 秒後與每 24 小時查一次 GitHub 上的最新版本（只連 `api.github.com`，不傳送任何個人資料）；關閉後只有在「關於」頁按「檢查更新」才會查 |
+| `update_check.enabled` | `true` | 啟動 30 秒後與每 24 小時查一次 GitHub 上的最新版本（只連 `api.github.com`，不傳送任何個人資料）；關閉後只有在「關於」頁按「檢查更新」或右鍵選單選「檢查版本更新」才會查 |
 | `update_check.skipped_version` | `null` | 「略過這個版本」記下的版本，該版本不再提醒 |
 | `update_check.last_checked_at`／`notified_version`／`notified_at` | `null` | 程式自己維護：最後一次成功檢查的時間、最近一次新版通知的版本與時間 |
 
