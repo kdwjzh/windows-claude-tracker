@@ -47,6 +47,7 @@ class MenuHost(Protocol):
     def provider_enabled(self, provider_id: str) -> bool: ...
     def set_provider_enabled(self, provider_id: str, enabled: bool) -> None: ...
     def open_settings(self) -> None: ...
+    def check_updates_from_menu(self) -> None: ...
     def open_log(self) -> None: ...
     def quit(self) -> None: ...
 
@@ -110,6 +111,7 @@ def build_widget_menu(host: MenuHost) -> QMenu:
     hide = _action(menu, t(lang, "menu_hide"), lambda: host.set_widget_visible(False))
     refresh_providers = _providers_menu(menu, host)
     _action(menu, t(lang, "menu_settings"), host.open_settings)
+    _action(menu, t(lang, "menu_check_updates"), host.check_updates_from_menu)
     _action(menu, t(lang, "menu_open_log"), host.open_log)
     menu.addSeparator()
     _action(menu, t(lang, "menu_quit"), host.quit)
@@ -140,6 +142,7 @@ def build_tray_menu(host: MenuHost) -> QMenu:
     autostart = _check(menu, t(lang, "menu_autostart"), host.set_autostart)
     refresh_providers = _providers_menu(menu, host)
     _action(menu, t(lang, "menu_settings"), host.open_settings)
+    _action(menu, t(lang, "menu_check_updates"), host.check_updates_from_menu)
     _action(menu, t(lang, "menu_open_log"), host.open_log)
     menu.addSeparator()
     _action(menu, t(lang, "menu_quit"), host.quit)

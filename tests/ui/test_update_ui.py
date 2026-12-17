@@ -293,3 +293,18 @@ def test_updated_notification_only_after_update(
         assert dialog is not None and dialog.nav.currentRow() == 3
     finally:
         controller.shutdown()
+
+
+@pytest.mark.qt
+@pytest.mark.parametrize("which", ["widget_menu", "tray"])
+def test_menu_check_for_updates_opens_about_and_checks(app, which: str) -> None:
+    controller, updates, _store, _notes, _opened = app
+    menu = (
+        controller.widget_menu if which == "widget_menu" else controller.tray._menu  # pyright: ignore[reportPrivateUsage]
+    )
+    item = next(a for a in menu.actions() if a.text() == "檢查版本更新")
+    item.trigger()
+    dialog = controller._dialog  # pyright: ignore[reportPrivateUsage]
+    assert dialog is not None and dialog.nav.currentRow() == 3
+    updates.tick()  # 選單只喚醒檢查；背景執行緒的那一輪在這裡同步跑
+    assert dialog.version_card.subtitle.text() == "有新版本 v1.0.0"

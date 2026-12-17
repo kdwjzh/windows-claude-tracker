@@ -326,6 +326,11 @@ class Controller(QObject):
         if self._dialog is not None:
             self._dialog.nav.setCurrentRow(ABOUT_PAGE)
 
+    def check_updates_from_menu(self) -> None:
+        """右鍵與系統匣的「檢查版本更新」：開「關於」頁並立即檢查，結果與更新按鈕都在那裡。"""
+        self.open_about()
+        self.check_updates_now()
+
     def open_log(self) -> None:
         launch.open_path(self._log_file)
 

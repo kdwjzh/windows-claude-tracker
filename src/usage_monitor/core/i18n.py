@@ -94,6 +94,7 @@ _ZH_TW: dict[str, str] = {
     "menu_autostart": "開機時啟動",
     "menu_providers": "AI 監控對象",
     "menu_settings": "開啟儀表板",
+    "menu_check_updates": "檢查版本更新",
     "menu_open_log": "開啟 log",
     "menu_quit": "結束",
     # 設定視窗
@@ -374,6 +375,7 @@ _EN: dict[str, str] = {
     "menu_autostart": "Start with Windows",
     "menu_providers": "AI services to monitor",
     "menu_settings": "Open dashboard",
+    "menu_check_updates": "Check for updates",
     "menu_open_log": "Open log",
     "menu_quit": "Quit",
     "app_name": "Usage Monitor",
