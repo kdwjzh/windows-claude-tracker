@@ -13,6 +13,7 @@ from usage_monitor.ui.usage_vm import (
     EarlyReset,
     KpiVM,
     OverlayLine,
+    OverlayVM,
     build_service_usage,
     column_count,
     cycles,
@@ -24,7 +25,12 @@ from usage_monitor.ui.usage_vm import (
     kpi_vm,
     long_deltas,
     move_card,
+    nearest_line,
+    overlay_at,
+    overlay_tip_text,
     overlay_vm,
+    pace_at,
+    pace_tip_text,
     pace_vm,
     reorder,
     series,
@@ -483,6 +489,78 @@ def test_overlay_partial_first_period_and_30_day_limit() -> None:
     ]
     vm30 = overlay_vm(lo, NOW, TPE)
     assert vm30 is not None and len(vm30.lines) == 3 and vm30.length_hours == 720
+
+
+# ── 線圖滑鼠停留 ──────────────────────────────────────────────────
+
+
+def test_pace_at_reads_the_last_sample_before_the_cursor() -> None:
+    vm = pace_vm(pace_series((5, 55), (4, 60), (3, 9), (0, 20)), NOW, TPE)
+    assert vm is not None
+    span = vm.end - vm.start
+    at = NOW - 3.5 * H  # 60% 那筆之後、提前重置之前
+    tip = pace_at(vm, (at - vm.start) / span)
+    assert tip is not None and tip.percent == 60 and tip.reset is None
+    assert pace_tip_text(tip, TPE) == "11/04 16:30\n用量 60%\n平均配速 55%"
+    after = pace_at(vm, (NOW - H - vm.start) / span)
+    assert after is not None and after.percent == 9
+    assert pace_tip_text(after, TPE, Lang.EN).splitlines()[1:] == [
+        "Used 9%",
+        "Even pace 57%",  # 95 / 168 小時
+        "Early reset 60%→9%",
+    ]
+    before = pace_at(vm, 0.0)  # 這期第一筆之前：沒有資料
+    assert before is not None and before.percent is None and before.even == 0
+    assert "用量" not in pace_tip_text(before, TPE)
+    future = pace_at(vm, 0.9)  # 「現在」之後只有平均配速
+    assert future is not None and future.percent is None
+    assert pace_tip_text(future, TPE).splitlines()[1:] == ["平均配速 90%"]
+    assert pace_at(vm, -0.1) is None and pace_at(vm, 1.1) is None
+
+
+def test_overlay_at_on_real_history() -> None:
+    _, lo = series(load_fixture(), "claude")
+    vm = overlay_vm(lo, FIXTURE_NOW, TPE)
+    assert vm is not None
+    tip = overlay_at(vm, 0.5)  # 第 4 天 12 時
+    assert tip is not None and tip.hours == 84 and tip.even == 50
+    past, current = tip.values
+    assert past is not None and current is not None
+    text = overlay_tip_text(vm, tip, selected=0).splitlines()
+    assert text[0] == "第 4 天 12 時"
+    assert text[1].startswith("本期 ") and text[2].startswith("▶ 11/06–11/13 ")
+    assert text[-1] == "平均配速 50%"
+    late = overlay_at(vm, 0.99)  # 本期還沒走到：沒有資料；上一期照樣有
+    assert late is not None and late.values[1] is None and late.values[0] is not None
+    assert "本期 —" in overlay_tip_text(vm, late, lang=Lang.ZH_TW)
+    assert overlay_at(vm, 1.5) is None
+
+
+def test_overlay_tip_lists_current_first_then_newest() -> None:
+    lines = (
+        OverlayLine("10/01–10/08", ((0.0, 5.0),), False),
+        OverlayLine("10/08–10/15", ((0.0, 7.0), (30.0, 9.0)), False),
+        OverlayLine("本期", ((10.0, 3.0),), True),
+    )
+    vm = OverlayVM(168, lines, 150)
+    tip = overlay_at(vm, 0)  # 本期第一筆在第 10 小時：之前沒有資料
+    assert tip is not None and tip.values == (5, 7, None)
+    assert overlay_tip_text(vm, tip, lang=Lang.EN).splitlines() == [
+        "Day 1, 0h",
+        "本期 —",
+        "10/08–10/15 7%",
+        "10/01–10/08 5%",
+        "Even pace 0%",
+    ]
+
+
+def test_nearest_line_within_tolerance_prefers_later_lines() -> None:
+    assert nearest_line([100, 50, 30], 52, 8) == 1
+    assert nearest_line([100, 50, 30], 70, 8) is None  # 都超過 8 px
+    assert nearest_line([50, None, 50], 54, 8) == 2  # 平手：本期／較新的在後
+    assert nearest_line([45, 50], 47.5, 8) == 1
+    assert nearest_line([None, None], 0, 8) is None
+    assert nearest_line([], 0, 8) is None
 
 
 def test_column_count() -> None:

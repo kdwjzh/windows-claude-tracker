@@ -5,9 +5,10 @@
 
 from __future__ import annotations
 
+import html
 from datetime import datetime
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QToolTip, QWidget
 
@@ -16,6 +17,13 @@ from usage_monitor.core.levels import Level, level_of
 from usage_monitor.ui.theme import (
     HEAT_HEIGHT,
     HEAT_MIN_ALPHA,
+    HOVER_CURRENT_WIDTH,
+    HOVER_DIM_ALPHA,
+    HOVER_DOT_RADIUS,
+    HOVER_HIGHLIGHT,
+    HOVER_PACE_WIDTH,
+    HOVER_PAST_WIDTH,
+    HOVER_TOLERANCE,
     OVERLAY_HEIGHT,
     OVERLAY_PAST_ALPHAS,
     PACE_FUTURE_ALPHA,
@@ -23,7 +31,18 @@ from usage_monitor.ui.theme import (
     DialogPalette,
     dialog_levels,
 )
-from usage_monitor.ui.usage_vm import CalendarVM, HeatVM, OverlayVM, PaceVM
+from usage_monitor.ui.usage_vm import (
+    CalendarVM,
+    HeatVM,
+    OverlayTip,
+    OverlayVM,
+    PaceVM,
+    nearest_line,
+    overlay_at,
+    overlay_tip_text,
+    pace_at,
+    pace_tip_text,
+)
 from usage_monitor.ui.viewmodel import percent_text
 
 _LEFT = 40
@@ -73,13 +92,72 @@ class _Chart(QWidget):
         p.drawText(plot, Qt.AlignmentFlag.AlignCenter, self._empty_text)
 
 
-class PaceChart(_Chart):
+class _LineChart(_Chart):
+    """線圖的滑鼠停留：跟著游標的垂直虛線、各線上的圓點與 QToolTip；離開繪圖區全部消失。"""
+
+    def __init__(self, palette: DialogPalette, empty_text: str, height: int) -> None:
+        super().__init__(palette, empty_text, height)
+        self.setMouseTracking(True)
+        self.mouse: QPointF | None = None
+
+    def hover_ratio(self) -> float | None:
+        """游標在繪圖區的橫向位置（0–1）；不在繪圖區 None。"""
+        plot = self._plot()
+        if self.mouse is None or not plot.contains(self.mouse) or plot.width() <= 0:
+            return None
+        return (self.mouse.x() - plot.left()) / plot.width()
+
+    def tip_text(self) -> str | None:
+        raise NotImplementedError
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt 的命名
+        self.mouse = event.position()
+        self.update()
+        tip = self.tip_text()
+        if tip:
+            QToolTip.showText(event.globalPosition().toPoint(), tip, self)
+        else:
+            QToolTip.hideText()
+
+    def leaveEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt 的命名
+        self.mouse = None
+        self.update()
+        QToolTip.hideText()
+        super().leaveEvent(event)
+
+    def _cursor(self, p: QPainter, plot: QRectF, x: float) -> None:
+        p.setPen(QPen(QColor(self._palette.text_secondary), 1, Qt.PenStyle.DashLine))
+        p.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
+
+    def _dot(self, p: QPainter, at: QPointF, color: QColor) -> None:
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(color)
+        p.drawEllipse(at, HOVER_DOT_RADIUS, HOVER_DOT_RADIUS)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+
+
+class PaceChart(_LineChart):
     """本期的 API 用量走勢、平均配速虛線、提前重置與用完時間推估。"""
 
     def __init__(self, palette: DialogPalette, empty_text: str, lang: Lang) -> None:
         super().__init__(palette, empty_text, PACE_HEIGHT)
         self._lang = lang
         self.vm: PaceVM | None = None
+
+    def tip_text(self) -> str | None:
+        ratio = self.hover_ratio()
+        tip = pace_at(self.vm, ratio) if self.vm is not None and ratio is not None else None
+        return pace_tip_text(tip, None, self._lang) if tip is not None else None
+
+    def on_line(self) -> bool:
+        """游標停在藍色走勢線上（垂直距離 ≤ HOVER_TOLERANCE）。"""
+        ratio = self.hover_ratio()
+        tip = pace_at(self.vm, ratio) if self.vm is not None and ratio is not None else None
+        if tip is None or tip.percent is None or self.mouse is None:
+            return False
+        plot = self._plot()
+        y = plot.bottom() - plot.height() * min(max(tip.percent, 0.0), 100.0) / 100
+        return abs(y - self.mouse.y()) <= HOVER_TOLERANCE
 
     def set_vm(self, vm: PaceVM | None) -> None:
         self.vm = vm
@@ -121,7 +199,7 @@ class PaceChart(_Chart):
         p.setPen(QPen(secondary, 1, Qt.PenStyle.DashLine))
         p.drawLine(point(vm.start, 0), point(vm.end, 100))
 
-        p.setPen(QPen(accent, 2))
+        p.setPen(QPen(accent, HOVER_PACE_WIDTH if self.on_line() else 2))
         for seg in vm.segments:
             points = [point(at, percent) for at, percent in seg]
             if len(points) == 1:
@@ -159,6 +237,13 @@ class PaceChart(_Chart):
         if vm.note:
             p.setPen(crit if vm.projected_full is not None or vm.now_percent >= 100 else secondary)
             p.drawText(QRectF(plot.left(), 0, plot.width(), _TOP), _RIGHT_MIDDLE, vm.note)
+        ratio = self.hover_ratio()
+        tip = pace_at(vm, ratio) if ratio is not None else None
+        if tip is not None:
+            self._cursor(p, plot, x_of(tip.at))
+            self._dot(p, point(tip.at, tip.even), secondary)
+            if tip.percent is not None:
+                self._dot(p, point(tip.at, tip.percent), accent)
         p.end()
 
 
@@ -337,7 +422,7 @@ class WindowCalendarChart(_DayGrid):
         p.end()
 
 
-class OverlayChart(_Chart):
+class OverlayChart(_LineChart):
     """本期與前幾期的實際累積用量疊在一起（橫軸是這期過了多久）；100% 上限與平均配速虛線。"""
 
     def __init__(self, palette: DialogPalette, empty_text: str, lang: Lang) -> None:
@@ -348,6 +433,41 @@ class OverlayChart(_Chart):
     def set_vm(self, vm: OverlayVM | None) -> None:
         self.vm = vm
         self.update()
+
+    def _y(self, plot: QRectF, percent: float) -> float:
+        y_max = self.vm.y_max if self.vm is not None else 0
+        if y_max <= 0:
+            return plot.bottom()
+        return plot.bottom() - plot.height() * min(max(percent, 0.0), y_max) / y_max
+
+    def hover(self) -> tuple[OverlayTip, int | None] | None:
+        """游標時間點各期的值，和亮起的那條線（游標附近最近的；沒有 None）。"""
+        ratio = self.hover_ratio()
+        tip = overlay_at(self.vm, ratio) if self.vm is not None and ratio is not None else None
+        if tip is None or self.mouse is None:
+            return None
+        plot = self._plot()
+        ys = [None if v is None else self._y(plot, v) for v in tip.values]
+        return tip, nearest_line(ys, self.mouse.y(), HOVER_TOLERANCE)
+
+    def tip_text(self) -> str | None:
+        hover = self.hover()
+        if hover is None or self.vm is None:
+            return None
+        tip, selected = hover
+        text = overlay_tip_text(self.vm, tip, selected, self._lang)
+        if selected is None:
+            return text
+        # 富文字：「▶」那一行用亮起那條線的顏色加粗，一眼對得上圖上的線
+        current = self.vm.lines[selected].current
+        color = self._palette.accent if current else HOVER_HIGHLIGHT
+        rows = [
+            f"<b style='color:{color}'>{html.escape(row)}</b>"
+            if row.startswith("▶")
+            else html.escape(row)
+            for row in text.splitlines()
+        ]
+        return "<p style='white-space:pre'>" + "<br>".join(rows) + "</p>"
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt 的命名
         p = self._begin()
@@ -378,16 +498,37 @@ class OverlayChart(_Chart):
         label = t(self._lang, "usage_overlay_limit")
         p.drawText(QRectF(plot.left() + 4, limit.y() - 16, 80, 14), _LEFT_MIDDLE, label)
 
-        past = [line for line in vm.lines if not line.current]
-        alphas = OVERLAY_PAST_ALPHAS[-len(past) :] if past else ()
-        for line, alpha in zip(past, alphas, strict=False):
-            color = QColor(secondary)
-            color.setAlpha(alpha)
-            self._line(p, [point(*xy) for xy in line.points], color, 1.2, line.points[-1][1])
-        for line in vm.lines:
+        hover = self.hover()
+        selected = hover[1] if hover is not None else None
+        past = [i for i, line in enumerate(vm.lines) if not line.current]
+        alphas = dict(zip(past, OVERLAY_PAST_ALPHAS[-len(past) :] if past else (), strict=False))
+        styles: dict[int, tuple[QColor, float]] = {}
+        for i, line in enumerate(vm.lines):
             if line.current:
-                accent = QColor(self._palette.accent)
-                self._line(p, [point(*xy) for xy in line.points], accent, 2.5, line.points[-1][1])
+                color, width = QColor(self._palette.accent), 2.5
+            else:
+                color, width = QColor(secondary), 1.2
+                color.setAlpha(alphas.get(i, OVERLAY_PAST_ALPHAS[0]))
+            if i == selected:
+                if line.current:
+                    width = HOVER_CURRENT_WIDTH
+                else:
+                    color, width = QColor(HOVER_HIGHLIGHT), HOVER_PAST_WIDTH
+            elif selected is not None:
+                color.setAlpha(min(color.alpha(), HOVER_DIM_ALPHA))
+            styles[i] = (color, width)
+        # 舊的在前、本期在後；亮起的那條最後畫，壓在最上層
+        order = sorted(range(len(vm.lines)), key=lambda i: (i == selected, vm.lines[i].current))
+        for i in order:
+            line = vm.lines[i]
+            color, width = styles[i]
+            self._line(p, [point(*xy) for xy in line.points], color, width, line.points[-1][1])
+        if hover is not None:
+            tip = hover[0]
+            self._cursor(p, plot, point(tip.hours, 0).x())
+            for i, value in enumerate(tip.values):
+                if value is not None:
+                    self._dot(p, point(tip.hours, value), styles[i][0])
         p.end()
 
     def _line(

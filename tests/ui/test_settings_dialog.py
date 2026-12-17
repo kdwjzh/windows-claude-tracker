@@ -538,6 +538,106 @@ def test_pace_chart_draws_every_part(qapp) -> None:
     row.grab()
 
 
+def _move(widget, x: float, y: float) -> None:
+    """送一個滑鼠移動事件（不按鍵）給 widget。"""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+
+    pos = QPointF(x, y)
+    event = QMouseEvent(
+        QEvent.Type.MouseMove,
+        pos,
+        widget.mapToGlobal(pos),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(widget, event)
+
+
+def test_line_charts_show_values_under_the_mouse(qapp) -> None:
+    """配速圖與疊圖：滑鼠在繪圖區有提示和亮起的線，離開就消失，沒有資料也不當掉。"""
+    from PySide6.QtCore import QEvent
+
+    from usage_monitor.core.i18n import Lang
+    from usage_monitor.ui.settings_dialog.charts import OverlayChart, PaceChart
+    from usage_monitor.ui.usage_vm import OverlayLine, OverlayVM, PaceVM
+
+    h = timedelta(hours=1)
+    pace = PaceChart(theme.DIALOG_DARK, "還沒有紀錄", Lang.ZH_TW)
+    pace.resize(40 + 168 * 2 + 8, theme.PACE_HEIGHT)  # 每小時 2 px
+    pace.set_vm(
+        PaceVM(
+            start=NOW - 96 * h,
+            end=NOW + 72 * h,
+            segments=(((NOW - 90 * h, 40.0), (NOW - 50 * h, 55.0)),),
+            early_resets=(),
+            now=NOW,
+            now_percent=55,
+            time_progress=96 / 168,
+            projected_full=None,
+            note=None,
+            ticks=(),
+        )
+    )
+    plot_h = theme.PACE_HEIGHT - 18 - 22
+    _move(pace, 40 + 20 * 2, 18 + plot_h * 0.6)  # 第 20 小時、40% 那條線上
+    tip = pace.tip_text()
+    assert tip is not None and "用量 40%" in tip and "平均配速 12%" in tip
+    assert pace.on_line()
+    pace.grab()
+    _move(pace, 40 + 150 * 2, 30)  # 「現在」之後：只有平均配速
+    assert (pace.tip_text() or "").splitlines()[1:] == ["平均配速 89%"]
+    pace.grab()
+    pace.leaveEvent(QEvent(QEvent.Type.Leave))
+    assert pace.mouse is None and pace.tip_text() is None
+    pace.set_vm(None)
+    _move(pace, 100, 100)
+    assert pace.tip_text() is None
+    pace.grab()
+
+    overlay = OverlayChart(theme.DIALOG_DARK, "還沒有紀錄", Lang.ZH_TW)
+    overlay.resize(40 + 168 * 2 + 8, theme.OVERLAY_HEIGHT)
+    overlay.set_vm(
+        OverlayVM(
+            168,
+            (
+                OverlayLine("11/06–11/13", ((0.0, 0.0), (100.0, 90.0)), False),
+                OverlayLine("本期", ((0.0, 0.0), (80.0, 30.0)), True),
+            ),
+            150,
+        )
+    )
+    oplot_h = theme.OVERLAY_HEIGHT - 18 - 22
+    y_of = lambda percent: 18 + oplot_h * (1 - percent / 150)  # noqa: E731
+    _move(overlay, 40 + 120 * 2, y_of(90) + 3)  # 舊的那期附近
+    hover = overlay.hover()
+    assert hover is not None and hover[1] == 0
+    assert overlay.tip_text() == (
+        "<p style='white-space:pre'>第 6 天 0 時<br>本期 —<br>"
+        f"<b style='color:{theme.HOVER_HIGHLIGHT}'>▶ 11/06–11/13 90%</b><br>平均配速 71%</p>"
+    )
+    overlay.grab()
+    _move(overlay, 40 + 80 * 2, y_of(30))  # 本期的線：亮起時那一行用本期的藍色
+    hover = overlay.hover()
+    assert hover is not None and hover[1] == 1
+    assert f"<b style='color:{theme.DIALOG_DARK.accent}'>▶ 本期 30%</b>" in (
+        overlay.tip_text() or ""
+    )
+    overlay.grab()
+    _move(overlay, 40 + 50 * 2, y_of(30) - 60)  # 空白處：沒有亮起的線，提示是純文字
+    hover = overlay.hover()
+    assert hover is not None and hover[1] is None
+    assert "<" not in (overlay.tip_text() or "")
+    overlay.grab()
+    _move(overlay, 2, 2)  # 繪圖區外
+    assert overlay.hover() is None and overlay.tip_text() is None
+    overlay.set_vm(None)
+    _move(overlay, 100, 100)
+    overlay.grab()
+
+
 def test_hour_charts_tips_and_long_only_view(qapp) -> None:
     """熱力圖與 5h 視窗：滑鼠停在格子上有說明；只有長週期的服務沒有切換鈕。"""
     from PySide6.QtCore import QPointF

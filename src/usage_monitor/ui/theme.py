@@ -234,6 +234,19 @@ OVERLAY_HEIGHT = 190
 """用量頁「跟前幾期比」圖的高度（px）。"""
 OVERLAY_PAST_ALPHAS = (70, 120, 180)
 """疊圖前幾期的線：越舊越淡（最舊的在前）。"""
+HOVER_TOLERANCE = 8
+"""線圖滑鼠停留：游標和線的垂直距離在這以內（px）才算停在線上。"""
+HOVER_DIM_ALPHA = 45
+"""疊圖有一條線亮起時，其他線的不透明度（0–255）。"""
+HOVER_HIGHLIGHT = "#ff9f43"
+"""疊圖亮起的舊週期線、提示裡「▶」那一行的顏色（亮橘，維護者選的；本期亮起時仍是藍色）。"""
+HOVER_PAST_WIDTH = 2.5
+"""疊圖亮起的舊週期線粗細（平常 1.2）。"""
+HOVER_CURRENT_WIDTH = 3.5
+"""疊圖亮起的本期線粗細（平常 2.5）。"""
+HOVER_PACE_WIDTH = 3.0
+"""配速圖滑鼠停在線上時藍線的粗細（平常 2）。"""
+HOVER_DOT_RADIUS = 3.0
 DROP_LINE = "#7fb3ff"
 """用量頁拖拉卡片時的插入線（跟小工具拖拉外框同色）。"""
 DROP_LINE_WIDTH = 3

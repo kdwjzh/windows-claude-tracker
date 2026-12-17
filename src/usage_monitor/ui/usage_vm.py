@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, tzinfo
 from itertools import pairwise
-from typing import Literal
+from typing import Literal, TypeVar
 
 from usage_monitor.core import timefmt
 from usage_monitor.core.i18n import Lang, t
@@ -678,6 +678,101 @@ def overlay_vm(
     )
     top = max(total for line in lines for _, total in line.points)
     return OverlayVM(length / timedelta(hours=1), lines, max(MIN_OVERLAY_TOP, -(-top // 50) * 50))
+
+
+# ── 線圖滑鼠停留：游標時間點的數值與提示文字 ─────────────────────────
+
+
+_X = TypeVar("_X", datetime, float)
+
+
+def _last_before(points: Sequence[tuple[_X, float]], at: _X) -> float | None:
+    """`at` 之前（含）最後一筆的值，跟畫出來的階梯線一致；之前沒有紀錄時 None。"""
+    before = [value for x, value in points if x <= at]
+    return before[-1] if before else None
+
+
+@dataclass(frozen=True)
+class PaceTip:
+    at: datetime
+    percent: float | None
+    """API 用量；「現在」之後或那時還沒有紀錄時 None。"""
+    even: float
+    """平均配速（時間進度 × 100%）。"""
+    reset: EarlyReset | None
+    """`at` 之前最近一次提前重置；「現在」之後 None。"""
+
+
+def pace_at(vm: PaceVM, ratio: float) -> PaceTip | None:
+    """配速圖橫軸位置（0–1）→ 那個時間點的數值；圖外 None。"""
+    if not 0 <= ratio <= 1:
+        return None
+    at = vm.start + (vm.end - vm.start) * ratio
+    if at > vm.now:  # 還沒發生：只有平均配速
+        return PaceTip(at, None, ratio * 100, None)
+    points = [pt for seg in vm.segments for pt in seg]
+    reset = next((r for r in reversed(vm.early_resets) if r.at <= at), None)
+    return PaceTip(at, _last_before(points, at), ratio * 100, reset)
+
+
+def pace_tip_text(tip: PaceTip, tz: tzinfo | None = None, lang: Lang = Lang.ZH_TW) -> str:
+    lines = [f"{tip.at.astimezone(tz):%m/%d %H:%M}"]
+    if tip.percent is not None:
+        lines.append(t(lang, "usage_tip_used", percent=percent_text(tip.percent)))
+    lines.append(t(lang, "usage_tip_even", percent=percent_text(tip.even)))
+    if tip.reset is not None:
+        before, after = percent_text(tip.reset.before), percent_text(tip.reset.after)
+        lines.append(t(lang, "usage_early_reset", before=before, after=after))
+    return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class OverlayTip:
+    hours: float
+    """這期過了幾小時。"""
+    values: tuple[float | None, ...]
+    """各期在那個時間點的實際累積，順序同 OverlayVM.lines；本期最後一筆之後 None。"""
+    even: float
+
+
+def overlay_at(vm: OverlayVM, ratio: float) -> OverlayTip | None:
+    """疊圖橫軸位置（0–1）→ 各期那個時間點的值；圖外 None。"""
+    if not 0 <= ratio <= 1 or vm.length_hours <= 0:
+        return None
+    hours = vm.length_hours * ratio
+    values = tuple(
+        None
+        if line.current and line.points and hours > line.points[-1][0]
+        else _last_before(line.points, hours)
+        for line in vm.lines
+    )
+    return OverlayTip(hours, values, ratio * 100)
+
+
+def nearest_line(ys: Sequence[float | None], y: float, tolerance: float) -> int | None:
+    """垂直距離 `y` 最近、且不超過 `tolerance` 的線的索引；平手時取後面的（本期、較新的期在後）。"""
+    best: int | None = None
+    best_distance = tolerance
+    for i, line_y in enumerate(ys):
+        if line_y is not None and abs(line_y - y) <= best_distance:
+            best, best_distance = i, abs(line_y - y)
+    return best
+
+
+def overlay_tip_text(
+    vm: OverlayVM, tip: OverlayTip, selected: int | None = None, lang: Lang = Lang.ZH_TW
+) -> str:
+    """時間、本期在前再由新到舊各期的值、平均配速；選中的那期前面加「▶」。"""
+    hours = int(tip.hours)
+    lines = [t(lang, "usage_tip_day", day=hours // 24 + 1, hour=hours % 24)]
+    order = sorted(range(len(vm.lines)), key=lambda i: (not vm.lines[i].current, -i))
+    for i in order:
+        value = tip.values[i]
+        mark = "▶ " if i == selected else ""
+        text = percent_text(value) if value is not None else EMPTY
+        lines.append(f"{mark}{vm.lines[i].label} {text}")
+    lines.append(t(lang, "usage_tip_even", percent=percent_text(tip.even)))
+    return "\n".join(lines)
 
 
 def column_count(width: int, cards: int, spacing: int) -> int:
