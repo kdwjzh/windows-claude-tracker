@@ -18,7 +18,6 @@ from usage_monitor.ui.usage_vm import (
     column_count,
     cycles,
     default_group,
-    effective_order,
     groups,
     heat_vm,
     history_span,
@@ -622,18 +621,6 @@ def test_build_service_usage_follows_the_chosen_group() -> None:
     assert one.groups == ()  # 只有一組不用切換
 
 
-def test_effective_order_keeps_saved_then_appends_new() -> None:
-    catalog = ("claude", "codex", "antigravity")
-    assert effective_order((), catalog) == catalog
-    assert effective_order(("codex",), catalog) == ("codex", "claude", "antigravity")
-    # 不認得的代碼（例如之後拿掉的服務）略過
-    assert effective_order(("gone", "antigravity", "claude"), catalog) == (
-        "antigravity",
-        "claude",
-        "codex",
-    )
-
-
 def test_reorder_before_or_after_neighbor() -> None:
     order = ("a", "b", "c", "d")
     assert reorder(order, "d", "b", after=False) == ("a", "d", "b", "c")
@@ -644,7 +631,7 @@ def test_reorder_before_or_after_neighbor() -> None:
 
 def test_move_card_follows_shown_cards() -> None:
     order = ("a", "b", "c", "d")
-    shown = ("a", "c", "d")  # b 沒開
+    shown = ("a", "c", "d")  # b 是程式不認得的代碼（不顯示）
     assert move_card(order, shown, "d", "prev") == ("a", "b", "d", "c")
     assert move_card(order, shown, "a", "next") == ("b", "c", "a", "d")
     assert move_card(order, shown, "d", "first") == ("d", "a", "b", "c")

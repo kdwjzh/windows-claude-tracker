@@ -302,15 +302,16 @@ class Controller(QObject):
         return provider_id in self._settings.providers
 
     def set_provider_enabled(self, provider_id: str, enabled: bool) -> None:
-        """開關一個 AI 監控對象（右鍵選單與設定視窗共用）；順序依 catalog，未知的服務保留在後面。"""
+        """開關一個 AI 監控對象（右鍵選單與設定視窗共用）。
+
+        打開的接在最後面，關掉的拿掉、其他順序不變：providers 也是小工具與用量頁的順序（ADR 0011）。
+        """
 
         def change(s: Settings) -> Settings:
-            current = set(s.providers)
-            wanted = current | {provider_id} if enabled else current - {provider_id}
-            known = [pid for pid, _ in self._catalog]
-            ordered = [pid for pid in known if pid in wanted]
-            ordered += [pid for pid in s.providers if pid in wanted and pid not in known]
-            return replace(s, providers=tuple(ordered))
+            if (provider_id in s.providers) == enabled:
+                return s
+            rest = tuple(pid for pid in s.providers if pid != provider_id)
+            return replace(s, providers=(*rest, provider_id) if enabled else rest)
 
         self.update_settings(change)
 

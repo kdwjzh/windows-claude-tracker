@@ -195,6 +195,10 @@ def test_service_toggle_enables_codex_column(setup) -> None:
     claude_switch = dialog_of(controller).service_cards["claude"][1]
     claude_switch.switch.click()
     assert store.current.providers == ("codex",)
+    claude_switch.switch.click()  # 再打開：接在最後面，不回到原本的位置（ADR 0011）
+    assert store.current.providers == ("codex", "claude")
+    assert [c.provider_id for c in controller.widget.vm.columns] == ["codex", "claude"]
+    assert list(dialog_of(controller).service_cards) == ["claude", "codex"]  # 開關清單順序固定
 
 
 def test_hotkey_capture_saves_and_reports_failure(setup) -> None:
@@ -781,7 +785,8 @@ def _card_order(dialog: SettingsDialog) -> list[str]:
 
 
 def test_usage_cards_reorder_from_the_menu(setup) -> None:
-    """「⋯」選單移動卡片：存進 usage_order；兩端的項目不能按；只剩一張時沒有把手；可恢復預設。"""
+    """「⋯」選單移動卡片：改的是 providers（小工具跟著變）；兩端的項目不能按；
+    只剩一張時沒有把手；可恢復預設。"""
     controller, store, _ = setup
     store.update(lambda s: replace(s, providers=["claude", "codex"]))
     controller.open_settings()
@@ -793,10 +798,15 @@ def test_usage_cards_reorder_from_the_menu(setup) -> None:
     assert not codex.order_items["next"].isEnabled()
 
     codex.order_items["first"].trigger()
-    assert store.current.usage_order == ("codex", "claude")
+    assert store.current.providers == ("codex", "claude")
     assert _card_order(dialog) == ["codex", "claude"]
+    assert [c.provider_id for c in controller.widget.vm.columns] == ["codex", "claude"]
     assert not codex.order_items["first"].isEnabled()
     assert claude.order_items["prev"].isEnabled()
+
+    codex.order_action.emit("reset")  # 回到 Claude／Codex／Antigravity 的固定順序
+    assert store.current.providers == ("claude", "codex")
+    assert _card_order(dialog) == ["claude", "codex"]
 
     store.update(lambda s: replace(s, providers=["claude"]))
     dialog.refresh()
@@ -805,7 +815,7 @@ def test_usage_cards_reorder_from_the_menu(setup) -> None:
     assert not claude.order_items["next"].isEnabled()
 
     claude.order_action.emit("reset")
-    assert store.current.usage_order == ()
+    assert store.current.providers == ("claude",)
 
 
 def _contrast(menu, action) -> int:
@@ -883,8 +893,9 @@ def test_usage_cards_drag_with_the_grip(setup) -> None:
     _drag(grip, right_of_codex, release=False)
     assert grid.indicator.isVisible()
     _grip_event(grip, QEvent.Type.MouseButtonRelease, right_of_codex)
-    assert store.current.usage_order == ("codex", "claude")
+    assert store.current.providers == ("codex", "claude")
     assert _card_order(dialog) == ["codex", "claude"]
+    assert [c.provider_id for c in controller.widget.vm.columns] == ["codex", "claude"]
     assert not grid.indicator.isVisible()
 
     dialog.resize(700, 760)  # 一欄：看上下半
@@ -904,10 +915,10 @@ def test_usage_card_drag_outside_cancels(setup) -> None:
     QApplication.processEvents()
     grip = dialog.usage_panels["claude"].grip
     _drag(grip, dialog.nav.mapToGlobal(dialog.nav.rect().center()))
-    assert store.current.usage_order == ()
+    assert tuple(store.current.providers) == ("claude", "codex")
     assert not dialog.usage_grid.indicator.isVisible()
     _drag(grip, grip.mapToGlobal(grip.rect().center()))  # 沒移動就放開
-    assert store.current.usage_order == ()
+    assert tuple(store.current.providers) == ("claude", "codex")
 
 
 def test_usage_card_drag_scrolls_at_the_edge(setup, qtbot) -> None:

@@ -13,7 +13,7 @@ from typing import Any
 from usage_monitor.core.i18n import LANGUAGE_CHOICES
 from usage_monitor.core.json_access import as_dict, as_float, as_list, as_str
 
-CURRENT_VERSION = 3
+CURRENT_VERSION = 4
 """v2（0.10.0）：新增 update_check。"""
 
 MIN_INTERVAL_MINUTES = 1
@@ -58,6 +58,7 @@ class Settings:
     schema_version: int = CURRENT_VERSION
     interval_minutes: int = 5
     providers: tuple[str, ...] = ("claude",)
+    """啟用的監控對象，也是小工具欄位、系統匣提示與用量頁卡片的順序（v4 起，ADR 0011）。"""
     allow_cli_refresh: bool = False
     language: str = "system"
     """"system"（跟隨 Windows 顯示語言）、"zh-TW"、"en"（CLAUDE.md §3.8）。"""
@@ -66,18 +67,12 @@ class Settings:
 
     選的監控對象沒啟用時畫第一個啟用的；新欄位用預設值即可，不需要遷移。
     """
-    usage_order: tuple[str, ...] = ()
-    """儀表板「用量」頁的卡片順序（監控對象代碼）；空的＝監控對象清單的順序。
-
-    只影響用量頁，小工具與系統匣的順序不變（維護者 2026-12-04 決定）。
-    """
     widget: WidgetSettings = field(default_factory=WidgetSettings)
     update_check: UpdateCheckSettings = field(default_factory=UpdateCheckSettings)
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["providers"] = list(self.providers)
-        data["usage_order"] = list(self.usage_order)
         pos = self.widget.pos
         data["widget"]["pos"] = list(pos) if pos is not None else None
         return data
@@ -198,7 +193,6 @@ def settings_from_dict(raw: Mapping[str, object]) -> tuple[Settings, list[str]]:
         allow_cli_refresh=r.boolean("allow_cli_refresh", default.allow_cli_refresh),
         language=r.text("language", default.language, LANGUAGE_CHOICES),
         tray_icon=r.text("tray_icon", default.tray_icon),
-        usage_order=r.names("usage_order", default.usage_order),
         widget=_widget_from_dict(raw.get("widget"), warnings),
         update_check=_update_check_from_dict(raw.get("update_check"), warnings),
     )

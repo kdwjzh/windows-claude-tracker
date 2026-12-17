@@ -49,7 +49,6 @@ from usage_monitor.ui.settings_dialog.widgets import (
 from usage_monitor.ui.theme import DialogPalette
 from usage_monitor.ui.usage_vm import (
     build_service_usage,
-    effective_order,
     history_span,
     move_card,
     reorder,
@@ -389,20 +388,20 @@ class SettingsDialog(QWidget):
         self._host.update_settings(lambda s: replace(s, **changes))  # type: ignore[arg-type]
 
     def _usage_order(self) -> tuple[str, ...]:
-        ids = [pid for pid, _ in self._host.catalog]
-        return effective_order(self._host.settings.usage_order, ids)
+        """啟用的監控對象的順序：小工具、系統匣提示、用量頁共用（ADR 0011）。"""
+        return self._host.settings.providers
 
     def _save_order(self, order: tuple[str, ...]) -> None:
         if order != self._usage_order():
-            self._update(usage_order=order)
+            self._update(providers=order)
 
     def _order_action(self, pid: str, how: str) -> None:
-        if how == "reset":
-            self._update(usage_order=())
-            return
-        enabled = set(self._host.settings.providers)
         order = self._usage_order()
-        shown = [i for i in order if i in enabled]
+        rank = {p: i for i, (p, _) in enumerate(self._host.catalog)}
+        if how == "reset":  # Claude／Codex／Antigravity 的固定順序，不認得的接在後面
+            self._save_order(tuple(sorted(order, key=lambda p: rank.get(p, len(rank)))))
+            return
+        shown = [p for p in order if p in rank]
         self._save_order(move_card(order, shown, pid, how))  # type: ignore[arg-type]
 
     def _widget(self, **changes: object) -> None:
@@ -505,12 +504,13 @@ class SettingsDialog(QWidget):
         now = self._host.now()
         shown: list[UsagePanel] = []
         providers = dict(self._host.catalog)
-        for pid in self._usage_order():  # 只影響用量頁，小工具與系統匣照監控對象清單
+        for pid, panel in self.usage_panels.items():
+            panel.setVisible(pid in enabled)
+        for pid in self._usage_order():  # 跟小工具同一份順序（ADR 0011）
+            if pid not in providers:
+                continue
             provider = (pid, providers[pid])
             panel = self.usage_panels[pid]
-            panel.setVisible(pid in enabled)
-            if pid not in enabled:
-                continue
             state = self._host.provider_state(pid)
             samples = self._host.history_samples(pid, now - history_span(state, RETENTION_DAYS))
             panel.set_vm(

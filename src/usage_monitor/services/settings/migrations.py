@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from typing import cast
 
 from usage_monitor.services.settings.schema import CURRENT_VERSION
 
@@ -38,10 +39,30 @@ def _v2_to_v3(data: dict[str, object]) -> dict[str, object]:
     return {"usage_order": [], **data}
 
 
+def _v3_to_v4(data: dict[str, object]) -> dict[str, object]:
+    """v4：拿掉 usage_order，順序併進 providers（小工具與用量頁共用，ADR 0011）。
+
+    providers 照 usage_order 排（沒列到的照原順序接在後面），升級後用量頁看起來不變；
+    任一個格式不對就只拿掉 usage_order，交給 schema 驗證。
+    """
+    result = dict(data)
+    order = result.pop("usage_order", None)
+    providers = result.get("providers")
+    if isinstance(order, list) and isinstance(providers, list):
+        raw_order, raw_providers = cast("list[object]", order), cast("list[object]", providers)
+        names = [x for x in raw_order if isinstance(x, str)]
+        current = [x for x in raw_providers if isinstance(x, str)]
+        if len(names) == len(raw_order) and len(current) == len(raw_providers):
+            first = [pid for pid in names if pid in current]
+            result["providers"] = list(dict.fromkeys([*first, *current]))
+    return result
+
+
 MIGRATIONS: dict[int, Migration] = {
     0: _v0_to_v1,
     1: _v1_to_v2,
     2: _v2_to_v3,
+    3: _v3_to_v4,
 }
 
 

@@ -784,12 +784,6 @@ def column_count(width: int, cards: int, spacing: int) -> int:
 Move = Literal["first", "prev", "next", "last"]
 
 
-def effective_order(saved: Sequence[str], catalog_ids: Sequence[str]) -> tuple[str, ...]:
-    """用量頁的卡片順序：存過的在前（不認得的代碼略過），沒存到的照監控對象清單接在後面。"""
-    known = [pid for pid in saved if pid in catalog_ids]
-    return tuple(dict.fromkeys([*known, *catalog_ids]))
-
-
 def reorder(order: Sequence[str], pid: str, neighbor: str, after: bool) -> tuple[str, ...]:
     """把 `pid` 移到 `neighbor` 的前面（after=False）或後面。拖拉放開時用。"""
     if pid == neighbor or pid not in order or neighbor not in order:
@@ -800,7 +794,7 @@ def reorder(order: Sequence[str], pid: str, neighbor: str, after: bool) -> tuple
 
 
 def move_card(order: Sequence[str], shown: Sequence[str], pid: str, how: Move) -> tuple[str, ...]:
-    """「⋯」選單：以畫面上看得到的卡片（`shown`）為準移動，關掉的服務留在原位。"""
+    """「⋯」選單：以畫面上看得到的卡片（`shown`）為準移動，程式不認得的代碼留在原位。"""
     if pid not in shown:
         return tuple(order)
     i = shown.index(pid)

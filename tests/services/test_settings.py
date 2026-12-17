@@ -26,13 +26,12 @@ from usage_monitor.services.settings.store import SettingsStore, write_atomic
 def test_defaults_match_spec() -> None:
     s = Settings()
     assert s.to_dict() == {
-        "schema_version": 3,
+        "schema_version": 4,
         "interval_minutes": 5,
         "providers": ["claude"],
         "allow_cli_refresh": False,
         "language": "system",
         "tray_icon": "auto",  # 系統匣圖示：最近有在用的監控對象（ROADMAP 第 7 項）
-        "usage_order": [],  # 用量頁卡片順序：空的＝監控對象清單的順序（2026-12-04）
         "widget": {
             "visible": True,
             "locked": False,
@@ -59,7 +58,6 @@ def test_round_trip() -> None:
         providers=("claude", "codex"),
         allow_cli_refresh=True,
         tray_icon="codex",
-        usage_order=("codex", "claude"),
         widget=WidgetSettings(
             visible=False, locked=True, opacity=0.6, screen=r"\\.\DISPLAY2", pos=(10, -20)
         ),
@@ -163,7 +161,7 @@ def test_v0_to_v1_keeps_fields() -> None:
 
 def test_v1_to_v2_adds_update_check() -> None:
     migrated = migrate({"schema_version": 1, "interval_minutes": 7})
-    assert migrated["schema_version"] == 3  # 遷移一路到目前版本（v3）
+    assert migrated["schema_version"] == 4  # 遷移一路到目前版本（v4）
     assert migrated["update_check"] == {
         "enabled": True,
         "skipped_version": None,
@@ -179,20 +177,37 @@ def test_v1_to_v2_keeps_existing_update_check() -> None:
 
 
 def test_v2_to_v3_adds_usage_order() -> None:
-    migrated = migrate({"schema_version": 2, "interval_minutes": 7})
+    migrated = migrate({"schema_version": 2, "interval_minutes": 7}, target=3)
     assert migrated["schema_version"] == 3
     assert migrated["usage_order"] == []
     assert migrated["interval_minutes"] == 7
-    kept = migrate({"schema_version": 2, "usage_order": ["codex"]})
+    kept = migrate({"schema_version": 2, "usage_order": ["codex"]}, target=3)
     assert kept["usage_order"] == ["codex"]
 
 
-def test_usage_order_falls_back_when_broken() -> None:
-    parsed, warnings = settings_from_dict({"usage_order": ["codex", "codex", " claude "]})
-    assert parsed.usage_order == ("codex", "claude") and warnings == []
-    for broken in ("codex", [1, "claude"], {"a": 1}, [""]):
-        parsed, warnings = settings_from_dict({"usage_order": broken})
-        assert parsed.usage_order == () and len(warnings) == 1
+def test_v3_to_v4_moves_usage_order_into_providers() -> None:
+    """v4：小工具與用量頁共用 providers 的順序（ADR 0011）；升級後用量頁看起來不變。"""
+    migrated = migrate(
+        {
+            "schema_version": 3,
+            "providers": ["claude", "codex", "antigravity"],
+            "usage_order": ["antigravity", "gone", "claude"],
+        }
+    )
+    assert migrated["schema_version"] == 4
+    assert "usage_order" not in migrated
+    assert migrated["providers"] == ["antigravity", "claude", "codex"]  # 沒列到的接在後面
+    empty = migrate({"schema_version": 3, "providers": ["claude", "codex"], "usage_order": []})
+    assert empty["providers"] == ["claude", "codex"]
+    # 格式不對：只拿掉 usage_order，providers 交給 schema 驗證
+    for broken in ({"providers": "codex", "usage_order": ["codex"]},
+                   {"providers": ["claude"], "usage_order": [1]},
+                   {"usage_order": ["codex"]}):  # fmt: skip
+        out = migrate({"schema_version": 3, **broken})
+        assert "usage_order" not in out
+        assert out.get("providers") == broken.get("providers")
+    parsed, warnings = settings_from_dict(migrate({"schema_version": 3, "usage_order": ["x"]}))
+    assert parsed.providers == ("claude",) and warnings == []
 
 
 def test_update_check_fields_parse_and_fall_back() -> None:
