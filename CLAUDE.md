@@ -12,6 +12,7 @@ A **floating always-on-top Windows widget plus a tray icon** that periodically s
 - **Claude** (Pro/Max subscription): 5-hour and 7-day usage percentages and reset countdowns. Claude shows usage only for paid plans: a Free account can't be tracked, and the widget says so (§3.3)
 - **Codex (ChatGPT account)**: 5-hour and long-window (weekly or monthly) usage percentages and reset countdowns
 - **Antigravity** (added 2026-11-23, ADR 0009): 5-hour and weekly quota from its local language server, only while Antigravity is running (§3.10)
+- **Grok Build** (formerly Cursor; planned 2026-12-18, ADR 0012, not implemented yet): the included usage of the billing cycle and its reset time, the same number as Grok Build's own "Plan & Usage" panel (§3.11)
 
 ### Background
 
@@ -23,7 +24,7 @@ The Microsoft Store version of Claude Desktop moved its data to `%LOCALAPPDATA%\
 - No macOS/Linux support (but the pure logic in `core/` and `providers/` must be testable on Linux)
 - No theme engine (internationalization was added to scope on 2026-10-30, see §3.8)
 - No automatic background download: the update check only **checks and reminds**; the new version is downloaded only when the user presses "Update now" in About (§3.9, ADR 0007, revised 2026-11-05). No installer: the app stays a single portable exe
-- No other services such as Cursor, Grok, Copilot or OpenCode (but the architecture must allow adding one without changing existing code, see §4.3)
+- No other services such as Copilot or OpenCode, and no Grok usage outside Grok Build (Grok chat, the Grok CLI pool of the unified plans; ADR 0012) (but the architecture must allow adding one without changing existing code, see §4.3)
 - No multiple accounts (one Claude account + one Codex account + one Antigravity account)
 - No reading `~/.claude/.credentials.json` inside WSL; no extra usage (`spend`) (decided 2026-10-31); per-model weekly limits (`weekly_scoped`, for example Fable) are shown in the hover card and tray tooltip only, never as widget rows (revised 2026-11-13, ADR 0008)
 
@@ -157,7 +158,7 @@ Other rules:
 - **Sleep and resume** (added 2026-11-04): on `WM_POWERBROADCAST` / `PBT_APMRESUMEAUTOMATIC` (`platform/power.py`) the UI redraws and polls immediately; as a fallback that doesn't depend on Windows messages (Modern Standby may not send one), the polling thread never waits longer than 60 seconds before comparing wall-clock time with each service's next due time
 - Only one poll runs at a time; manual refresh wakes the loop with a `threading.Event`
 
-**Credential signatures**: the CLI file uses "path + size + mtime"; the desktop app uses the SHA-256 of the `oauth:tokenCache*` ciphertext; Antigravity uses name + size + mtime of every `hub_*.json`. **Don't use the mtime of the desktop `config.json`**: the desktop app rewrites it often, for example to save the window position.
+**Credential signatures**: the CLI file uses "path + size + mtime"; the desktop app uses the SHA-256 of the `oauth:tokenCache*` ciphertext; Antigravity uses name + size + mtime of every `hub_*.json`; Grok Build uses the SHA-256 of the stored `cursorAuth/accessToken` value. **Don't use the mtime of the desktop `config.json`**: the desktop app rewrites it often, for example to save the window position.
 
 ### 3.6 Data model (`core/models.py`)
 
@@ -188,7 +189,7 @@ class ProviderState:  # maintained by the services layer; the UI only reads this
     stale: bool  # usage is old (the last poll failed)
     source_label: (
         str | None
-    )  # "desktop" / "cli" / "codex_cli" / "antigravity"; translated by the UI, never a token
+    )  # "desktop" / "cli" / "codex_cli" / "antigravity" / "grok_build"; translated by the UI, never a token
 ```
 
 Every dataclass is `frozen=True`: once created, data can't be quietly changed by another module.
@@ -220,7 +221,7 @@ The UI text examples below are in Traditional Chinese because the designs are; e
 ```
 
 - Dark panel `#232428`, 1 px border `#3a3c42`, 8 px corner radius; a 3 px drag handle `#5b5f67` on the left; a 1 px divider between the two columns
-- **Each column shows the service name on top** (10 px) in the service's own color: Claude orange `#e08a5f`, Codex white `#ffffff`, Antigravity blue `#5b9cff` (light theme: `#c25a2c` / `#1f1f1f` / `#1a5fd0`); any other service uses `#a0a4ab`. **When adding a new service, ask the maintainer which color it should use**; without an answer, keep the default (colors live in `Palette.provider_titles`, decided 2026-11-02); **each column shows its own period labels** (Codex may show `30d`)
+- **Each column shows the service name on top** (10 px) in the service's own color: Claude orange `#e08a5f`, Codex white `#ffffff`, Antigravity blue `#5b9cff`, Grok Build purple `#b48cff` (light theme: `#c25a2c` / `#1f1f1f` / `#1a5fd0` / `#7a4fd6`; Grok Build's colors chosen 2026-12-18: Grok's brand is black and white like OpenAI's, white is Codex's, and Grok's orange `#FF6308` is too close to Claude's); any other service uses `#a0a4ab`. **When adding a new service, ask the maintainer which color it should use**; without an answer, keep the default (colors live in `Palette.provider_titles`, decided 2026-11-02); **each column shows its own period labels** (Codex may show `30d`)
 - **Plan badge** (added 2026-11-13): right after the service name, a small badge with the plan (`Usage.plan`, letters uppercased: 「PRO」「MAX 5x」「FREE」): 8 px bold text with a 1 px rounded outline, both in the service's title color, 11 px tall, 3 px padding, 4 px after the name; the status text (「未登入」, 「12 分鐘前」) follows the badge. **The badge never widens the widget**: column widths ignore it, and when it doesn't fit it isn't drawn (maintainer's choice). The hover card title becomes 「Claude · Pro」; the tray tooltip has no plan
 - Each row (16 px tall, 11 px text): label (at least 21 px wide) + 10-segment bar (each segment 6×11 px, 2 px gap, 2 px radius; sizes reduced on 2026-11-02 to make the widget smaller) + (a red `!` only on error) + text (about 92–112 px wide, enough for at least 「滿 · 20:15 重置」/ "Full · resets 20:15")
 - Bar fill: **each 1% fills a tenth of a segment**, left to right (42% → 4 full segments + 2/10 of the fifth; 0% → empty); the percentage is rounded to a whole number first so the bar matches the text (decided 2026-11-02)
@@ -283,7 +284,7 @@ The UI text examples below are in Traditional Chinese because the designs are; e
 - Translation tables live in `core/i18n.py`: one `{key: text}` dict per language, looked up with `t(lang, key, **params)`; tests guarantee both languages have exactly the same keys and `{params}`
 - Time formats by language: Chinese 「2時13分」「4天3時」「滿 · 20:15 重置」; English "2h 13m", "4d 3h", "Full · resets 20:15"
 - Errors: `PollError` carries a `reason` (`ErrReason`, for example no token, expired, HTTP 401), and the UI shows text for that reason in the current language; `message` stays in Chinese and is for logs only
-- Sources: `source_label` is a code (`desktop`, `cli`, `codex_cli`, `antigravity`) that the UI translates (「桌面版」/ "Desktop app", and so on)
+- Sources: `source_label` is a code (`desktop`, `cli`, `codex_cli`, `antigravity`, `grok_build`) that the UI translates (「桌面版」/ "Desktop app", and so on)
 - `diagnose` output (added 2026-11-04): uses the same tables (`diag_*` keys). Language: `--lang zh-TW|en` (terminal use; the app's diagnostics window always uses the current UI language) > `language` in `settings.json` (read only, never rewritten) > the Windows display language (`platform/ui_language.py`, no Qt). In Chinese an API error prints `PollError.message` as before; in English it prints the text for its `reason`
 - Not translated: logs (including `diagnose --debug`), code comments
 
@@ -331,6 +332,22 @@ Details in `docs/algorithms.md` §7.
 - Plan: only `userStatus.userTier.id` `g1-<plan>-tier` (→ "Plus", "Pro", "Ultra Lite"); `planInfo.planName` is wrong (a Plus account says "Pro"); the email and name in that response are never read
 - Not running → `AUTH` / `NOT_RUNNING` (quiet, like the Claude Free plan); the credential signature is the hub files, so polling resumes when Antigravity starts
 - **Only while Antigravity is running** (maintainer's choice, 2026-11-23): no fallback to the Google token in the Credential Manager, even before it expires (ADR 0009)
+
+### 3.11 Grok Build (planned 2026-12-18, ADR 0012, not implemented yet)
+
+Grok Build is Cursor renamed; the app still uses Cursor's folders and hosts.
+
+- Token: `%APPDATA%\Cursor\User\globalStorage\state.vscdb` (SQLite, opened read only), row `cursorAuth/accessToken` of `ItemTable`. A value starting with `cursor-safe-storage:v1:` is base64 of OSCrypt `v10` data, decrypted with `os_crypt.encrypted_key` from `%APPDATA%\Cursor\Local State` (same steps as §3.2); any other value is the JWT itself. When the database is locked, copy it to a temporary file, read the copy and delete it. `cursorAuth/refreshToken` is never read (§5.1 rule 3); the JWT's `exp` past → `AUTH` (expired), paused until the stored value changes (Grok Build renews it)
+- Usage: `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage`, headers `Authorization: Bearer <token>`, `Content-Type: application/json`, `Connect-Protocol-Version: 1`, body `{}`
+  - `planUsage.totalPercentUsed` (0–100) → `Usage.long`, resetting at `billingCycleEnd` (epoch milliseconds, a string or a number); no short window (`Usage.session` unavailable)
+  - `planUsage.autoPercentUsed` / `apiPercentUsed` → `Usage.scoped`, labeled 「Auto」 / 「API」, same reset time (hover card only)
+  - Label: `billingCycleEnd − billingCycleStart` of 28 days or more → `30d` (the cycle is monthly, 28–31 days, so the label doesn't change every month; maintainer's choice, 2026-12-18); shorter cycles use `core/windows.label_for_seconds`
+  - The reset time is shown in local time like every other service, so it can fall on the day after the date in Grok Build's own panel (for example 2027-01-04 18:10 UTC is 1/5 02:10 in Taiwan; maintainer's choice, 2026-12-18)
+  - `enabled: false`, or no `planUsage` percentage at all → format error (transient)
+- Plan: `POST …/DashboardService/GetSandUsageStatus` (same headers and body) at start, when the token changes and every 24 hours; only `cursorPlanName` is read (「Free」, 「Pro」…) into `Usage.plan`; a failure only leaves the badge empty (retried after 1 hour). Account details are never read
+- Unified plans (untested): when `GetSandUsageStatus` has `usagePercent` and `includedLimitZero` isn't `true`, it is called on every poll instead and its `usagePercent` / `nextResetTimestampUtc` (`currentPeriodStart` for the label) become `Usage.long`
+- Display name 「Grok Build」 (both languages), `source_label` `grok_build`, title color purple `#b48cff` / light `#7a4fd6` (§3.7)
+- Not used: `cursor.com/api/usage-summary` (cookie `WorkosCursorSessionToken`), the Grok CLI billing API (ADR 0012)
 
 ---
 
@@ -401,11 +418,12 @@ windows_Claude-usage-monitor/
 │  │  │  ├─ api.py
 │  │  │  ├─ parse.py
 │  │  │  └─ credentials.py
-│  │  └─ antigravity/        local language server (§3.10)
-│  │     ├─ provider.py
-│  │     ├─ hub.py           finds the running server from hub_*.json
-│  │     ├─ api.py
-│  │     └─ parse.py
+│  │  ├─ antigravity/        local language server (§3.10)
+│  │  │  ├─ provider.py
+│  │  │  ├─ hub.py           finds the running server from hub_*.json
+│  │  │  ├─ api.py
+│  │  │  └─ parse.py
+│  │  └─ grok_build/         Cursor's stored token + DashboardService RPCs (§3.11, planned)
 │  │
 │  ├─ platform/                ② Windows adapter layer: every ctypes / winreg call lives here
 │  │  ├─ paths.py              APPDATA / LOCALAPPDATA / USERPROFILE, location of assets/app.ico (including the packaged build)
@@ -479,7 +497,7 @@ bootstrap.py: the only place allowed to import every layer
 
 - Arrows only point right and down: **a lower layer never knows an upper layer exists**
 - `core` imports no other package of this project, and never `PySide6`, `requests`, `ctypes` or `winreg`
-- `providers` and `services` never import `PySide6`; the service packages (`providers.claude`, `providers.codex`, `providers.antigravity`) never import each other
+- `providers` and `services` never import `PySide6`; the service packages (`providers.claude`, `providers.codex`, `providers.antigravity`, `providers.grok_build`) never import each other
 - `ui` never imports `providers` or `platform.http`: the UI gets data only through ViewModels
 - These rules are import-linter contracts in `pyproject.toml`; **breaking one fails the checks**
 
@@ -497,7 +515,7 @@ The effect:
 
 ```python
 class Provider(Protocol):
-    id: str  # "claude", "codex", "antigravity"
+    id: str  # "claude", "codex", "antigravity", "grok_build"
     display_name: str  # name shown on the widget
 
     def poll(self) -> Usage: ...  # raises PollError on failure
@@ -552,7 +570,7 @@ Scheduler (background thread)
 2. **Read only**: never modify any Claude, Codex or Antigravity file.
    The usage history (`history.db`) stores only service ids, percentages and times: never tokens, account ids or anything else.
 3. **Never use the refresh token**.
-4. Tokens are sent only to `api.anthropic.com` and `chatgpt.com`; Antigravity's csrf token only to `127.0.0.1`, never through a proxy (`platform/http.py` enforces both). Of the Claude profile API (§3.3) only the two plan fields are read; account details in it are never logged or stored. The update check connects only to `api.github.com`; "Update now" downloads only this repo's release assets from `github.com` and the `*.githubusercontent.com` hosts it redirects to (redirects followed by hand, each hop checked); neither sends any token, account or usage data.
+4. Tokens are sent only to `api.anthropic.com`, `chatgpt.com` and (Grok Build) `api2.cursor.sh`; Antigravity's csrf token only to `127.0.0.1`, never through a proxy (`platform/http.py` enforces both). Of the Claude profile API (§3.3) only the two plan fields are read; account details in it are never logged or stored. The update check connects only to `api.github.com`; "Update now" downloads only this repo's release assets from `github.com` and the `*.githubusercontent.com` hosts it redirects to (redirects followed by hand, each hop checked); neither sends any token, account or usage data.
 
 ### 5.2 Stability
 
