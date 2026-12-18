@@ -2,9 +2,9 @@
 
 **English** | [繁體中文](README.zh-TW.md)
 
-A small always-on-top widget that sits just above the Windows taskbar and shows your **Claude** (Pro/Max subscription), **Codex** (ChatGPT account) and **Antigravity** usage percentages and reset countdowns. It supports the Claude Desktop app.
+A small always-on-top widget that sits just above the Windows taskbar and shows your **Claude** (Pro/Max subscription), **Codex** (ChatGPT account), **Antigravity** and **Grok Build** (formerly Cursor) usage percentages and reset countdowns. It supports the Claude Desktop app.
 
-> This is an unofficial tool, not affiliated with Anthropic, OpenAI or Google. Claude, ChatGPT, Codex and Antigravity are trademarks of their respective owners.
+> This is an unofficial tool, not affiliated with Anthropic, OpenAI, Google or xAI. Claude, ChatGPT, Codex, Antigravity, Grok Build and Cursor are trademarks of their respective owners.
 
 ```
 ┃ Claude [PRO]                    │ Codex [PLUS]
@@ -17,6 +17,7 @@ A small always-on-top widget that sits just above the Windows taskbar and shows 
 - Your plan (Pro, Max 5x, Plus, Free…) next to each service name
 - Claude shows usage only for paid plans (Pro/Max): with a Free account the Claude column shows "Unsupported"
 - Antigravity (off by default; turn it on under "AI services to monitor"): shown while Antigravity is running. The free / Google AI Plus quota has only weekly limits, and since 2026-11-30 only the Gemini group, so its rows are 5h (empty) and 7d. When the weekly-only quota reports exactly two model groups, the two rows are those groups instead: `Gem` (Gemini) and `C/G` (Claude and GPT)
+- Grok Build (off by default; turn it on under "AI services to monitor"): the same "Included Usage" percentage as Grok Build's own "Plan & Usage" panel, in a `30d` row (the billing cycle is monthly) with an empty 5h row; the hover card also shows the Auto and API parts. The reset time is in your local time, so it can be a day later than the date Grok Build shows
 - Green below 70%, yellow 70–89%, red 90% and above; hover over the widget to see the exact reset time and per-model weekly limits such as Fable
 - Dashboard "Usage" page: whether this period's quota will last (pace and a run-out estimate), when you used it and hit the 5-hour limit over the last 8 days, and how this period compares with earlier ones, counting early resets. Hover over a line chart to see the values at that moment. Drag a card's handle (or use its ⋯ menu) to change the order; the widget columns follow the same order
 - Tray icon (check it when the widget is hidden), auto-hide in full screen, `Ctrl+Alt+U` to show/hide
@@ -56,11 +57,12 @@ If the update fails (for example the folder isn't writable), the old version kee
 | Claude | ① Claude Code CLI: `%USERPROFILE%\.claude\.credentials.json` (only if not expired)<br>② Claude Desktop: `%LOCALAPPDATA%\Claude-Data\claude_*`, `%APPDATA%\Claude\`, the old Store path | `api.anthropic.com/api/oauth/usage` |
 | Codex | `%USERPROFILE%\.codex\auth.json` (or `%CODEX_HOME%`) | `chatgpt.com/backend-api/wham/usage` |
 | Antigravity | `%USERPROFILE%\.gemini\antigravity\daemon\hub_*.json` (written by the running Antigravity; no Google sign-in is used) | Antigravity's own language server on `127.0.0.1` |
+| Grok Build | `%APPDATA%\Cursor\User\globalStorage\state.vscdb` (the sign-in Grok Build keeps, decrypted like Claude Desktop's) | `api2.cursor.sh` (`GetCurrentPeriodUsage`, the call Grok Build itself uses) |
 
 Privacy and security:
 
 - These files are only **read**, never modified, and the refresh token is never used (so the official apps never get signed out)
-- Tokens are sent only to `api.anthropic.com` and `chatgpt.com` (Antigravity's local token only to `127.0.0.1` on your computer), and never written to logs, settings or anywhere else
+- Tokens are sent only to `api.anthropic.com`, `chatgpt.com` and `api2.cursor.sh` (Antigravity's local token only to `127.0.0.1` on your computer), and never written to logs, settings or anywhere else
 - Usage history (`%APPDATA%\MyUsageMonitor\history.db`) keeps only the percentages and times from each refresh, for 90 days, on your computer; Settings → Advanced → "Clear usage history" deletes it
 - Usage is checked every 5 minutes by default. These usage APIs are undocumented, so a format change may temporarily stop the numbers from showing
 
@@ -71,7 +73,7 @@ Location: `%APPDATA%\MyUsageMonitor\settings.json`. Prefer the Settings window (
 | Field | Default | Description |
 | --- | --- | --- |
 | `interval_minutes` | `5` | Refresh interval in minutes, 1–1440 |
-| `providers` | `["claude"]` | Services to show, in the order of the widget columns and the dashboard's Usage page cards: `"claude"`, `"codex"`, `"antigravity"`. A service you turn on is added at the end; drag the cards on the Usage page to reorder |
+| `providers` | `["claude"]` | Services to show, in the order of the widget columns and the dashboard's Usage page cards: `"claude"`, `"codex"`, `"antigravity"`, `"grok_build"`. A service you turn on is added at the end; drag the cards on the Usage page to reorder |
 | `allow_cli_refresh` | `false` | When the Claude Code CLI token has expired and no other sign-in works, run `claude -p . --no-session-persistence` so the CLI refreshes itself (uses a little quota, at most once every 30 minutes, needs Claude Code ≥ 2.0.63) |
 | `language` | `"system"` | `"system"` (follow Windows), `"zh-TW"`, `"en"` |
 | `tray_icon` | `"auto"` | Which service the tray icon draws: `"auto"` (the one whose usage went up most recently; right after start, the highest usage among those with both 5h and 7d limits), `"claude"`, `"codex"` or `"antigravity"`; a service that's turned off falls back to the first enabled one |
@@ -138,4 +140,4 @@ To try a local build first: `scripts\build.ps1` produces `dist\ClaudeUsageTracke
 
 Released under the [MIT](LICENSE) license. The licenses of the third-party components bundled in the exe (PySide6/Qt under LGPL-3.0, plus requests, cryptography, truststore and others) are listed in `THIRD_PARTY_LICENSES.txt` attached to every Release.
 
-This is an unofficial tool, not affiliated with Anthropic, OpenAI or Google. Claude, ChatGPT, Codex and Antigravity are trademarks of their respective owners.
+This is an unofficial tool, not affiliated with Anthropic, OpenAI, Google or xAI. Claude, ChatGPT, Codex, Antigravity, Grok Build and Cursor are trademarks of their respective owners.

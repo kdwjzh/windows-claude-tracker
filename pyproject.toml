@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "usage-monitor"
 dynamic = ["version"]
-description = "Windows 浮動小工具：顯示 Claude／Codex／Antigravity 用量"
+description = "Windows 浮動小工具：顯示 Claude／Codex／Antigravity／Grok Build 用量"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [
@@ -136,4 +136,5 @@ modules = [
     "usage_monitor.providers.claude",
     "usage_monitor.providers.codex",
     "usage_monitor.providers.antigravity",
+    "usage_monitor.providers.grok_build",
 ]

@@ -376,8 +376,9 @@ def run(
 
 REDACTED = "<redacted>"
 _SENSITIVE_KEY = re.compile(r"id$|_id|uuid|email|user|account|org|name|token|secret|key", re.I)
-# Antigravity 配額分組與桶的名稱（"Gemini Models"、"gemini-weekly"）：不是帳號資料，留著才看得懂
-_SAFE_KEYS = frozenset({"displayName", "bucketId"})
+# Antigravity 配額分組與桶的名稱（"Gemini Models"、"gemini-weekly"）、Grok Build 方案名稱
+# （cursorPlanName，parse_sand 只讀它）：不是帳號資料，留著才看得懂
+_SAFE_KEYS = frozenset({"displayName", "bucketId", "cursorPlanName"})
 # Antigravity 方案代碼（userTier.id，例如 "g1-plus-tier"）：parse_plan 只讀它，不是帳號資料
 _SAFE_VALUE = re.compile(r"^g1-[a-z0-9-]+-tier$")
 _SENSITIVE_VALUE = re.compile(

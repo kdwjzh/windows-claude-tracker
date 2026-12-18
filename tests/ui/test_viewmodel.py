@@ -737,6 +737,24 @@ def test_single_scoped_window_different_from_7d_is_kept() -> None:
     assert [line.label for line in column.hover.lines] == ["5 小時", "7 天", "Fable"]
 
 
+def test_grok_build_auto_and_api_are_not_widget_rows() -> None:
+    """Grok Build 也是沒有 5h、剛好兩個 scoped（Auto／API），但小工具要顯示總數（ADR 0012）。"""
+    grok = Usage(
+        Window(label="5h"),
+        win(50, 17 * D, "30d"),
+        NOW - 2 * M,
+        scoped=(win(100, 17 * D, "Auto"), win(0, 17 * D, "API")),
+        plan="Free",
+    )
+    pid = ("grok_build", "Grok Build")
+    (column,) = vm({"grok_build": ok("grok_build", grok, "grok_build")}, [pid]).columns
+    assert [(row.label, row.filled) for row in column.rows] == [("5h", 0), ("30d", 5)]
+    assert [line.label for line in column.hover.lines] == ["5 小時", "30 天", "Auto", "API"]
+    tray = build_tray_vm([pid], {"grok_build": ok("grok_build", grok)}, NOW, TPE)
+    assert tray.tooltip.startswith("Grok Build 5h 0% | 30d 50%")
+    assert "| Auto 滿 · " in tray.tooltip
+
+
 def test_groups_with_session_window_keep_5h_7d_rows() -> None:
     paid = replace(
         AG_WEEKLY,

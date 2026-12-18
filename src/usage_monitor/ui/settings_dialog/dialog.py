@@ -398,7 +398,7 @@ class SettingsDialog(QWidget):
     def _order_action(self, pid: str, how: str) -> None:
         order = self._usage_order()
         rank = {p: i for i, (p, _) in enumerate(self._host.catalog)}
-        if how == "reset":  # Claude／Codex／Antigravity 的固定順序，不認得的接在後面
+        if how == "reset":  # Claude／Codex／Antigravity／Grok Build 的固定順序，不認得的接在後面
             self._save_order(tuple(sorted(order, key=lambda p: rank.get(p, len(rank)))))
             return
         shown = [p for p in order if p in rank]

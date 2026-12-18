@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Usage page: hover the pace chart or the period overlay to see the values at that moment. A dashed line follows the mouse with a dot on each line, and a tooltip shows the time, usage and the even pace (plus an early reset, if any). On the overlay, the period line nearest the mouse lights up (bright orange, or a thicker blue for this period) and the others dim, and its row in the tooltip is shown in the same color, so overlapping end labels can be told apart
 - Usage page: today's date is shown in bold blue in the heat map, the 5-hour window calendar and under the pace chart, so you can see at a glance which row and day is today
 - Widget and tray menus: "Check for updates" opens Settings → About and checks for a new version at once, so you can update from there
+- Grok Build (formerly Cursor) can be monitored: turn it on under "AI services to monitor". It shows the same "Included Usage" percentage as Grok Build's own "Plan & Usage" panel, in a `30d` row, with the Auto and API parts in the hover card and the plan (Free, Pro…) as a badge. The sign-in is read from Grok Build's own storage and sent only to `api2.cursor.sh` (ADR 0012)
 
 ### Changed
 

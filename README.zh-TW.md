@@ -2,9 +2,9 @@
 
 [English](README.md) | **繁體中文**
 
-Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱）、**Codex**（ChatGPT 帳號）與 **Antigravity** 的用量百分比與重置倒數，也支援 Claude 桌面版。
+Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱）、**Codex**（ChatGPT 帳號）、**Antigravity** 與 **Grok Build**（前 Cursor）的用量百分比與重置倒數，也支援 Claude 桌面版。
 
-> 本專案為非官方工具，與 Anthropic、OpenAI、Google 無關；Claude、ChatGPT、Codex、Antigravity 為其各自擁有者的商標。
+> 本專案為非官方工具，與 Anthropic、OpenAI、Google、xAI 無關；Claude、ChatGPT、Codex、Antigravity、Grok Build、Cursor 為其各自擁有者的商標。
 
 ```
 ┃ Claude [PRO]                    │ Codex [PLUS]
@@ -17,6 +17,7 @@ Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱
 - 每個服務名稱旁邊顯示你的方案（Pro、Max 5x、Plus、Free…）
 - Claude 只提供付費方案（Pro／Max）的用量：Free 帳號的 Claude 欄會顯示「不支援」
 - Antigravity（預設關閉，在「AI 監控對象」打開）：Antigravity 開著時才會顯示。免費／Google AI Plus 方案只有每週限制，2026-11-30 起也只剩 Gemini 一組，所以兩列是 5h（空條）和 7d。只有每週限制、又剛好回報兩個模型分組時，兩列才改成分組：`Gem`（Gemini）和 `C/G`（Claude 和 GPT）
+- Grok Build（預設關閉，在「AI 監控對象」打開）：和 Grok Build 自己「Plan & Usage」面板上的「Included Usage」是同一個百分比，放在 `30d` 那列（帳單週期是每月一次），5h 那列是空條；懸停卡另外列出 Auto 和 API 兩部分。重置時間用你的當地時間，所以可能比 Grok Build 顯示的日期晚一天
 - 綠色 < 70%、黃色 70–89%、紅色 ≥ 90%；滑鼠停在小工具上會顯示確切的重置時刻，以及 Fable 這類模型專屬的每週限制
 - 儀表板「用量」頁：這期的額度夠不夠用（配速與用完時間推估）、過去 8 天什麼時候在用、什麼時候被 5 小時上限擋住，以及這期和前幾期的比較（含提前重置）；滑鼠停在線圖上會顯示那個時間點的數值；拖拉卡片的把手（或用 ⋯ 選單）可調整順序，小工具的欄位也會照同一個順序
 - 系統匣圖示（小工具隱藏時看這裡）、全螢幕時自動隱藏、`Ctrl+Alt+U` 顯示／隱藏
@@ -56,11 +57,12 @@ Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱
 | Claude | ① Claude Code CLI：`%USERPROFILE%\.claude\.credentials.json`（未過期才用）<br>② Claude 桌面版：`%LOCALAPPDATA%\Claude-Data\claude_*`、`%APPDATA%\Claude\`、Store 版舊路徑 | `api.anthropic.com/api/oauth/usage` |
 | Codex | `%USERPROFILE%\.codex\auth.json`（或 `%CODEX_HOME%`） | `chatgpt.com/backend-api/wham/usage` |
 | Antigravity | `%USERPROFILE%\.gemini\antigravity\daemon\hub_*.json`（執行中的 Antigravity 寫的；不使用 Google 登入） | Antigravity 自己在 `127.0.0.1` 的 language server |
+| Grok Build | `%APPDATA%\Cursor\User\globalStorage\state.vscdb`（Grok Build 保存的登入，用和 Claude 桌面版一樣的方式解密） | `api2.cursor.sh`（`GetCurrentPeriodUsage`，Grok Build 自己用的那支） |
 
 隱私與安全：
 
 - 只**讀取**這些檔案，從不修改，也從不使用 refresh token（不會讓官方 App 被登出）
-- token 只送到 `api.anthropic.com` 與 `chatgpt.com`（Antigravity 的本機 token 只送到你電腦上的 `127.0.0.1`）；不寫進 log、設定檔或任何地方
+- token 只送到 `api.anthropic.com`、`chatgpt.com` 與 `api2.cursor.sh`（Antigravity 的本機 token 只送到你電腦上的 `127.0.0.1`）；不寫進 log、設定檔或任何地方
 - 用量歷史（`%APPDATA%\MyUsageMonitor\history.db`）只存每次更新的百分比與時間，保留 90 天，只在你的電腦上；設定 → 進階 →「清除用量歷史」可以刪除
 - 預設每 5 分鐘查一次；這些用量 API 沒有公開文件，格式改變時可能暫時顯示不出來
 
@@ -71,7 +73,7 @@ Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱
 | 欄位 | 預設 | 說明 |
 | --- | --- | --- |
 | `interval_minutes` | `5` | 更新間隔（分鐘），1–1440 |
-| `providers` | `["claude"]` | 要顯示的服務，也是小工具欄位和儀表板「用量」頁卡片的順序：`"claude"`、`"codex"`、`"antigravity"`。新打開的服務接在最後面；在「用量」頁拖拉卡片可以調整順序 |
+| `providers` | `["claude"]` | 要顯示的服務，也是小工具欄位和儀表板「用量」頁卡片的順序：`"claude"`、`"codex"`、`"antigravity"`、`"grok_build"`。新打開的服務接在最後面；在「用量」頁拖拉卡片可以調整順序 |
 | `allow_cli_refresh` | `false` | Claude Code CLI 的 token 過期、且沒有其他可用登入時，執行 `claude -p . --no-session-persistence` 讓 CLI 自己更新（會用掉少量額度，最多 30 分鐘一次，需 Claude Code ≥ 2.0.63） |
 | `language` | `"system"` | `"system"`（跟隨 Windows）、`"zh-TW"`、`"en"` |
 | `tray_icon` | `"auto"` | 系統匣圖示畫哪個監控對象：`"auto"`（最近用量有增加的；剛開程式時，先畫同時有 5h 與 7d 額度中用量最高的）、`"claude"`、`"codex"` 或 `"antigravity"`；選的監控對象沒啟用時畫第一個啟用的 |
@@ -138,4 +140,4 @@ GitHub Actions 會自動跑完所有檢查、打包，並建立 Release（附 `C
 
 本專案以 [MIT](LICENSE) 授權釋出。exe 內含的第三方元件（PySide6／Qt 採 LGPL-3.0，以及 requests、cryptography、truststore 等）的授權，列在每個 Release 附的 `THIRD_PARTY_LICENSES.txt`。
 
-本專案為非官方工具，與 Anthropic、OpenAI、Google 無關；Claude、ChatGPT、Codex、Antigravity 為其各自擁有者的商標。
+本專案為非官方工具，與 Anthropic、OpenAI、Google、xAI 無關；Claude、ChatGPT、Codex、Antigravity、Grok Build、Cursor 為其各自擁有者的商標。

@@ -74,6 +74,7 @@ _ZH_TW: dict[str, str] = {
     "source_cli": "CLI",
     "source_codex_cli": "Codex CLI",
     "source_antigravity": "Antigravity",
+    "source_grok_build": "Grok Build",
     # 系統匣與通知
     "tray_stale": "(舊)",
     "tray_none": "沒有啟用任何服務",
@@ -204,8 +205,8 @@ _ZH_TW: dict[str, str] = {
     "about_license": "授權",
     "about_license_value": "MIT",
     "about_disclaimer": (
-        "非官方工具，與 Anthropic、OpenAI、Google 無關；"
-        "Claude、ChatGPT、Codex、Antigravity 為其各自擁有者的商標。"
+        "非官方工具，與 Anthropic、OpenAI、Google、xAI 無關；"
+        "Claude、ChatGPT、Codex、Antigravity、Grok Build、Cursor 為其各自擁有者的商標。"
     ),
     "section_version": "版本與更新",
     "section_project": "專案",
@@ -354,6 +355,7 @@ _EN: dict[str, str] = {
     "source_cli": "CLI",
     "source_codex_cli": "Codex CLI",
     "source_antigravity": "Antigravity",
+    "source_grok_build": "Grok Build",
     "tray_stale": " (stale)",
     "tray_none": "No services enabled",
     "tray_error_line": "{name}: {note}",
@@ -490,8 +492,8 @@ _EN: dict[str, str] = {
     "about_license": "License",
     "about_license_value": "MIT",
     "about_disclaimer": (
-        "Unofficial tool, not affiliated with Anthropic, OpenAI or Google. Claude, ChatGPT, "
-        "Codex and Antigravity are trademarks of their respective owners."
+        "Unofficial tool, not affiliated with Anthropic, OpenAI, Google or xAI. Claude, ChatGPT, "
+        "Codex, Antigravity, Grok Build and Cursor are trademarks of their respective owners."
     ),
     "section_version": "Version and updates",
     "section_project": "Project",

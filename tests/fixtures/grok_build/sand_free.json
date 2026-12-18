@@ -1,0 +1,11 @@
+{
+  "currentPeriodStart": "2026-12-17T00:00:00Z",
+  "includedLimitZero": true,
+  "onDemandSettings": {"visible": true},
+  "grokPlanLabel": "Grok Bot Plan",
+  "cursorPlanName": "Free",
+  "billingBrand": "SAND_BILLING_BRAND_CURSOR",
+  "upgradeOption": {"show": true, "reason": "REASON_AVAILABLE"},
+  "planStanding": {"holder": "SAND_PLAN_HOLDER_PERSONAL"},
+  "grokBotModes": [{"mode": "auto"}]
+}

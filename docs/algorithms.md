@@ -1,6 +1,6 @@
 # Algorithm reference
 
-How the app gets tokens, decrypts Claude Desktop data, calls the usage APIs (including Antigravity's local language server) and classifies errors. This document matches the current code; when the code changes, update it too. File locations and layer rules are in `CLAUDE.md` §4.
+How the app gets tokens, decrypts Claude Desktop data, calls the usage APIs (including Antigravity's local language server and Grok Build's RPCs) and classifies errors. This document matches the current code; when the code changes, update it too. File locations and layer rules are in `CLAUDE.md` §4.
 
 None of these APIs are documented, and their formats can change at any time: parse leniently, and when a new format shows up, save it under `tests/fixtures/` and add a test.
 
@@ -63,6 +63,7 @@ On an auth error the scheduler pauses that service, compares the signature every
 | Claude CLI, Codex | Path + file size + mtime |
 | Claude Desktop | SHA-256 of the `oauth:tokenCache*` ciphertext in each candidate folder |
 | Antigravity | Name + size + mtime of every `hub_*.json` in the daemon folder (§7) |
+| Grok Build | SHA-256 of the stored `cursorAuth/accessToken` value (§8) |
 
 **Don't use the mtime of the desktop `config.json`**: the desktop app rewrites it often, for example to save the window position.
 
@@ -226,3 +227,44 @@ X-Codeium-Csrf-Token: <csrfToken>
 - Measured 2026-12-15 (same Google AI Plus account): the Claude/GPT group is gone, leaving one `Gemini Models` group with a single `gemini-weekly` bucket; `tests/fixtures/antigravity/quota_summary_gemini_only.json` (saved with `--dump-response antigravity`). With one group, `Usage.long` is that group
 
 **Plan**: `GetUserStatus` (same headers) → `userStatus.userTier.id` `g1-<plan>-tier` → "Plus", "Pro", "Ultra Lite". Only that field is read: the response also has the email and name. `planStatus.planInfo.planName` is a leftover (a Plus account says "Pro") and isn't used. A failed plan call only leaves the badge out
+
+## 8. Grok Build (formerly Cursor)
+
+Code: `providers/grok_build/`, ADR 0012
+
+**Token**: `%APPDATA%\Cursor\User\globalStorage\state.vscdb`, a SQLite file, opened read only (`?mode=ro`); `SELECT value FROM ItemTable WHERE key = 'cursorAuth/accessToken'` (the value can be TEXT or BLOB).
+
+- `cursor-safe-storage:v1:<base64>`: the base64 is OSCrypt `v10` data (`v10` + 12-byte nonce + ciphertext + tag), decrypted with the AES key from `os_crypt.encrypted_key` in `%APPDATA%\Cursor\Local State` (same steps as §2)
+- Any other value is the JWT itself (builds without encryption at rest)
+- Expiry: the JWT payload's `exp` (Unix seconds); Grok Build renews the token itself, and `cursorAuth/refreshToken` is never read
+- When Grok Build holds a lock and the direct read fails, the database (plus `-wal` / `-shm`) is copied to a temporary folder, read, and deleted
+
+**Calls** (Connect-RPC, JSON body `{}`, 30-second timeout):
+
+```http
+POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage
+Authorization: Bearer <JWT>
+Content-Type: application/json
+Connect-Protocol-Version: 1
+```
+
+- 401/403 → `AUTH` / `REJECTED`; 429 / 5xx → `TRANSIENT` (with `Retry-After`); other non-2xx → `TRANSIENT` / `BAD_RESPONSE`
+
+**Usage** (`GetCurrentPeriodUsage`, measured 2026-12-18 on a legacy Free plan; `tests/fixtures/grok_build/current_period.json`):
+
+| Field | Meaning |
+| --- | --- |
+| `billingCycleStart` / `billingCycleEnd` | Unix milliseconds as strings; the cycle is monthly (2026-12-04 18:10 → 2027-01-04 18:10 UTC) |
+| `planUsage.totalPercentUsed` | The "Included Usage" percentage Grok Build shows (50) → `Usage.long` |
+| `planUsage.autoPercentUsed` / `apiPercentUsed` | Auto (Composer and other first-party models) and named API models (100 / 0) → `Usage.scoped` 「Auto」 / 「API」 |
+| `enabled` | `false` → no usage |
+
+- Label: a cycle of 28 days or more → `30d`; shorter → `label_for_seconds`; no bounds → `30d`
+- A missing percentage next to others counts as 0; no percentage at all, or `enabled: false` → `TRANSIENT` / `BAD_RESPONSE`, and `GetSandUsageStatus` is asked first in case the account is on a unified plan
+
+**Plan and unified plans** (`GetSandUsageStatus`, same headers; `tests/fixtures/grok_build/sand_free.json`): called at start, when the token changes and every 24 hours (after a failure, 1 hour).
+
+- `cursorPlanName` → `Usage.plan` (「Free」). Nothing else is read; `grokPlanLabel` is a marketing label ("Grok Bot Plan" on a Free account)
+- Legacy plans report `includedLimitZero: true` and no `usagePercent` / `nextResetTimestampUtc`
+- Unified plans (field names from the app's code, not measured): `includedLimitZero` not true and `nextResetTimestampUtc` present → `usagePercent` (missing = 0) becomes `Usage.long`, labeled from `currentPeriodStart`; from then on only `GetSandUsageStatus` is called, until it reports a legacy plan again
+- `nextResetTimestampUtc` is read as ISO 8601, Unix seconds or Unix milliseconds, since its JSON form wasn't seen

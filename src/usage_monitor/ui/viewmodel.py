@@ -245,20 +245,28 @@ def _windows(usage: Usage | None) -> tuple[Window, Window]:
     return usage.session, usage.long
 
 
-def group_rows(usage: Usage | None) -> tuple[Window, Window] | None:
+GROUPED_ROWS = frozenset({"antigravity"})
+"""scoped 是配額分組的服務。Grok Build 的 scoped（Auto／API）也剛好兩個，但小工具要顯示總數。"""
+
+
+def group_rows(state: ProviderState | None) -> tuple[Window, Window] | None:
     """沒有短週期、但剛好有兩個分組時（Antigravity 免費／Plus 方案），小工具一列畫一個分組。"""
-    if usage is None or usage.session.available or len(usage.scoped) != 2:
+    usage = state.usage if state else None
+    if state is None or state.provider_id not in GROUPED_ROWS or usage is None:
+        return None
+    if usage.session.available or len(usage.scoped) != 2:
         return None
     return usage.scoped[0], usage.scoped[1]
 
 
-def extra_scoped(usage: Usage | None) -> tuple[Window, ...]:
+def extra_scoped(state: ProviderState | None) -> tuple[Window, ...]:
     """懸停卡和提示文字在 5h／7d 之後另外列的分組／模型限制。
 
     已經是小工具兩列的分組不重複；沒有 5h、唯一的分組又跟 7d 一樣時
     （Antigravity Plus 2026-11-30 後只剩 Gemini），它就是 7d，也不重複。
     """
-    if usage is None or group_rows(usage) is not None:
+    usage = state.usage if state else None
+    if usage is None or group_rows(state) is not None:
         return ()
     if not usage.session.available and len(usage.scoped) == 1:
         only = usage.scoped[0]
@@ -300,10 +308,10 @@ def _hover(
     lines: list[HoverLineVM] = []
     if state.usage is not None:
         periods: list[tuple[str, Window]] = []
-        if group_rows(state.usage) is None:
+        if group_rows(state) is None:
             windows = enumerate(_windows(state.usage))
             periods = [(long_label(_label(w, i), lang), w) for i, w in windows]
-            scoped = extra_scoped(state.usage)
+            scoped = extra_scoped(state)
         else:
             scoped = state.usage.scoped  # 分組列取代 5h／7d
         periods += [(w.label or EMPTY, w) for w in scoped]
@@ -369,7 +377,7 @@ def build_column(
             hover,
         )  # fmt: skip
 
-    windows = group_rows(state.usage) or _windows(state.usage)
+    windows = group_rows(state) or _windows(state.usage)
     badge = plan_badge(state.usage.plan) if state.usage else None
     if is_quiet(state):
         note = error_note(state.error, lang)  # type: ignore[arg-type]
@@ -521,7 +529,7 @@ def build_tray_vm(
         state = states.get(p[0])
         column = build_column(p, state, now, tz, lang)
         lines.append(_tooltip_line(column, state, lang))
-        scoped = extra_scoped(state.usage if state else None)
+        scoped = extra_scoped(state)
         extra = tuple(f"{w.label} {window_text(w, now, tz, lang)}" for w in scoped)
         full.append(_tooltip_line(column, state, lang, extra))
     if len("\n".join(full)) <= TOOLTIP_MAX:

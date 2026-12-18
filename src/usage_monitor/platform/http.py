@@ -1,7 +1,7 @@
 """requests 實作的 Transport。
 
-安全：token 只能送到 api.anthropic.com 與 chatgpt.com，Antigravity 的 csrf token
-只能送到 127.0.0.1（CLAUDE.md §5.1 第 4 條）；
+安全：token 只能送到 api.anthropic.com、chatgpt.com 與 api2.cursor.sh（Grok Build），
+Antigravity 的 csrf token 只能送到 127.0.0.1（CLAUDE.md §5.1 第 4 條）；
 帶 Authorization 的請求送往其他主機會直接拒絕；也不跟隨轉址，避免 token 被帶到別處。
 """
 
@@ -17,7 +17,7 @@ from usage_monitor import __version__
 from usage_monitor.core.errors import ErrKind, ErrReason, PollError
 from usage_monitor.core.interfaces import Progress, Response
 
-ALLOWED_HOSTS = frozenset({"api.anthropic.com", "chatgpt.com"})
+ALLOWED_HOSTS = frozenset({"api.anthropic.com", "chatgpt.com", "api2.cursor.sh"})
 LOOPBACK = "127.0.0.1"
 """Antigravity 的本機 language server（CLAUDE.md §3.10）：只有這裡可以用 http。"""
 USER_AGENT = f"usage-monitor/{__version__}"
