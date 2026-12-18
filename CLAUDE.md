@@ -229,7 +229,7 @@ The UI text examples below are in Traditional Chinese because the designs are; e
 - Text color `#e6e6e6`; secondary text `#a0a4ab`
 - States (artboard 2):
   - **Reset time passed** (no new data yet, for example right after waking from sleep): the bar empties and the text becomes 「已重置 · 更新中」/ "Reset · updating"; the tray bar and hover card show 0% too (added 2026-11-04)
-  - **Limit reached**: the text becomes 「滿 · 20:15 重置」/ "Full · resets 20:15" (the local reset time)
+  - **Limit reached**: the text becomes 「滿 · 20:15 重置」/ "Full · resets 20:15" (the local reset time); when the reset is 24 hours or more away it becomes 「滿 · 17天」/ "Full · 17d" instead, the same countdown as other rows, since a bare time reads as today (monthly windows such as Grok Build's Auto; maintainer's choice, 2026-12-18)
   - **Can't find a sign-in**: the bar turns all gray `#4a4d55`, a red `!` follows, the text is `—`, and a red reason appears next to the column name (for example 「未登入」/ "Not signed in", `#f08b7d`); the other column is unaffected
   - **Claude Free plan** (added 2026-11-14): badge 「FREE」, muted 「不支援」/ "Unsupported" next to the name, empty bars with `—`; hover card, dashboard status and diagnostics say Claude shows usage only for paid plans; no notification, no tray dot
   - **Antigravity not running** (added 2026-11-23): muted 「未開啟」/ "Not running" next to the name, empty bars with `—`; no notification, no tray dot

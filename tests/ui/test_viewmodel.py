@@ -109,6 +109,20 @@ def test_state_3_full_shows_local_reset_time() -> None:
     assert column.rows[1] == RowVM("7d", 6.4, Level.OK, "64% · 3天5時", RowStyle.NORMAL)
 
 
+def test_full_resetting_a_day_or_more_away_shows_countdown() -> None:
+    """月週期用滿時只寫時刻會被誤會成今天重置，24 小時以上改寫倒數。"""
+    from usage_monitor.core.i18n import Lang
+    from usage_monitor.ui.viewmodel import window_text
+
+    def full(after: timedelta) -> Window:
+        return Window(True, 100, NOW + after, "30d")
+
+    assert window_text(full(17 * D + 8 * H), NOW, TPE) == "滿 · 17天"
+    assert window_text(full(4 * D + 3 * H), NOW, TPE, Lang.EN) == "Full · 4d 3h"
+    assert window_text(full(D), NOW, TPE) == "滿 · 1天0時"
+    assert window_text(full(D - M), NOW, TPE) == "滿 · 18:06 重置"
+
+
 def test_state_4_not_logged_in_other_column_unaffected() -> None:
     claude = ProviderState(
         "claude",

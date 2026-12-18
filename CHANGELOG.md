@@ -15,6 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - The widget's columns and the tray tooltip now follow the same order as the Usage page cards: drag a card (or use its "⋯" menu) and the widget changes too. A service you turn on is added at the end. Your current card order carries over when you update (ADR 0011)
 - Settings: `usage_order` is gone; the order lives in `providers` (settings version 4, migrated automatically)
+- A full limit that resets 24 hours or more from now shows a countdown ("Full · 17d") on the widget and in the tray tooltip instead of only the reset time ("Full · resets 18:07"), which looked like it reset today
 - `python -m usage_monitor.diagnose --help`: `--dump-response` now says it also saves the plan response, matching what 2.3.1 writes
 
 ## [2.3.1] - 2026-12-15

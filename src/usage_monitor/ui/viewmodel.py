@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, tzinfo
+from datetime import datetime, timedelta, tzinfo
 from enum import Enum
 
 from usage_monitor.core import i18n, timefmt
@@ -144,7 +144,8 @@ def reset_passed(w: Window, now: datetime) -> bool:
 
 
 def window_text(w: Window, now: datetime, tz: tzinfo | None = None, lang: Lang = Lang.ZH_TW) -> str:
-    """「42% · 2時13分」「42% · 2h 13m」；已滿時「滿 · 20:15 重置」「Full · resets 20:15」。"""
+    """「42% · 2時13分」「42% · 2h 13m」；已滿時「滿 · 20:15 重置」「Full · resets 20:15」，
+    24 小時以上才重置時「滿 · 17天」「Full · 17d」（只寫時刻會被誤會成今天）。"""
     if not w.available:
         return EMPTY
     if reset_passed(w, now):
@@ -152,6 +153,8 @@ def window_text(w: Window, now: datetime, tz: tzinfo | None = None, lang: Lang =
     if w.percent >= 100:
         if w.resets_at is None:
             return t(lang, "full")
+        if w.resets_at - now >= timedelta(days=1):
+            return f"{t(lang, 'full')} · {timefmt.countdown(w.resets_at, now, lang)}"
         return t(lang, "full_resets", time=timefmt.clock(w.resets_at, tz))
     if w.resets_at is None:
         return percent_text(w.percent)
