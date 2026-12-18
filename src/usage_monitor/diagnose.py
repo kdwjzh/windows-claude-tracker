@@ -330,7 +330,7 @@ def check_api(report: Report, provider: Provider, clock: Clock) -> bool:
             ErrReason.FREE_PLAN: "diag_hint_free_plan",
             ErrReason.NOT_RUNNING: "diag_hint_not_running",
         }
-        report.problem(report.t(quiet.get(e.reason, _HINTS[e.kind])))  # type: ignore[arg-type]
+        report.problem(report.t(quiet.get(e.reason, _HINTS[e.kind]), name=provider.display_name))  # type: ignore[arg-type]
         return False
     now = clock.now()
     report.ok(report.t("diag_api_ok", source=_source(provider, report.lang)))

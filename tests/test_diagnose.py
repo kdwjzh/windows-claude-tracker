@@ -240,6 +240,16 @@ def test_api_failure_gives_hint(tmp_path: Path, error: PollError, hint: str) -> 
     assert any(hint in p for p in report.problems)
 
 
+def test_auth_hint_names_the_failing_service(tmp_path: Path) -> None:
+    """Grok Build 登入失敗不能叫人去開 Claude 桌面版。"""
+    d = make_dir(tmp_path / "a", entry(LONG_TOKEN, NOW + timedelta(hours=1)))
+    error = PollError(ErrKind.AUTH, "登入被拒絕", status=401)
+    provider = FakeProvider("grok_build", [error], display_name="Grok Build")
+    _, _, report = run(tmp_path, [d], provider=provider)
+    assert any("開啟 Grok Build 確認已登入" in p for p in report.problems)
+    assert not any("Claude 桌面版確認" in p for p in report.problems)
+
+
 # ---------------------------------------------------------------- CLI
 
 

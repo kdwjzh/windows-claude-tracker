@@ -308,7 +308,7 @@ _ZH_TW: dict[str, str] = {
     ),
     "diag_problem_no_token": "桌面版沒有任何登入 token：請開啟 Claude 桌面版並登入",
     "diag_problem_expired": "桌面版的 token 都已過期：開啟 Claude 桌面版讓它自動更新登入",
-    "diag_hint_auth": "登入資訊無效或被拒絕：開啟 Claude 桌面版確認已登入",
+    "diag_hint_auth": "登入資訊無效或被拒絕：開啟 {name} 確認已登入",
     "diag_hint_free_plan": "這個帳號是 Free 方案：Claude 只提供付費方案的用量，小工具無法顯示",
     "diag_hint_not_running": "Antigravity 沒有開啟：開啟 Antigravity 後再試一次",
     "diag_hint_transient": (
@@ -616,7 +616,7 @@ _EN: dict[str, str] = {
         "so the widget can't show it"
     ),
     "diag_hint_auth": (
-        "The sign-in is invalid or was rejected: open Claude Desktop and check you're signed in"
+        "The sign-in is invalid or was rejected: open {name} and check you're signed in"
     ),
     "diag_hint_transient": (
         "A temporary network or server problem: try again later; "
