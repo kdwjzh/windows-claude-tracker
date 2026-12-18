@@ -94,7 +94,7 @@ Run diagnostics first: Settings → Advanced → "Run diagnostics" (also offered
 
 | Symptom | Likely cause and fix |
 | --- | --- |
-| "Not signed in" next to the service name | No token found: open Claude Desktop (or the `claude` CLI) and sign in; it recovers within a minute |
+| "Not signed in" next to the service name | No token found: open Claude Desktop (or the `claude` CLI) and sign in; for Codex, sign in with the Codex CLI; it recovers within a minute |
 | "Rejected" next to the service name | The server refused the sign-in (HTTP 401/403): sign in again in Claude Desktop (or the `claude` CLI); if it stays, run diagnostics |
 | "Unsupported" next to Claude, with a "FREE" badge | Claude shows usage only for paid plans (Pro/Max/Team/Enterprise); the app checks again once a day and starts tracking by itself after you upgrade |
 | "Expired" | Open Claude Desktop so it refreshes the sign-in; if you only use the CLI, turn on "Allow CLI token refresh" |
