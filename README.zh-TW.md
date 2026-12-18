@@ -76,7 +76,7 @@ Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱
 | `providers` | `["claude"]` | 要顯示的服務，也是小工具欄位和儀表板「用量」頁卡片的順序：`"claude"`、`"codex"`、`"antigravity"`、`"grok_build"`。新打開的服務接在最後面；在「用量」頁拖拉卡片可以調整順序 |
 | `allow_cli_refresh` | `false` | Claude Code CLI 的 token 過期、且沒有其他可用登入時，執行 `claude -p . --no-session-persistence` 讓 CLI 自己更新（會用掉少量額度，最多 30 分鐘一次，需 Claude Code ≥ 2.0.63） |
 | `language` | `"system"` | `"system"`（跟隨 Windows）、`"zh-TW"`、`"en"` |
-| `tray_icon` | `"auto"` | 系統匣圖示畫哪個監控對象：`"auto"`（最近用量有增加的；剛開程式時，先畫同時有 5h 與 7d 額度中用量最高的）、`"claude"`、`"codex"` 或 `"antigravity"`；選的監控對象沒啟用時畫第一個啟用的 |
+| `tray_icon` | `"auto"` | 系統匣圖示畫哪個監控對象：`"auto"`（最近用量有增加的；剛開程式時，先畫同時有 5h 與 7d 額度中用量最高的）、`"claude"`、`"codex"`、`"antigravity"` 或 `"grok_build"`；選的監控對象沒啟用時畫第一個啟用的 |
 | `widget.visible` | `true` | 顯示小工具 |
 | `widget.locked` | `false` | 鎖定位置（不能拖曳） |
 | `widget.opacity` | `0.9` | 背景不透明度，0.3–1.0 |
@@ -101,6 +101,7 @@ Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱
 | 診斷顯示「DPAPI 解金鑰失敗」 | 程式不是以登入 Windows 的同一個使用者執行（例如用系統管理員執行）；改用一般方式雙擊執行 |
 | 數字變暗、欄名旁顯示「12 分鐘前」 | 暫時連不上網路或伺服器忙碌，顯示的是上次的數字，恢復後會自動更新；公司網路請確認能連到 `api.anthropic.com` |
 | Antigravity 旁顯示「未開啟」 | Antigravity 沒有開著；打開後一分鐘內就會顯示 |
+| Grok Build 旁顯示「未登入」或「已過期」 | 開啟 Grok Build 確認已登入；它會自己更新登入，一分鐘內就會恢復 |
 | Codex 的 5h 顯示 0% | 你的方案只有長週期（例如 30 天）額度，沒有 5 小時視窗 |
 | 快捷鍵沒反應、設定裡顯示紅字 | 被其他程式佔用，請在設定裡換一組 |
 | 小工具不見了 | 系統匣左鍵或 `Ctrl+Alt+U` 叫出來；跑到螢幕外的話，系統匣右鍵 →「重設位置」 |

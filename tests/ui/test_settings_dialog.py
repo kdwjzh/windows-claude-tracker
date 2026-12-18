@@ -859,7 +859,7 @@ def test_usage_cards_reorder_from_the_menu(setup) -> None:
     assert not codex.order_items["first"].isEnabled()
     assert claude.order_items["prev"].isEnabled()
 
-    codex.order_action.emit("reset")  # 回到 Claude／Codex／Antigravity 的固定順序
+    codex.order_action.emit("reset")  # 回到 Claude／Codex／Antigravity／Grok Build 的固定順序
     assert store.current.providers == ("claude", "codex")
     assert _card_order(dialog) == ["claude", "codex"]
 

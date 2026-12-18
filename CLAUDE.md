@@ -25,7 +25,7 @@ The Microsoft Store version of Claude Desktop moved its data to `%LOCALAPPDATA%\
 - No theme engine (internationalization was added to scope on 2026-10-30, see §3.8)
 - No automatic background download: the update check only **checks and reminds**; the new version is downloaded only when the user presses "Update now" in About (§3.9, ADR 0007, revised 2026-11-05). No installer: the app stays a single portable exe
 - No other services such as Copilot or OpenCode, and no Grok usage outside Grok Build (Grok chat, the Grok CLI pool of the unified plans; ADR 0012) (but the architecture must allow adding one without changing existing code, see §4.3)
-- No multiple accounts (one Claude account + one Codex account + one Antigravity account)
+- No multiple accounts (one Claude account + one Codex account + one Antigravity account + one Grok Build account)
 - No reading `~/.claude/.credentials.json` inside WSL; no extra usage (`spend`) (decided 2026-10-31); per-model weekly limits (`weekly_scoped`, for example Fable) are shown in the hover card and tray tooltip only, never as widget rows (revised 2026-11-13, ADR 0008)
 
 ---
@@ -606,7 +606,7 @@ Scheduler (background thread)
 Rules:
 
 - **For every bug, first write a failing test that reproduces it, then fix it**; that test stays forever
-- When an API response shows a new shape, save it (anonymized) as a new fixture and add a test: `python -m usage_monitor.diagnose --dump-response claude|codex|antigravity` calls the usage API once and writes the anonymized JSON (IDs, emails, names and token-like strings → `<redacted>`) to `usage_<service>_<time>.json` in the current folder, plus the plan lookup (Claude profile, Antigravity `GetUserStatus`) to `plan_<service>_<time>.json` when one ran (Antigravity tier ids such as `g1-plus-tier` are kept: `parse_plan` reads only them; fixed 2026-12-15, it used to save only the last response, the plan); look it over before committing. Parsers log unknown non-null fields at debug level (`docs/algorithms.md` §4, §5); `tests/test_diagnose.py` checks every fixture is already anonymized
+- When an API response shows a new shape, save it (anonymized) as a new fixture and add a test: `python -m usage_monitor.diagnose --dump-response claude|codex|antigravity|grok_build` calls the usage API once and writes the anonymized JSON (IDs, emails, names and token-like strings → `<redacted>`) to `usage_<service>_<time>.json` in the current folder, plus the plan lookup (Claude profile, Antigravity `GetUserStatus`, Grok Build `GetSandUsageStatus`) to `plan_<service>_<time>.json` when one ran (Antigravity tier ids such as `g1-plus-tier` are kept: `parse_plan` reads only them; fixed 2026-12-15, it used to save only the last response, the plan); look it over before committing. Parsers log unknown non-null fields at debug level (`docs/algorithms.md` §4, §5); `tests/test_diagnose.py` checks every fixture is already anonymized
 - Coverage threshold: `core` + `providers` + `services` combined ≥ 90%; CI fails below it
 
 ### 5.4 Tools and checks

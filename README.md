@@ -76,7 +76,7 @@ Location: `%APPDATA%\MyUsageMonitor\settings.json`. Prefer the Settings window (
 | `providers` | `["claude"]` | Services to show, in the order of the widget columns and the dashboard's Usage page cards: `"claude"`, `"codex"`, `"antigravity"`, `"grok_build"`. A service you turn on is added at the end; drag the cards on the Usage page to reorder |
 | `allow_cli_refresh` | `false` | When the Claude Code CLI token has expired and no other sign-in works, run `claude -p . --no-session-persistence` so the CLI refreshes itself (uses a little quota, at most once every 30 minutes, needs Claude Code ≥ 2.0.63) |
 | `language` | `"system"` | `"system"` (follow Windows), `"zh-TW"`, `"en"` |
-| `tray_icon` | `"auto"` | Which service the tray icon draws: `"auto"` (the one whose usage went up most recently; right after start, the highest usage among those with both 5h and 7d limits), `"claude"`, `"codex"` or `"antigravity"`; a service that's turned off falls back to the first enabled one |
+| `tray_icon` | `"auto"` | Which service the tray icon draws: `"auto"` (the one whose usage went up most recently; right after start, the highest usage among those with both 5h and 7d limits), `"claude"`, `"codex"`, `"antigravity"` or `"grok_build"`; a service that's turned off falls back to the first enabled one |
 | `widget.visible` | `true` | Show the widget |
 | `widget.locked` | `false` | Lock the position (no dragging) |
 | `widget.opacity` | `0.9` | Background opacity, 0.3–1.0 |
@@ -101,6 +101,7 @@ Run diagnostics first: Settings → Advanced → "Run diagnostics" (also offered
 | Diagnostics says "DPAPI couldn't decrypt the key" | The app isn't running as the user signed in to Windows (for example, run as administrator); start it with a normal double-click |
 | Numbers are dimmed and "12 min ago" appears next to the service name | The network or server is temporarily unavailable; you're seeing the last numbers and they update once it recovers. On a corporate network, make sure `api.anthropic.com` is reachable |
 | "Not running" next to Antigravity | Antigravity isn't open; the numbers appear within a minute after you open it |
+| "Not signed in" or "Expired" next to Grok Build | Open Grok Build and check you're signed in; it renews the sign-in itself and the numbers come back within a minute |
 | Codex 5h shows 0% | Your plan only has a long window (for example 30 days), with no 5-hour window |
 | The shortcut does nothing and Settings shows red text | Another app has taken it; pick a different one in Settings |
 | The widget is gone | Left-click the tray icon or press `Ctrl+Alt+U`; if it ended up off screen, tray right-click → "Reset position" |
