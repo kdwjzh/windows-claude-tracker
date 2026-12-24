@@ -241,16 +241,18 @@ def _paint_row(
     )
     for i in range(m.segments):
         seg = QRectF(bx + i * (m.seg_w + m.seg_gap), top, m.seg_w, m.seg_h)
-        empty = palette.seg_error if row.style is RowStyle.ERROR else palette.seg_empty
-        p.setBrush(_color(empty))
-        p.drawRoundedRect(seg, m.seg_radius, m.seg_radius)
         # 這一格亮多少（0–1）：每 1% 是一格的 1/10，從左往右填
         fraction = min(1.0, max(0.0, row.filled - i))
-        if palette.seg_edge > 0 and fraction < 1 and row.style is not RowStyle.ERROR:
-            p.setPen(QPen(_color("#ffffff", palette.seg_edge), 1))  # 先畫，亮的部分會蓋過去
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(seg.adjusted(0.5, 0.5, -0.5, -0.5), m.seg_radius, m.seg_radius)
-            p.setPen(Qt.PenStyle.NoPen)
+        if palette.seg_edge > 0 and row.style is not RowStyle.ERROR:
+            if fraction < 1:  # 只有細邊，裡面透出玻璃；先畫，亮的部分會蓋過去
+                p.setPen(QPen(_color("#ffffff", palette.seg_edge), 1))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(seg.adjusted(0.5, 0.5, -0.5, -0.5), m.seg_radius, m.seg_radius)
+                p.setPen(Qt.PenStyle.NoPen)
+        else:
+            empty = palette.seg_error if row.style is RowStyle.ERROR else palette.seg_empty
+            p.setBrush(_color(empty))
+            p.drawRoundedRect(seg, m.seg_radius, m.seg_radius)
         if fill_color is None or fraction <= 0:
             continue
         shape = QPainterPath()

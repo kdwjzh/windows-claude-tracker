@@ -145,9 +145,9 @@ def test_glass_glows_on_hover_and_brighter_while_dragging(widget: UsageWidget, q
     assert edge(widget).lightness() == 0
 
 
-@pytest.mark.parametrize(("palette", "visible"), [(theme.GLASS, True), (theme.DARK, False)])
-def test_empty_segments_have_an_edge_only_on_glass(palette: theme.Palette, visible: bool) -> None:
-    """2026-12-25：背景很暗時，玻璃上的空格子幾乎看不見。"""
+@pytest.mark.parametrize("on_glass", [True, False])
+def test_empty_segments_show_the_glass_inside_an_edge(on_glass: bool) -> None:
+    """2026-12-25：填黑色的話，暗背景上看不見、亮背景上又很突兀。"""
     usage = Usage(Window(True, 50, None, "5h"), Window(True, 0, None, "7d"), NOW)
     vm = build_widget_vm(
         [("claude", "Claude")], {"claude": ProviderState("claude", usage, None, False, None)}, NOW
@@ -155,19 +155,30 @@ def test_empty_segments_have_an_edge_only_on_glass(palette: theme.Palette, visib
     lay = painter.layout(vm)
     scale = 2  # 格子上緣在半個像素上，1 倍大小時細邊會分攤到兩列
     image = QImage(lay.width * scale, lay.height * scale, QImage.Format.Format_ARGB32_Premultiplied)
-    image.fill(QColor("#000000"))
-    background = image.copy()
+    image.fill(QColor("#404040"))
+    glass = image.copy() if on_glass else None
+    palette = theme.GLASS if on_glass else theme.DARK
     image.setDevicePixelRatio(scale)
     p = QPainter(image)
-    painter.paint(p, vm, palette, glass=background)
+    painter.paint(p, vm, palette, glass=glass)
     p.end()
     m = theme.METRICS
-    y = int((m.pad_t + m.title_h + (m.row_h - m.seg_h) / 2) * scale)  # 第一列格子的上緣
+    top = int((m.pad_t + m.title_h + (m.row_h - m.seg_h) / 2) * scale)  # 第一列格子的上緣
     x0 = lay.columns[0].x() + painter.label_width(vm.columns[0], m) + m.seg_w // 2
     step = m.seg_w + m.seg_gap
-    full, empty = (image.pixelColor((x0 + i * step) * scale, y) for i in (2, 7))
-    assert full.name() == palette.ok  # 亮的格子沒有白邊
-    assert (empty.lightness() > QColor(palette.seg_empty).lightness() + 40) is visible
+
+    def segment(i: int) -> tuple[QColor, QColor]:
+        x = (x0 + i * step) * scale
+        return image.pixelColor(x, top), image.pixelColor(x, top + m.seg_h)
+
+    lit_edge, _ = segment(2)
+    edge, inside = segment(7)
+    assert lit_edge.name() == palette.ok  # 亮的格子沒有白邊
+    if on_glass:
+        assert inside.name() == "#404040"
+        assert edge.lightness() > inside.lightness() + 40
+    else:
+        assert edge.name() == inside.name() == palette.seg_empty
 
 
 def test_turning_glass_off_ignores_late_images(widget: UsageWidget) -> None:
