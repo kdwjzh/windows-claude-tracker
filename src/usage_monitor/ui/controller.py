@@ -66,6 +66,8 @@ DownloadUpdate = Callable[[UpdateState, Path, Callable[[int], None]], Path]
 失敗丟 InstallError（bootstrap 注入）。"""
 RELAUNCH_DELAY_MS = 100
 """先讓「正在啟動」畫出來，再啟動新版。"""
+SWAP_DELAY_MS = 100
+"""重建設定視窗時，新視窗隱形多久才換掉舊的。"""
 
 
 class _NativeFilter(QAbstractNativeEventFilter):
@@ -552,12 +554,27 @@ class Controller(QObject):
         new = self._dialog = SettingsDialog(self)
         new.nav.setCurrentRow(old.nav.currentRow())
         new.setGeometry(old.geometry())
-        if old.isVisible():
-            scrolled = old.scroll_position()
-            new.show()  # 新的先出現才收舊的，不會閃一下
-            QTimer.singleShot(0, new, lambda: new.scroll_to(scrolled))
-        old.hide()
-        old.deleteLater()
+        if not old.isVisible():
+            old.deleteLater()
+            return
+        scrolled = old.scroll_position()
+
+        def swap() -> None:
+            new.scroll_to(scrolled)
+            new.repaint()
+            topmost.set_cloaked(int(new.winId()), False)
+            new.raise_()
+            new.activateWindow()
+            old.hide()
+            old.deleteLater()
+
+        # 新視窗要 0.3 秒左右才畫好，直接顯示會閃一片空白：先隱形，畫好才換掉舊的。
+        # 不等 SWAP_DELAY_MS 就現身，內容還沒送到螢幕，仍會閃一下（2026-12-25 連拍量到）
+        topmost.set_cloaked(int(new.winId()), True)
+        new.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        new.show()
+        new.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
+        QTimer.singleShot(SWAP_DELAY_MS, new, swap)
 
     def _enabled_providers(self, settings: Settings) -> list[ProviderInfo]:
         """依設定的順序；設定裡有、但目前程式不認得的服務略過。"""

@@ -1,4 +1,4 @@
-"""小工具視窗的 Win32 細節：不搶焦點、維持在最上層。"""
+"""視窗的 Win32 細節：小工具不搶焦點、維持在最上層；儀表板換視窗時先隱形。"""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
 SWP_NOACTIVATE = 0x0010
 SWP_NOOWNERZORDER = 0x0200
+DWMWA_CLOAK = 13
 
 
 def _user32() -> ctypes.WinDLL:
@@ -33,6 +34,16 @@ def make_noactivate(hwnd: int) -> None:
     style = user32.GetWindowLongPtrW(ctypes.c_void_p(hwnd), GWL_EXSTYLE)
     user32.SetWindowLongPtrW(
         ctypes.c_void_p(hwnd), GWL_EXSTYLE, style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+    )
+
+
+def set_cloaked(hwnd: int, cloaked: bool) -> None:
+    """隱形：視窗照常顯示和繪製，只是螢幕上看不到。做不到就維持看得到。"""
+    if sys.platform != "win32":
+        return
+    value = ctypes.c_int(cloaked)
+    ctypes.WinDLL("dwmapi").DwmSetWindowAttribute(
+        ctypes.c_void_p(hwnd), DWMWA_CLOAK, ctypes.byref(value), ctypes.sizeof(value)
     )
 
 

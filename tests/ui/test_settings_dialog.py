@@ -15,8 +15,9 @@ import pytest
 pytest.importorskip("pytestqt")
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt
-from PySide6.QtGui import QColor, QWheelEvent
+from PySide6.QtGui import QColor, QPaintEvent, QWheelEvent
 from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QWidget
+from shiboken6 import isValid
 
 from fakes import FakeClock
 from usage_monitor.core.errors import ErrKind, PollError
@@ -25,6 +26,7 @@ from usage_monitor.core.models import ProviderState, Usage, Window
 from usage_monitor.services.history import History
 from usage_monitor.services.settings.store import SettingsStore
 from usage_monitor.services.state_store import StateStore
+from usage_monitor.ui import controller as controller_module
 from usage_monitor.ui import theme
 from usage_monitor.ui.controller import Controller
 from usage_monitor.ui.settings_dialog import dialog as dialog_module
@@ -164,7 +166,8 @@ def test_glass_style_restyles_dashboard_in_place(
     geometry = old.geometry()
     old.style_choice.setCurrentIndex(1)
     new = dialog_of(controller)
-    assert new is not old and new.isVisible() and not old.isVisible()
+    assert new is not old and new.isVisible()
+    qtbot.waitUntil(lambda: not isValid(old))
     assert new.nav.currentRow() == 1
     assert new.geometry() == geometry
     qtbot.waitUntil(lambda: new.scroll_position() == 60)
@@ -176,6 +179,33 @@ def test_glass_style_restyles_dashboard_in_place(
     new.theme.setCurrentIndex([v for v, _ in THEME_CHOICES].index("light"))
     assert (glass in new.styleSheet()) is works  # 玻璃不分深淺色
     assert (theme.DIALOG_LIGHT.window in new.styleSheet()) is not works
+
+
+def test_changing_style_never_shows_an_unpainted_window(
+    setup, qtbot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2026-12-25 bug：新視窗還沒畫好就出現，切換樣式時會閃一片空白約 0.3 秒。"""
+    controller, _, _ = setup
+    old = dialog_of(controller)
+    painted: list[QWidget] = []
+    events: list[tuple[bool, bool, bool]] = []
+    paint = SettingsDialog.paintEvent
+
+    def record_paint(self: SettingsDialog, event: QPaintEvent) -> None:
+        painted.append(self)
+        paint(self, event)
+
+    def set_cloaked(hwnd: int, cloaked: bool) -> None:
+        new = dialog_of(controller)
+        assert hwnd == int(new.winId())
+        events.append((cloaked, new.isVisible() and new in painted, old.isVisible()))
+
+    monkeypatch.setattr(SettingsDialog, "paintEvent", record_paint)
+    monkeypatch.setattr(controller_module.topmost, "set_cloaked", set_cloaked)
+    old.style_choice.setCurrentIndex(1)
+    qtbot.waitUntil(lambda: not isValid(old))
+    # 先隱形再顯示；畫好才現身，這時舊的還在，中間不會空一塊
+    assert events == [(True, False, True), (False, True, True)]
 
 
 def over(top: str, below: QColor) -> QColor:
