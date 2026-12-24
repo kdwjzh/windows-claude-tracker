@@ -1,7 +1,7 @@
 """Grok Build 的 DashboardService Connect-RPC 呼叫與狀態碼分類（CLAUDE.md §3.11、§3.5）。
 
 token 只送到 api2.cursor.sh（platform/http.py 強制）；狀態碼分類與 Codex 相同，
-各服務互不 import，所以這裡有自己的一份。
+只有其他 4xx 算 TRANSIENT；各服務互不 import，所以這裡有自己的一份。
 """
 
 from __future__ import annotations

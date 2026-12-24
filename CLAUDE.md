@@ -145,7 +145,7 @@ Read the response headers `anthropic-ratelimit-unified-{5h,7d}-utilization` (**0
 | Antigravity not running (`NOT_RUNNING`, §3.10) | Auth, not an error to fix | Paused like auth until the hub files change; no notification, no red |
 | HTTP 429, 5xx | Transient | Exponential backoff `30s × 2^(n-1)`, capped at the poll interval; with `Retry-After`, use the larger value |
 | Connection failure, timeout | Transient | Same as above |
-| Other 4xx | Unsupported | Claude falls back to the Messages API |
+| Other 4xx | Unsupported (Antigravity, Grok Build: transient, format error) | Claude falls back to the Messages API; the others back off |
 | Bad JSON or no windows at all | Transient | Same as transient, and log it |
 
 Other rules:
@@ -153,7 +153,7 @@ Other rules:
 - **Each service polls, records errors and backs off independently**: a Claude error never affects Codex's display or schedule
 - Auth errors raise a system notification **once**; the flag resets when the error clears
 - On failure, keep the last data and mark it `stale`
-- When any window's `resets_at` is near, schedule another poll at `resets_at + 10 seconds`
+- When the short or long window's `resets_at` is near (`Usage.scoped` windows don't count), schedule another poll at `resets_at + 10 seconds`
 - Countdown text is redrawn every 60 seconds without calling the API
 - **Sleep and resume** (added 2026-11-04): on `WM_POWERBROADCAST` / `PBT_APMRESUMEAUTOMATIC` (`platform/power.py`) the UI redraws and polls immediately; as a fallback that doesn't depend on Windows messages (Modern Standby may not send one), the polling thread never waits longer than 60 seconds before comparing wall-clock time with each service's next due time
 - Only one poll runs at a time; manual refresh wakes the loop with a `threading.Event`
@@ -255,7 +255,7 @@ The UI text examples below are in Traditional Chinese because the designs are; e
 - Tooltip: one line per service, for example `Claude 5h 42% · 2時13分 | 7d 18% · 4天3時 | Fable 94% · 1時00分`, **at most 127 characters** in total; per-model limits are appended only when the whole tooltip still fits, otherwise all of them are left out (the hover card always has them). The tray icon still draws only the short and long periods
 - Tray context menu: Show widget ✓ / Refresh now / — / Lock position / Reset position / — / Start with Windows ✓ / AI services to monitor › (Claude ✓, Codex ✓, Antigravity, Grok Build) / Open dashboard (opens the Settings window) / Check for updates (opens Settings → About and checks at once; added 2026-12-17) / Open log / — / Quit
   - When a new version exists, the **top** of the menu gets an extra 「有新版本 v1.2.0 →」/ "New version v1.2.0 →" item + separator, which opens Settings → About (revised 2026-11-05, ADR 0007); the tray icon gets a blue dot `#7fb3ff` at the bottom right (a different spot from the red and gray dots, so they can appear together)
-- Windows notifications appear only when action is needed, once per error type; buttons "Run diagnostics" and "Close". A temporary network outage never notifies
+- Windows notifications appear only when action is needed, once per error type; clicking one runs diagnostics (Qt tray notifications don't support the buttons shown in the design). A temporary network outage never notifies
 - **Diagnostics window** (added 2026-11-04, not in the designs; `ui/diagnose_window.py`): opened by Settings → Advanced → "Run diagnostics" and by clicking a sign-in error notification. Shows the full `diagnose` report (monospace, scrollable, selectable, read only) with "Copy" and "Run again" buttons; the report runs on a background thread and comes back through a Qt signal, showing 「診斷中…」/ "Running diagnostics…" with the buttons disabled meanwhile; an exception shows a one-line error (details in the log) and never crashes the app; closing only hides it. `ui` can't import `diagnose` (same layer), so `bootstrap.py` injects `diagnose.report_text` into the `Controller`
 
 **Settings window (artboard 5)**
@@ -293,7 +293,7 @@ The UI text examples below are in Traditional Chinese because the designs are; e
 **Release workflow (`.github/workflows/release.yml`)**
 
 - Trigger: pushing a tag matching `v*.*.*` (for example `v1.2.0`)
-- Steps (`windows-latest`): `check.ps1` passes → `build.ps1` builds → the tag version must equal `__version__` in `src/usage_monitor/__init__.py` (fail otherwise) → generate `SHA256SUMS.txt` → create a GitHub Release with `ClaudeUsageTracker-vX.Y.Z.exe`, `THIRD_PARTY_LICENSES.txt` and `SHA256SUMS.txt` (no separate diagnostics exe since 2026-11-04, ADR 0006); the notes come from the matching section of `CHANGELOG.md`
+- Steps (`windows-latest`): the tag version must equal `__version__` in `src/usage_monitor/__init__.py` (fail otherwise) → `check.ps1` passes → `build.ps1` builds → generate `SHA256SUMS.txt` → create a GitHub Release with `ClaudeUsageTracker-vX.Y.Z.exe`, `THIRD_PARTY_LICENSES.txt` and `SHA256SUMS.txt` (no separate diagnostics exe since 2026-11-04, ADR 0006); the notes come from the matching section of `CHANGELOG.md`
 - `THIRD_PARTY_LICENSES.txt` (added 2026-10-31): generated by `scripts/third_party_licenses.py` during `build.ps1` from the packages installed at that moment. Contents: Python; PySide6/shiboken6/Qt (LGPL-3.0 notice + where to get the source); the full license texts of requests, urllib3, idna, charset-normalizer, certifi, truststore, cryptography, cffi and the other dependencies; and the full LGPL-3.0/GPL-3.0 texts (`assets/licenses/`, from gnu.org). Qt modules excluded by `build.ps1` (PySide6-Addons and others) are not listed
 - Tags containing `-` (for example `v1.2.0-beta.1`) are marked as pre-releases
 - Steps to release (also in the README): update `__version__` → update `CHANGELOG.md` → commit → `git tag v1.2.0` → `git push --tags`
@@ -480,11 +480,12 @@ windows_Claude-usage-monitor/
 │  │  ├─ diagnose_window.py    diagnostics window (runs the injected report function on a background thread)
 │  │  └─ settings_dialog/      Settings window (dashboard); charts.py, usage_page.py and usage_grid.py draw the Usage page
 │  │
-│  └─ diagnose.py              diagnostics checks: report_text() for the app window, main() for python -m (+ --dump-response)
+│  └─ diagnose.py              diagnostics checks (Claude only; other services: --poll): report_text() for the app window, main() for python -m (+ --dump-response)
 └─ tests/
    ├─ fixtures/                anonymized API response samples (no tokens); history/ holds real usage history (times and percentages only)
    ├─ fakes.py                 FakeTransport, FakeClock, FakeProvider, FakeCredentialSource
    ├─ core/                    mirrors the src layout
+   ├─ platform/
    ├─ providers/
    ├─ services/
    ├─ ui/                      viewmodel and placement unit tests + pytest-qt smoke tests

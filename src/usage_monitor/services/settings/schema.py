@@ -14,7 +14,7 @@ from usage_monitor.core.i18n import LANGUAGE_CHOICES
 from usage_monitor.core.json_access import as_dict, as_float, as_list, as_str
 
 CURRENT_VERSION = 4
-"""v2（0.10.0）：新增 update_check。"""
+"""各版本改了什麼見 migrations.py。"""
 
 MIN_INTERVAL_MINUTES = 1
 MAX_INTERVAL_MINUTES = 24 * 60
@@ -42,7 +42,7 @@ class UpdateCheckSettings:
     """更新檢查（CLAUDE.md §3.9）。"""
 
     enabled: bool = True
-    """False 時只有在「關於」頁手動按「檢查更新」才會查。"""
+    """False 時只有手動檢查才會查（「關於」頁的「檢查更新」、選單的「檢查版本更新」）。"""
     skipped_version: str | None = None
     """使用者按了「略過這個版本」的版本；更新的版本照常提醒。"""
     last_checked_at: str | None = None

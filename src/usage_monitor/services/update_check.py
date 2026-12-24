@@ -30,9 +30,9 @@ log = logging.getLogger(__name__)
 STARTUP_DELAY = timedelta(seconds=30)
 CHECK_INTERVAL = timedelta(hours=24)
 IDLE_WAKE = timedelta(hours=1)
+"""自動檢查關閉時，多久醒來一次看看設定有沒有被打開。"""
 REMIND_INTERVAL = timedelta(hours=23)
 """同一版再次通知的間隔：每 24 小時的檢查可能比上次通知早幾秒，留 1 小時餘裕。"""
-"""自動檢查關閉時，多久醒來一次看看設定有沒有被打開。"""
 TIMEOUT = 30.0
 
 

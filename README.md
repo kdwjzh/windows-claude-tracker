@@ -90,14 +90,14 @@ Location: `%APPDATA%\MyUsageMonitor\settings.json`. Prefer the Settings window (
 
 ## Troubleshooting
 
-Run diagnostics first: Settings → Advanced → "Run diagnostics" (also offered when a sign-in error notification appears). A window goes through each token source, the decryption and the API response step by step, and the final summary says where it got stuck. **The output never contains full tokens: press "Copy" and paste it into a [bug report](https://github.com/kdwjzh/windows-claude-tracker/issues/new/choose).** The output is in the app's language. Security problems: please report privately, see [SECURITY.md](SECURITY.md).
+Run diagnostics first: Settings → Advanced → "Run diagnostics" (also offered when a sign-in error notification appears). A window goes through each Claude token source, the decryption and the API response step by step, and the final summary says where it got stuck. It checks Claude only: for Codex, Antigravity or Grok Build, use the log instead (right-click → "Open log"). **The output never contains full tokens: press "Copy" and paste it into a [bug report](https://github.com/kdwjzh/windows-claude-tracker/issues/new/choose).** The output is in the app's language. Security problems: please report privately, see [SECURITY.md](SECURITY.md).
 
 | Symptom | Likely cause and fix |
 | --- | --- |
 | "Not signed in" next to the service name | No token found: open Claude Desktop (or the `claude` CLI) and sign in; for Codex, sign in with the Codex CLI; it recovers within a minute |
-| "Rejected" next to the service name | The server refused the sign-in (HTTP 401/403): sign in again in Claude Desktop (or the `claude` CLI); if it stays, run diagnostics |
+| "Rejected" next to the service name | The server refused the sign-in (HTTP 401/403): sign in again in Claude Desktop (or the `claude` CLI); for Codex, sign in again with the Codex CLI; for Grok Build, open it and check you're signed in. If Claude stays rejected, run diagnostics |
 | "Unsupported" next to Claude, with a "FREE" badge | Claude shows usage only for paid plans (Pro/Max/Team/Enterprise); the app checks again once a day and starts tracking by itself after you upgrade |
-| "Expired" | Open Claude Desktop so it refreshes the sign-in; if you only use the CLI, turn on "Allow CLI token refresh" |
+| "Expired" | Open Claude Desktop so it refreshes the sign-in; if you only use the CLI, turn on "Allow CLI token refresh"; for Codex, sign in again with the Codex CLI |
 | Diagnostics says "DPAPI couldn't decrypt the key" | The app isn't running as the user signed in to Windows (for example, run as administrator); start it with a normal double-click |
 | Numbers are dimmed and "12 min ago" appears next to the service name | The network or server is temporarily unavailable; you're seeing the last numbers and they update once it recovers. On a corporate network, make sure `api.anthropic.com` is reachable |
 | "Not running" next to Antigravity | Antigravity isn't open; the numbers appear within a minute after you open it |

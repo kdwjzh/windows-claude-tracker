@@ -1,6 +1,6 @@
 """Codex 用量的 HTTP 呼叫與狀態碼分類（CLAUDE.md §3.4、§3.5）。
 
-狀態碼分類與 Claude 相同；兩個服務互不 import（各自獨立），所以這裡有自己的一份。
+狀態碼分類與 Claude 相同；各服務互不 import，所以這裡有自己的一份。
 """
 
 from __future__ import annotations

@@ -1,3 +1,3 @@
-"""Claude／Codex 用量監控。"""
+"""Claude／Codex／Antigravity／Grok Build 用量監控。"""
 
 __version__ = "2.4.0"

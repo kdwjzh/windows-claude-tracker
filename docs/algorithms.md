@@ -175,12 +175,13 @@ On failure, `provider.poll()` raises only `PollError(kind, message, reason=…, 
 | HTTP 5xx | `TRANSIENT` | `SERVER` | Exponential backoff |
 | Connection timeout | `TRANSIENT` | `TIMEOUT` | Exponential backoff |
 | Connection failure | `TRANSIENT` | `NETWORK` | Exponential backoff |
-| Other 4xx | `UNSUPPORTED` | `UNSUPPORTED` | Claude falls back to the Messages API |
+| Other 4xx (Claude, Codex) | `UNSUPPORTED` | `UNSUPPORTED` | Claude falls back to the Messages API; Codex backs off |
+| Other 4xx (Antigravity §7, Grok Build §8) | `TRANSIENT` | `BAD_RESPONSE` | Exponential backoff |
 | Not JSON, no windows at all, unexpected status code | `TRANSIENT` | `BAD_RESPONSE` | Exponential backoff |
 | An exception the code didn't anticipate | `TRANSIENT` | `UNEXPECTED` | Exponential backoff, with the full traceback logged |
 
 - **Exponential backoff**: after the n-th failure, wait `min(30 seconds × 2^(n-1), poll interval)`; with `Retry-After`, use the larger value. Reset to zero after a success
-- **After a success**: the next poll is "now + poll interval"; if any window resets before then, it moves to `resets_at + 10 seconds`. The minimum delay is 10 seconds
+- **After a success**: the next poll is "now + poll interval"; if the short or long window resets before then (`Usage.scoped` windows don't count), it moves to `resets_at + 10 seconds`. The minimum delay is 10 seconds
 - **Error isolation**: each service has its own schedule and backoff; any exception in one service affects only its own `ProviderState`
 - On failure, the last successful data is kept and marked `stale`
 - Every network request runs on a background thread with a 30-second timeout

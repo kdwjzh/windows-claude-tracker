@@ -4,7 +4,7 @@ Thanks for your interest! Bug reports, ideas and pull requests are all welcome.
 
 ## Reporting bugs and ideas
 
-Use the [issue forms](https://github.com/kdwjzh/windows-claude-tracker/issues/new/choose). For bugs, the diagnostics output (Settings → Advanced → "Run diagnostics") helps most; it never contains full tokens. Security problems go through [SECURITY.md](SECURITY.md), not a public issue.
+Use the [issue forms](https://github.com/kdwjzh/windows-claude-tracker/issues/new/choose). For bugs, the diagnostics output (Settings → Advanced → "Run diagnostics") helps most; it never contains full tokens. It checks Claude only, so for the other services attach the relevant lines of `monitor.log`. Security problems go through [SECURITY.md](SECURITY.md), not a public issue.
 
 ## Setting up
 

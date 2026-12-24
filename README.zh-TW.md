@@ -68,7 +68,7 @@ Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱
 
 ## 設定檔
 
-位置：`%APPDATA%\MyUsageMonitor\settings.json`。建議用設定視窗修改（改了立即生效）；手動修改需重開程式。格式錯誤時程式會用預設值啟動，原檔另存為 `settings.json.broken`。
+位置：`%APPDATA%\MyUsageMonitor\settings.json`。建議用設定視窗修改（改了立即生效）；請先關閉程式再手動修改。格式錯誤時程式會用預設值啟動，原檔另存為 `settings.json.broken`。
 
 | 欄位 | 預設 | 說明 |
 | --- | --- | --- |
@@ -90,14 +90,14 @@ Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱
 
 ## 常見問題
 
-先執行診斷：設定 → 進階 →「執行診斷」（出現登入錯誤通知時，點通知也可以）。視窗會逐步列出每個 token 來源、解密結果與 API 回應，並在最後的「結論」指出卡在哪一步；**輸出不含完整 token，按「複製」後可以直接貼到[問題回報](https://github.com/kdwjzh/windows-claude-tracker/issues/new/choose)**。輸出語言跟程式介面相同。安全性問題請私下回報，見 [SECURITY.md](SECURITY.md)。
+先執行診斷：設定 → 進階 →「執行診斷」（出現登入錯誤通知時，點通知也可以）。視窗會逐步列出每個 Claude token 來源、解密結果與 API 回應，並在最後的「結論」指出卡在哪一步；診斷只檢查 Claude，Codex、Antigravity、Grok Build 的問題請看 log（右鍵 →「開啟 log」）；**輸出不含完整 token，按「複製」後可以直接貼到[問題回報](https://github.com/kdwjzh/windows-claude-tracker/issues/new/choose)**。輸出語言跟程式介面相同。安全性問題請私下回報，見 [SECURITY.md](SECURITY.md)。
 
 | 狀況 | 可能原因與處理 |
 | --- | --- |
 | 欄名旁顯示「未登入」 | 找不到 token：開啟 Claude 桌面版（或 `claude` CLI）並登入；Codex 請用 Codex CLI 登入；登入後一分鐘內會自動恢復 |
-| 服務名稱旁顯示「被拒絕」 | 伺服器拒絕了這個登入（HTTP 401/403）：在 Claude 桌面版（或 `claude` CLI）重新登入；一直沒恢復的話請執行診斷 |
+| 服務名稱旁顯示「被拒絕」 | 伺服器拒絕了這個登入（HTTP 401/403）：在 Claude 桌面版（或 `claude` CLI）重新登入；Codex 請用 Codex CLI 重新登入；Grok Build 請開啟它確認已登入。Claude 一直沒恢復的話請執行診斷 |
 | Claude 旁顯示「FREE」標籤和「不支援」 | Claude 只提供付費方案（Pro／Max／Team／Enterprise）的用量；程式每天會再檢查一次，升級後會自動開始追蹤 |
-| 顯示「已過期」 | 開啟 Claude 桌面版讓它自動更新登入；只用 CLI 的話可開「允許 CLI 更新 token」 |
+| 顯示「已過期」 | 開啟 Claude 桌面版讓它自動更新登入；只用 CLI 的話可開「允許 CLI 更新 token」；Codex 請用 Codex CLI 重新登入 |
 | 診斷顯示「DPAPI 解金鑰失敗」 | 程式不是以登入 Windows 的同一個使用者執行（例如用系統管理員執行）；改用一般方式雙擊執行 |
 | 數字變暗、欄名旁顯示「12 分鐘前」 | 暫時連不上網路或伺服器忙碌，顯示的是上次的數字，恢復後會自動更新；公司網路請確認能連到 `api.anthropic.com` |
 | Antigravity 旁顯示「未開啟」 | Antigravity 沒有開著；打開後一分鐘內就會顯示 |
