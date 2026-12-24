@@ -117,8 +117,8 @@ _ZH_TW: dict[str, str] = {
     "visible": "顯示小工具",
     "locked": "鎖定位置",
     "locked_hint": "避免不小心拖動",
-    "style": "小工具樣式",
-    "style_hint": "玻璃會模糊並折射後面的畫面；讀到的畫面只留在記憶體，不存檔、不上傳",
+    "style": "介面樣式",
+    "style_hint": "玻璃會透出後面模糊的畫面；讀到的畫面只留在記憶體，不存檔、不上傳",
     "style_normal": "一般",
     "style_glass": "玻璃（實驗性）",
     "opacity": "不透明度",
@@ -402,8 +402,8 @@ _EN: dict[str, str] = {
     "visible": "Show widget",
     "locked": "Lock position",
     "locked_hint": "Prevents accidental dragging",
-    "style": "Widget style",
-    "style_hint": "Glass blurs and bends what is behind the widget. "
+    "style": "Interface style",
+    "style_hint": "Glass shows what is behind it, blurred. "
     "What it reads from the screen stays in memory and is never saved or sent",
     "style_normal": "Normal",
     "style_glass": "Glass (experimental)",

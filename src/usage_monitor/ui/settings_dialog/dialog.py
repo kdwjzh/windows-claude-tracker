@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Protocol
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QColor, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -31,6 +31,7 @@ from usage_monitor import __version__
 from usage_monitor.core import app_info
 from usage_monitor.core.i18n import LANGUAGE_CHOICES, LANGUAGE_NAMES, Lang, t
 from usage_monitor.core.models import ProviderState
+from usage_monitor.platform import blur
 from usage_monitor.services.history import RETENTION_DAYS, Sample
 from usage_monitor.services.self_update import InstallStatus
 from usage_monitor.services.settings.schema import MIN_OPACITY, Settings, WidgetSettings
@@ -135,6 +136,9 @@ class SettingsDialog(QWidget):
         self.resize(1100, 600)  # 用量頁預設排成兩欄；高度照維護者的選擇（2026-12-04）
         self.setMinimumSize(640, 480)
         self._palette = host.dialog_palette()
+        self._want_glass = host.settings.widget.glass
+        if self._want_glass:  # 要在視窗建立前設定，所以換樣式時整個視窗重建
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self._switches: list[LabeledSwitch] = []
 
         self.nav = QListWidget()
@@ -573,8 +577,16 @@ class SettingsDialog(QWidget):
         self.refresh_usage()
 
     def apply_palette(self, palette: DialogPalette) -> None:
+        """選玻璃而且這台電腦做得到時，固定用玻璃的顏色。"""
+        sheet = ""
+        if self._want_glass and blur.enable_titled(int(self.winId())):
+            palette = theme.DIALOG_GLASS
+            # 這兩種視窗沒有自己的底色，Windows 是淺色時會變成白底白字
+            sheet = (
+                f"QMessageBox, QToolTip {{ background: {palette.popup}; color: {palette.text}; }}"
+            )
         self._palette = palette
-        self.setStyleSheet(stylesheet(palette, self._lang))
+        self.setStyleSheet(stylesheet(palette, self._lang) + sheet)
         for s in self._switches:
             s.set_palette(palette)
         for panel in self.usage_panels.values():
@@ -582,11 +594,27 @@ class SettingsDialog(QWidget):
 
     # ---------------------------------------------------------------- 視窗
 
+    def scroll_position(self) -> int:
+        page = self.pages.currentWidget()
+        return page.verticalScrollBar().value() if isinstance(page, QScrollArea) else 0
+
+    def scroll_to(self, value: int) -> None:
+        page = self.pages.currentWidget()
+        if isinstance(page, QScrollArea):
+            page.verticalScrollBar().setValue(value)
+
     def show_and_raise(self) -> None:
         self.refresh()
         self.show()
         self.raise_()
         self.activateWindow()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt 的命名
+        """透明視窗不會畫樣式表的底色，要自己畫（做不到壓克力時，不畫就是全黑）。"""
+        if self._want_glass:
+            p = QPainter(self)
+            p.fillRect(event.rect(), QColor(self._palette.window))
+            p.end()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt 的命名
         """關閉只是隱藏；下次開啟沿用同一個視窗。"""

@@ -1,4 +1,4 @@
-# 0013. Optional glass background for the widget
+# 0013. Optional glass style
 
 - Date: 2026-12-25
 - Status: accepted (experimental, off by default)
@@ -9,10 +9,11 @@ The maintainer wants the widget to look like a piece of glass: blurred, with the
 
 ## Decision
 
-- `widget.glass` in `settings.json`, default `false`, chosen under Settings → General → "Widget style" (Normal / Glass). The theme stays a separate setting because it also covers the hover card and the Settings window. With Glass, the opacity setting has no effect and its controls are hidden. The rest of the widget (layout, bars, interactions) doesn't change; only the background image and the text colors (`theme.GLASS`) do
+- `widget.glass` in `settings.json`, default `false`, chosen under Settings → General → "Interface style" (Normal / Glass). The theme stays a separate setting because it also decides the look of Normal and of the diagnostics window. With Glass, the opacity setting has no effect and its controls are hidden. The rest of the widget (layout, bars, interactions) doesn't change; only the background image and the text colors (`theme.GLASS`) do
 - `platform/backdrop.py` captures what is behind the widget with the Windows Magnification API, leaving out the widget itself. `ui/widget/glass.py` draws the glass from it with an OpenGL shader, off screen
 - Both run on one background thread: a capture waits for the next screen refresh (about 10 ms), which would block the UI. The finished image goes to the main thread through a Qt signal
 - The hover card uses the same glass. It appears once its glass image is ready (about 0.1 s) instead of flashing a plain background first
+- The dashboard uses Windows' public acrylic, which works on a window with a title bar, not the refraction: a normal window can be partly covered, and the capture would show the covering window in the glass. Windows turns it solid gray while the window is inactive. Without acrylic (before Windows 11 22H2, transparency effects off) the dashboard keeps its normal look
 - One thread for the widget and the hover card, for as long as the glass is on, because the Magnification API stops working once two threads overlap. Each window has its own capture, and they are only closed together: closing one makes the others fail. A window is captured only while it is visible: about 60 times a second while something changes, 10 times a second otherwise, and an unchanged background isn't drawn again
 - Any failure (no OpenGL 3.3, capture not possible) is logged and the widget falls back to a plain blur drawn by Windows (`platform/blur.py`), then to its normal background when that isn't possible either (Windows 10, transparency effects off). The glass is tried again each time the widget is shown
 - The glass is dark in both themes. The shader limits how bright it can get, so the text needs only a faint shadow; `tests/windows_only/test_glass_contrast.py` checks a contrast of at least 4.5 on several backgrounds
@@ -22,7 +23,7 @@ The maintainer wants the widget to look like a piece of glass: blurred, with the
 
 | Alternative | Why not |
 | --- | --- |
-| Windows Acrylic (public API) | Turns solid gray on frameless windows |
+| Windows Acrylic (public API) | Turns solid gray on frameless windows. Used for the dashboard, which has a title bar |
 | Accent blur (undocumented API) | Works, but only blurs: no bending at the edges. Used as the fallback |
 | `WDA_EXCLUDEFROMCAPTURE` + normal screen capture | The widget disappears from the user's own screenshots |
 | Bending the wallpaper file only | Wrong as soon as another window is behind the widget |

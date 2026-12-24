@@ -1,6 +1,8 @@
-"""模糊視窗後面的畫面：玻璃折射做不到時的備援（ADR 0013）。
+"""由 Windows 模糊視窗後面的畫面（ADR 0013）。
 
-用的是沒有文件的 SetWindowCompositionAttribute：公開的 Acrylic 在無邊框視窗上只會變純灰。
+- `enable`：小工具和懸停卡折射做不到時的備援。用的是沒有文件的 SetWindowCompositionAttribute，
+  因為公開的壓克力在無邊框視窗上只會變純灰
+- `enable_titled`：有標題列的視窗（儀表板），用公開的壓克力
 """
 
 from __future__ import annotations
@@ -13,8 +15,11 @@ THEME_KEY = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 WCA_ACCENT_POLICY = 19
 ACCENT_DISABLED = 0
 ACCENT_ACRYLIC = 4
+DWMWA_DARK_MODE = 20
 DWMWA_CORNER_PREFERENCE = 33
 DWMWA_BORDER_COLOR = 34
+DWMWA_BACKDROP_TYPE = 38
+BACKDROP_ACRYLIC = 3
 CORNER_DEFAULT = 0
 CORNER_ROUND = 2
 BORDER_DEFAULT = -1
@@ -79,6 +84,25 @@ def enable(hwnd: int) -> bool:
         pass
     disable(hwnd)
     return False
+
+
+def enable_titled(hwnd: int) -> bool:
+    """有標題列的視窗整個變成深色壓克力；視窗要是透明的（WA_TranslucentBackground）。
+
+    回傳 False（Windows 11 22H2 以前、透明效果關閉）時請用一般背景。
+    視窗沒在使用時 Windows 會自動改成深灰色。
+    """
+    if sys.platform != "win32" or not transparency_enabled():
+        return False
+    try:
+        if not _set_dwm(hwnd, DWMWA_BACKDROP_TYPE, BACKDROP_ACRYLIC):
+            return False
+        _set_dwm(hwnd, DWMWA_DARK_MODE, 1)
+        margins = (ctypes.c_int * 4)(-1, -1, -1, -1)  # 不延伸的話只有標題列是壓克力，其他全黑
+        dwmapi = ctypes.WinDLL("dwmapi")
+        return dwmapi.DwmExtendFrameIntoClientArea(wintypes.HWND(hwnd), margins) == 0
+    except (OSError, AttributeError):
+        return False
 
 
 def disable(hwnd: int) -> None:

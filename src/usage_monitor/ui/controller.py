@@ -542,17 +542,22 @@ class Controller(QObject):
         self.tray.set_menu(menu.build_tray_menu(self))
         if self._diagnose_window is not None:
             self._diagnose_window.set_lang(lang)
-        if self._dialog is not None:
-            was_visible = self._dialog.isVisible()
-            page = self._dialog.nav.currentRow()
-            geometry = self._dialog.geometry()
-            self._dialog.hide()
-            self._dialog.deleteLater()
-            self._dialog = SettingsDialog(self)
-            self._dialog.nav.setCurrentRow(page)
-            self._dialog.setGeometry(geometry)
-            if was_visible:
-                self._dialog.show()
+        self._rebuild_dialog()
+
+    def _rebuild_dialog(self) -> None:
+        """語言或樣式變了：設定視窗開著就在原地重開，留在同一頁、同樣的捲動位置。"""
+        old = self._dialog
+        if old is None:
+            return
+        new = self._dialog = SettingsDialog(self)
+        new.nav.setCurrentRow(old.nav.currentRow())
+        new.setGeometry(old.geometry())
+        if old.isVisible():
+            scrolled = old.scroll_position()
+            new.show()  # 新的先出現才收舊的，不會閃一下
+            QTimer.singleShot(0, new, lambda: new.scroll_to(scrolled))
+        old.hide()
+        old.deleteLater()
 
     def _enabled_providers(self, settings: Settings) -> list[ProviderInfo]:
         """依設定的順序；設定裡有、但目前程式不認得的服務略過。"""
@@ -573,6 +578,8 @@ class Controller(QObject):
         lang = self._resolve_lang(settings)
         if lang is not self._lang:
             self._apply_language(lang)
+        elif new.glass != old.glass:
+            self._rebuild_dialog()
         if new.hotkey != old.hotkey:
             self._register_hotkey()
         self._render()

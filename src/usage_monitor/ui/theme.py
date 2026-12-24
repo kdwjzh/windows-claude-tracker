@@ -225,7 +225,11 @@ class DialogPalette:
     window: str
     nav_selected: str
     card: str
+    popup: str
+    """下拉清單、選單：蓋在別的字上面，一定要不透明。"""
     card_border: str
+    heat_idle: str
+    """熱力圖沒有使用的格子；要比用得最少的格子還不顯眼。"""
     control: str
     control_border: str
     text: str
@@ -244,7 +248,9 @@ DIALOG_DARK = DialogPalette(
     window="#202020",
     nav_selected="#2d2d2d",
     card="#2b2b2b",
+    popup="#2b2b2b",
     card_border="#333333",
+    heat_idle="#333333",
     control="#2d2d2d",
     control_border="#454545",
     text="#e6e6e6",
@@ -261,7 +267,9 @@ DIALOG_LIGHT = DialogPalette(
     window="#f3f3f3",
     nav_selected="#e9e9e9",
     card="#ffffff",
+    popup="#ffffff",
     card_border="#e5e5e5",
+    heat_idle="#e5e5e5",
     control="#fbfbfb",
     control_border="#d1d1d1",
     text="#1f1f1f",
@@ -272,6 +280,26 @@ DIALOG_LIGHT = DialogPalette(
     switch_off_border="#868686",
     ok_text="#0f7b3f",
     error_text="#c5221f",
+)
+
+DIALOG_GLASS = DialogPalette(
+    # 壓克力上的深色玻璃，不分深淺色主題（ADR 0013）；#AARRGGBB。改了要重量文字對比
+    window="#700e1014",
+    nav_selected="#28ffffff",
+    card="#780e1014",
+    popup="#23262b",
+    card_border="#40ffffff",
+    heat_idle="#14ffffff",
+    control="#1cffffff",
+    control_border="#59ffffff",
+    text="#ffffff",
+    text_secondary="#d6dae0",
+    disabled_text="#8b9098",
+    accent="#8fbcff",
+    accent_text="#10213a",
+    switch_off_border="#c3c7ce",
+    ok_text="#7fe3b0",
+    error_text="#ffc2b8",
 )
 
 INTERVAL_CHOICES = (1, 2, 5, 10, 15, 30, 60)
@@ -299,6 +327,8 @@ OPACITY_CHOICES = (1.0, 0.9, 0.75, 0.6)
 
 def dialog_levels(dialog: DialogPalette) -> Palette:
     """儀表板圖表的綠／黃／紅：跟小工具同一組（淺色視窗用淺色主題的顏色）。"""
+    if dialog == DIALOG_GLASS:
+        return GLASS
     return LIGHT if dialog == DIALOG_LIGHT else DARK
 
 

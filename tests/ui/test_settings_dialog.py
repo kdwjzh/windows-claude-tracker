@@ -15,7 +15,7 @@ import pytest
 pytest.importorskip("pytestqt")
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt
-from PySide6.QtGui import QWheelEvent
+from PySide6.QtGui import QColor, QWheelEvent
 from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QWidget
 
 from fakes import FakeClock
@@ -27,6 +27,7 @@ from usage_monitor.services.settings.store import SettingsStore
 from usage_monitor.services.state_store import StateStore
 from usage_monitor.ui import theme
 from usage_monitor.ui.controller import Controller
+from usage_monitor.ui.settings_dialog import dialog as dialog_module
 from usage_monitor.ui.settings_dialog.dialog import THEME_CHOICES, SettingsDialog
 from usage_monitor.ui.settings_dialog.widgets import hotkey_text
 
@@ -136,14 +137,85 @@ def test_glass_style_hides_opacity(setup) -> None:
     assert not dialog.opacity_card.isHidden()
     dialog.style_choice.setCurrentIndex(1)
     assert store.current.widget.glass is True
+    dialog = dialog_of(controller)  # 換樣式會重建視窗
     assert dialog.opacity_card.isHidden()
     controller.widget_menu.aboutToShow.emit()
     assert not opacity_menu.isVisible()
     dialog.style_choice.setCurrentIndex(0)
     assert store.current.widget.glass is False
+    dialog = dialog_of(controller)
     assert not dialog.opacity_card.isHidden()
     controller.widget_menu.aboutToShow.emit()
     assert opacity_menu.isVisible()
+
+
+@pytest.mark.parametrize("works", [True, False])
+def test_glass_style_restyles_dashboard_in_place(
+    setup, qtbot, monkeypatch: pytest.MonkeyPatch, works: bool
+) -> None:
+    controller, _, _ = setup
+    monkeypatch.setattr(dialog_module.blur, "enable_titled", lambda hwnd: works)
+    old = dialog_of(controller)
+    old.nav.setCurrentRow(1)
+    old.resize(700, 480)
+    qtbot.wait(20)
+    old.scroll_to(60)
+    assert old.scroll_position() == 60
+    geometry = old.geometry()
+    old.style_choice.setCurrentIndex(1)
+    new = dialog_of(controller)
+    assert new is not old and new.isVisible() and not old.isVisible()
+    assert new.nav.currentRow() == 1
+    assert new.geometry() == geometry
+    qtbot.waitUntil(lambda: new.scroll_position() == 60)
+    glass = theme.DIALOG_GLASS.window
+    background = new.grab().toImage().pixelColor(4, new.height() - 4)
+    assert background.alpha() == (QColor(glass).alpha() if works else 255)
+    assert (glass in new.styleSheet()) is works  # 這台電腦做不到就維持一般背景
+
+    new.theme.setCurrentIndex([v for v, _ in THEME_CHOICES].index("light"))
+    assert (glass in new.styleSheet()) is works  # 玻璃不分深淺色
+    assert (theme.DIALOG_LIGHT.window in new.styleSheet()) is not works
+
+
+def over(top: str, below: QColor) -> QColor:
+    """半透明的 top 疊在 below 上看到的顏色。"""
+    c = QColor(top)
+    a = c.alphaF()
+
+    def mix(t: float, b: float) -> float:
+        return t * a + b * (1 - a)
+
+    return QColor.fromRgbF(
+        mix(c.redF(), below.redF()),
+        mix(c.greenF(), below.greenF()),
+        mix(c.blueF(), below.blueF()),
+    )
+
+
+def luminance(c: QColor) -> float:
+    def linear(v: float) -> float:
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+    return 0.2126 * linear(c.redF()) + 0.7152 * linear(c.greenF()) + 0.0722 * linear(c.blueF())
+
+
+def test_glass_dashboard_text_is_readable_on_white() -> None:
+    """後面全白是最亮的情況：壓克力本身量到 #929292（2026-12-25），再疊上我們的深色調。"""
+    p, levels = theme.DIALOG_GLASS, theme.GLASS
+    window = over(p.window, QColor("#929292"))
+    card = over(p.card, window)
+    cases = [
+        (window, [p.text, p.text_secondary]),
+        (over(p.nav_selected, window), [p.text]),
+        (card, [p.text, p.text_secondary, p.accent, p.ok_text, p.error_text]),
+        (card, [levels.crit, levels.warn, *levels.provider_titles.values()]),
+        (over(p.control, card), [p.text, p.text_secondary]),
+    ]
+    for back, texts in cases:
+        for text in texts:
+            ratio = (luminance(QColor(text)) + 0.05) / (luminance(back) + 0.05)
+            assert ratio >= 4.5, (back.name(), text, round(ratio, 2))
 
 
 def test_theme_change_restyles(setup) -> None:

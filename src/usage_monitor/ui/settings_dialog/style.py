@@ -24,7 +24,7 @@ def stylesheet(p: DialogPalette, lang: Lang) -> str:
         font-family: {families}; font-size: 14px; font-weight: {bold}; color: {p.text};
     }}
     QLabel {{ background: transparent; }}
-    QMenu {{ background: {p.card}; border: 1px solid {p.control_border}; padding: 4px; }}
+    QMenu {{ background: {p.popup}; border: 1px solid {p.control_border}; padding: 4px; }}
     QMenu::item {{ padding: 6px 20px 6px 12px; border-radius: 4px; }}
     QMenu::item:selected {{ background: {p.nav_selected}; }}
     QMenu::item:disabled {{ color: {p.disabled_text}; }}
@@ -76,7 +76,7 @@ def stylesheet(p: DialogPalette, lang: Lang) -> str:
     }}
     QPushButton:hover, QComboBox:hover {{ border-color: {p.accent}; }}
     QComboBox QAbstractItemView {{
-        background: {p.card}; border: 1px solid {p.control_border};
+        background: {p.popup}; border: 1px solid {p.control_border};
         selection-background-color: {p.nav_selected}; selection-color: {p.text};
     }}
 

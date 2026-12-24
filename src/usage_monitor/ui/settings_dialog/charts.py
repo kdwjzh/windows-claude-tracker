@@ -364,7 +364,7 @@ class HeatChart(_DayGrid):
         levels = dialog_levels(self._palette)
         accent = QColor(self._palette.accent)
         crit = QColor(levels.level_color(Level.CRIT))
-        idle = QColor(self._palette.card_border)
+        idle = QColor(self._palette.heat_idle)
         p.setPen(Qt.PenStyle.NoPen)
         for row, values in enumerate(vm.cells):
             top = plot.top() + row * row_h
