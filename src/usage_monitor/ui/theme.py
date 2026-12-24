@@ -33,6 +33,8 @@ class Palette:
     drag_border: str
     text_shadow: float = 0.0
     """文字周圍陰影的濃度；玻璃背景用。"""
+    seg_edge: float = 0.0
+    """空格子白色細邊的濃度；玻璃背景用，後面很暗時才看得出格子。"""
     provider_titles: Mapping[str, str] = field(default_factory=lambda: {})
     """各服務的欄名顏色（provider id → 顏色）；沒列出的服務用 text_secondary。
     新增監控對象時先問維護者要什麼顏色，沒有指定就不用加。"""
@@ -96,6 +98,7 @@ GLASS = Palette(
     error_mark="#ffc2b8",
     drag_border="#7fb3ff",
     text_shadow=0.16,
+    seg_edge=0.36,
     provider_titles={
         "claude": "#ffc4a8",
         "codex": "#ffffff",
