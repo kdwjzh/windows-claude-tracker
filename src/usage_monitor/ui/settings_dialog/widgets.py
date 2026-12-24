@@ -115,18 +115,25 @@ class SettingCard(QWidget):
     """一張設定卡：左邊標題＋說明，右邊控制項。"""
 
     def __init__(
-        self, title: str, control: QWidget | None = None, subtitle: str | None = None
+        self,
+        title: str,
+        control: QWidget | None = None,
+        subtitle: str | None = None,
+        *,
+        sub: bool = False,
     ) -> None:
+        """`sub`：附屬在上一張卡片的設定，比較矮、字比較小（縮排由版面決定）。"""
         super().__init__()
         self.setObjectName("card")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(18, 12, 18, 12)
+        margin = 4 if sub else 12
+        lay.setContentsMargins(18, margin, 18, margin)
         lay.setSpacing(16)
         texts = QVBoxLayout()
         texts.setSpacing(2)
         self.title = QLabel(title)
-        self.title.setObjectName("cardTitle")
+        self.title.setObjectName("subCardTitle" if sub else "cardTitle")
         texts.addWidget(self.title)
         self.subtitle = QLabel(subtitle or "")
         self.subtitle.setObjectName("cardSubtitle")
@@ -138,7 +145,7 @@ class SettingCard(QWidget):
         self.subtitle.setVisible(bool(subtitle))
         if control is not None:
             lay.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)
-        self.setMinimumHeight(64)
+        self.setMinimumHeight(40 if sub else 64)
 
     def set_subtitle(self, text: str, object_name: str = "cardSubtitle") -> None:
         self.subtitle.setText(text)

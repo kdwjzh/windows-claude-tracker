@@ -49,6 +49,7 @@ def stylesheet(p: DialogPalette, lang: Lang) -> str:
         background: {p.card}; border: 1px solid {p.card_border}; border-radius: 6px;
     }}
     QLabel#cardTitle {{ font-size: 14px; }}
+    QLabel#subCardTitle {{ font-size: 12px; }}
     QLabel#cardSubtitle {{ font-size: 12px; color: {p.text_secondary}; }}
     QWidget#kpi {{
         background: {p.control}; border: 1px solid {p.card_border}; border-radius: 6px;

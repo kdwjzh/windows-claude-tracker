@@ -239,8 +239,11 @@ class SettingsDialog(QWidget):
         ol.addWidget(self.opacity)
         ol.addWidget(self.opacity_value)
         self.opacity.valueChanged.connect(self._on_opacity)
-        self.opacity_card = SettingCard(t(lang, "opacity"), opacity_box)
-        lay.addWidget(self.opacity_card)
+        self.opacity_card = SettingCard(t(lang, "opacity"), opacity_box, sub=True)
+        below_style = QHBoxLayout()  # 縮排：只屬於上面的「一般」樣式
+        below_style.setContentsMargins(28, 0, 0, 0)
+        below_style.addWidget(self.opacity_card)
+        lay.addLayout(below_style)
 
         self.fullscreen = self._switch(lambda v: self._widget(hide_on_fullscreen=v))
         lay.addWidget(
