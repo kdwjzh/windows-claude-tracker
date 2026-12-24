@@ -214,6 +214,9 @@ class SettingsDialog(QWidget):
         self.locked = self._switch(lambda v: self._widget(locked=v))
         lay.addWidget(SettingCard(t(lang, "locked"), self.locked, t(lang, "locked_hint")))
 
+        self.glass = self._switch(lambda v: self._widget(glass=v))
+        lay.addWidget(SettingCard(t(lang, "glass"), self.glass, t(lang, "glass_hint")))
+
         opacity_box = QWidget()
         ol = QHBoxLayout(opacity_box)
         ol.setContentsMargins(0, 0, 0, 0)
@@ -229,7 +232,8 @@ class SettingsDialog(QWidget):
         ol.addWidget(self.opacity)
         ol.addWidget(self.opacity_value)
         self.opacity.valueChanged.connect(self._on_opacity)
-        lay.addWidget(SettingCard(t(lang, "opacity"), opacity_box))
+        self.opacity_card = SettingCard(t(lang, "opacity"), opacity_box)
+        lay.addWidget(self.opacity_card)
 
         self.fullscreen = self._switch(lambda v: self._widget(hide_on_fullscreen=v))
         lay.addWidget(
@@ -467,6 +471,9 @@ class SettingsDialog(QWidget):
         self.visible.set_checked_silently(w.visible)
         self.locked.set_checked_silently(w.locked)
         self.fullscreen.set_checked_silently(w.hide_on_fullscreen)
+        self.glass.set_checked_silently(w.glass)
+        self.opacity.setEnabled(not w.glass)
+        self.opacity_card.set_subtitle(t(self._lang, "opacity_glass_hint") if w.glass else "")
         self.cli_refresh.set_checked_silently(s.allow_cli_refresh)
 
         if not self._opacity_timer.isActive():

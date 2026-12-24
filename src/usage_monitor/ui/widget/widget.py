@@ -10,7 +10,7 @@ from PySide6.QtCore import QPoint, QRect, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QContextMenuEvent, QImage, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QWidget
 
-from usage_monitor.platform import topmost
+from usage_monitor.platform import blur, topmost
 from usage_monitor.ui import theme
 from usage_monitor.ui.theme import Palette
 from usage_monitor.ui.viewmodel import ColumnVM, WidgetVM
@@ -48,6 +48,8 @@ class UsageWidget(QWidget):
         self._opacity = opacity
         self._glass: GlassBackdrop | None = None
         self._glass_image: QImage | None = None
+        self._blurred = False
+        """折射做不到，改由 Windows 模糊後面的畫面。"""
         self._glass_timer = QTimer(self)
         self._glass_timer.setSingleShot(True)
         self._glass_timer.setInterval(GLASS_START_MS)
@@ -105,7 +107,7 @@ class UsageWidget(QWidget):
         if enabled:
             self._glass = GlassBackdrop(self)
             self._glass.ready.connect(self._on_glass)
-            self._glass.failed.connect(self._drop_glass)
+            self._glass.failed.connect(self._on_glass_failed)
             if self.isVisible():
                 self._glass_timer.start()
         else:
@@ -126,16 +128,30 @@ class UsageWidget(QWidget):
 
     def _on_glass(self, image: QImage) -> None:
         if self._glass is not None and self.isVisible():  # 停掉之後可能還有一張在路上
+            self._stop_blur()
             self._glass_image = image
             self.update()
 
+    def _on_glass_failed(self) -> None:
+        """退到模糊版；模糊也不行就用一般背景。下次顯示時會再試一次折射。"""
+        if self._glass is not None:
+            self._glass_image = None
+            self._blurred = blur.enable(self.hwnd)
+            self.update()
+
+    def _stop_blur(self) -> None:
+        if self._blurred:
+            blur.disable(self.hwnd)
+            self._blurred = False
+
     def _drop_glass(self) -> None:
+        self._stop_blur()
         self._glass_image = None
         self.update()
 
     def _set_glow(self, value: float) -> None:
         self._glow = value
-        if self._glass_image is not None:
+        if self._glass_image is not None or self._blurred:
             self.update()
 
     def _fade_glow(self) -> None:
@@ -178,10 +194,11 @@ class UsageWidget(QWidget):
         painter.paint(
             p,
             self._vm,
-            self._palette if glass is None else theme.GLASS,
+            theme.GLASS if glass is not None or self._blurred else self._palette,
             opacity=self._opacity,
             dragging=self._dragging,
             glass=glass,
+            blurred=self._blurred,
             glow=self._glow,
         )
         p.end()

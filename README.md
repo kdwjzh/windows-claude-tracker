@@ -21,6 +21,7 @@ A small always-on-top widget that sits just above the Windows taskbar and shows 
 - Green below 70%, yellow 70–89%, red 90% and above; hover over the widget to see the exact reset time and per-model weekly limits such as Fable
 - Dashboard "Usage" page: whether this period's quota will last (pace and a run-out estimate), when you used it and hit the 5-hour limit over the last 8 days, and how this period compares with earlier ones, counting early resets. Hover over a line chart to see the values at that moment. Drag a card's handle (or use its ⋯ menu) to change the order; the widget columns follow the same order
 - Tray icon (check it when the widget is hidden), auto-hide in full screen, `Ctrl+Alt+U` to show/hide
+- Optional glass background (experimental, off by default; Settings → General): the widget blurs and bends what is behind it. For this the app reads the part of the screen behind the widget; it stays in memory and is never saved or sent
 - Supports the **Microsoft Store version of Claude Desktop** (data in `%LOCALAPPDATA%\Claude-Data\`)
 - English and Traditional Chinese; follows your Windows display language by default and can be switched in Settings
 
@@ -84,6 +85,7 @@ Location: `%APPDATA%\MyUsageMonitor\settings.json`. Prefer the Settings window (
 | `widget.hide_on_fullscreen` | `true` | Hide automatically while a video or game is full screen |
 | `widget.hotkey` | `"Ctrl+Alt+U"` | Show/hide shortcut (modifiers + A–Z / 0–9 / F1–F24) |
 | `widget.theme` | `"system"` | `"system"` (follow Windows), `"dark"`, `"light"` |
+| `widget.glass` | `false` | Glass background (experimental): dark in both themes; `widget.opacity` isn't used while it's on |
 | `update_check.enabled` | `true` | Check GitHub for the latest version 30 seconds after start and every 24 hours (connects only to `api.github.com` and sends no personal data); when off, it checks only when you press "Check for updates" in About or choose it from the right-click menu |
 | `update_check.skipped_version` | `null` | Version saved by "Skip this version"; you won't be reminded about it again |
 | `update_check.last_checked_at` / `notified_version` / `notified_at` | `null` | Maintained by the app: time of the last successful check, and the version and time of the last new-version notification |
@@ -104,6 +106,7 @@ Run diagnostics first: Settings → Advanced → "Run diagnostics" (also offered
 | "Not signed in" or "Expired" next to Grok Build | Open Grok Build and check you're signed in; it renews the sign-in itself and the numbers come back within a minute |
 | Codex 5h shows 0% | Your plan only has a long window (for example 30 days), with no 5-hour window |
 | The shortcut does nothing and Settings shows red text | Another app has taken it; pick a different one in Settings |
+| The glass background only blurs, or doesn't show | This PC can't draw the bent glass (it needs OpenGL 3.3), so the widget uses a plain blur, or its normal background on Windows 10 or when Windows' transparency effects are off; the log has the reason |
 | The widget is gone | Left-click the tray icon or press `Ctrl+Alt+U`; if it ended up off screen, tray right-click → "Reset position" |
 
 Log: `%APPDATA%\MyUsageMonitor\monitor.log` (right-click → "Open log"). All tokens are masked in the log.

@@ -177,7 +177,7 @@ class GlassBackdrop(QObject):
 
     ready = Signal(QImage)
     failed = Signal()
-    """這台電腦做不到：請改用一般背景。"""
+    """這台電腦做不到：請改用模糊或一般背景。"""
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -215,8 +215,8 @@ class GlassBackdrop(QObject):
             capture = BackdropCapture(hwnd)
             renderer = GlassRenderer(self._surface)
             self._loop(capture, renderer, stop, wake)
-        except Exception:  # 玻璃壞了只退回一般背景，不能拖垮小工具
-            log.warning("玻璃效果無法使用，改用一般背景", exc_info=True)
+        except Exception:  # 玻璃壞了只換背景，不能拖垮小工具
+            log.warning("玻璃折射無法使用，改用模糊或一般背景", exc_info=True)
             if not stop.is_set():
                 self.failed.emit()
         finally:

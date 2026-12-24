@@ -8,10 +8,15 @@ import uuid
 
 import pytest
 
-from usage_monitor.platform import autostart, fullscreen, power
+from usage_monitor.platform import autostart, blur, fullscreen, power
 from usage_monitor.platform.single_instance import SingleInstance
 
 pytestmark = pytest.mark.windows
+
+
+def test_blur_on_invalid_window_reports_failure() -> None:
+    assert blur.enable(0) is False  # 不能丟例外，小工具會改用一般背景
+    blur.disable(0)
 
 
 def test_single_instance_blocks_second_copy() -> None:

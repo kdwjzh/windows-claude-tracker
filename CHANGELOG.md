@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- Glass background for the widget (experimental, off by default): turn it on under Settings → General → "Glass background". The panel becomes dark glass that blurs what is behind it and bends it at the edges, and the edge lights up under the mouse and while dragging. To do this the app reads the part of the screen behind the widget; it stays in memory and is never saved or sent. When the PC can't draw it, the widget falls back to a plain blur, then to the normal background. The opacity setting isn't used while it's on (ADR 0013)
+
 ### Changed
 
 - The exe's file description (Properties → Details) now names all four services instead of only Claude and Codex

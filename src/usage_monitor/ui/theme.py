@@ -197,6 +197,10 @@ class GlassMetrics:
 
 GLASS_METRICS = GlassMetrics()
 
+BLUR_TINT = 0.68
+"""模糊版（折射做不到時）底色的濃度；模糊不能只壓暗太亮的地方，只好整塊加深。"""
+BLUR_EDGE = 0.30
+
 GLOW_HOVER = 0.6
 """玻璃邊緣光暈的強度（0–1）：滑鼠移上去；拖曳時是 1。"""
 GLOW_RING = 0.75

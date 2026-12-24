@@ -46,6 +46,7 @@ class FakeBackdrop(QObject):
 @pytest.fixture
 def widget(qtbot, monkeypatch: pytest.MonkeyPatch) -> UsageWidget:
     monkeypatch.setattr(widget_module, "GlassBackdrop", FakeBackdrop)
+    monkeypatch.setattr(widget_module.blur, "enable", lambda hwnd: False)
     w = UsageWidget(build_widget_vm([("claude", "Claude")], {}, NOW), theme.DARK, 1.0)
     qtbot.addWidget(w)
     return w
@@ -99,6 +100,31 @@ def test_glass_image_replaces_background_and_failure_restores_it(widget: UsageWi
     backdrop.ready.emit(glass_image(widget))
     assert corner(widget) == "#ff00ff"
     backdrop.failed.emit()
+    assert corner(widget) == plain
+
+
+def test_failed_glass_falls_back_to_blur_until_glass_works(
+    widget: UsageWidget, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    disabled: list[int] = []
+    monkeypatch.setattr(widget_module.blur, "enable", lambda hwnd: True)
+    monkeypatch.setattr(widget_module.blur, "disable", disabled.append)
+    widget.show()
+    plain = corner(widget)
+    widget.set_glass(True)
+    backdrop = backdrop_of(widget)
+    backdrop.failed.emit()
+    assert corner(widget) != plain
+    assert disabled == []
+    backdrop.ready.emit(glass_image(widget))  # 之後又能折射了
+    assert corner(widget) == "#ff00ff"
+    assert disabled == [widget.hwnd]
+
+    backdrop.failed.emit()
+    widget.set_glass(False)
+    assert corner(widget) == plain
+    assert len(disabled) == 2
+    backdrop.failed.emit()  # 關掉之後才到的失敗不能再打開模糊
     assert corner(widget) == plain
 
 

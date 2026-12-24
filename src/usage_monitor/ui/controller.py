@@ -254,6 +254,10 @@ class Controller(QObject):
         return self._settings.widget.opacity
 
     @property
+    def glass(self) -> bool:
+        return self._settings.widget.glass
+
+    @property
     def widget_visible(self) -> bool:
         return self._settings.widget.visible
 
