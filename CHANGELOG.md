@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-24
+
+Adds Grok Build (formerly Cursor) as a fourth service, values under the mouse on the Usage page charts, and one shared order for the widget, tray tooltip and Usage page. Settings are migrated automatically. From v2.0.0, use Settings → About → "Update now".
+
 ### Added
 
 - Usage page: hover the pace chart or the period overlay to see the values at that moment. A dashed line follows the mouse with a dot on each line, and a tooltip shows the time, usage and the even pace (plus an early reset, if any). On the overlay, the period line nearest the mouse lights up (bright orange, or a thicker blue for this period) and the others dim, and its row in the tooltip is shown in the same color, so overlapping end labels can be told apart
@@ -375,7 +379,8 @@ First public release. The app works the same as 0.11.2; this version marks the m
 - `pre-commit`: ruff, gitleaks
 - ADRs 0001–0003
 
-[Unreleased]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.3.1...HEAD
+[Unreleased]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.1.0...v2.2.0
