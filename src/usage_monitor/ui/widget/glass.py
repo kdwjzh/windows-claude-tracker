@@ -173,7 +173,11 @@ class GlassRenderer:
 
 
 class GlassBackdrop(QObject):
-    """小工具顯示時 start()、隱藏時 stop()；有新的玻璃圖就送 `ready`。"""
+    """小工具顯示時 start()、隱藏時 pause()；有新的玻璃圖就送 `ready`。
+
+    從頭到尾用同一個執行緒：放大鏡元件同時只能有一個執行緒在用，
+    隱藏時關掉、顯示時重開的話，新舊重疊之後就會一直失敗。
+    """
 
     ready = Signal(QImage)
     failed = Signal()
@@ -186,11 +190,19 @@ class GlassBackdrop(QObject):
         self._surface.create()
         self._stop = threading.Event()
         self._wake = threading.Event()
+        self._shown = threading.Event()
         self._thread: threading.Thread | None = None
+        self._hwnd = 0
 
     def start(self, hwnd: int) -> None:
         """`hwnd` 要已經顯示在畫面上（見 BackdropCapture）。"""
-        self.stop()
+        self._shown.set()
+        running = self._thread is not None and self._thread.is_alive()
+        if running and hwnd == self._hwnd and not self._stop.is_set():
+            self._wake.set()
+            return
+        self.stop(wait=1)
+        self._hwnd = hwnd
         self._stop, self._wake = threading.Event(), threading.Event()
         self._thread = threading.Thread(
             target=self._run, args=(hwnd, self._stop, self._wake), name="glass", daemon=True
@@ -200,6 +212,10 @@ class GlassBackdrop(QObject):
     def wake(self) -> None:
         """小工具動了：馬上重抓，不等下一次。"""
         self._wake.set()
+
+    def pause(self) -> None:
+        """看不到小工具時不抓畫面。"""
+        self._shown.clear()
 
     def stop(self, wait: float = 0) -> None:
         """`wait`：結束程式時等執行緒收拾完（秒）。"""
@@ -218,6 +234,7 @@ class GlassBackdrop(QObject):
         except Exception:  # 玻璃壞了只換背景，不能拖垮小工具
             log.warning("玻璃折射無法使用，改用模糊或一般背景", exc_info=True)
             if not stop.is_set():
+                stop.set()  # 下次 start() 會開新的執行緒再試一次
                 self.failed.emit()
         finally:
             if renderer is not None:
@@ -238,6 +255,10 @@ class GlassBackdrop(QObject):
         while not stop.is_set():
             wake.clear()
             capture.pump()
+            if not self._shown.is_set():
+                last = None  # 再顯示時一定重畫一張
+                wake.wait(IDLE_SECONDS)
+                continue
             scale = capture.scale()
             x, y, width, height = rect = capture.window_rect()
             pad = math.ceil(GLASS_METRICS.pad * scale)

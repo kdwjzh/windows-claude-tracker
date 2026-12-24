@@ -176,7 +176,7 @@ class UsageWidget(QWidget):
         super().hideEvent(event)
         self._glass_timer.stop()
         if self._glass is not None:
-            self._glass.stop()  # 看不到時不抓畫面；圖留著，再顯示時才不會閃出深色底
+            self._glass.pause()  # 看不到時不抓畫面；圖留著，再顯示時才不會閃出深色底
         self._mouse_over = False
         self._glow_fade.stop()
         self._glow = 0.0

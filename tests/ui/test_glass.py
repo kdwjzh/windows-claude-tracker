@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -14,8 +16,10 @@ from PySide6.QtGui import QColor, QEnterEvent, QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
 from usage_monitor.core.models import ProviderState, Usage, Window
+from usage_monitor.platform.backdrop import Frame
 from usage_monitor.ui import theme
 from usage_monitor.ui.viewmodel import build_widget_vm
+from usage_monitor.ui.widget import glass as glass_module
 from usage_monitor.ui.widget import painter
 from usage_monitor.ui.widget import widget as widget_module
 from usage_monitor.ui.widget.widget import UsageWidget
@@ -35,6 +39,9 @@ class FakeBackdrop(QObject):
 
     def start(self, hwnd: int) -> None:
         self.calls.append("start")
+
+    def pause(self) -> None:
+        self.calls.append("pause")
 
     def stop(self, wait: float = 0) -> None:
         self.calls.append("stop")
@@ -85,7 +92,7 @@ def test_glass_runs_only_while_visible(widget: UsageWidget, qtbot) -> None:
     widget.move(widget.x() + 5, widget.y())
     assert "wake" in backdrop.calls
     widget.hide()
-    assert backdrop.calls[-1] == "stop"
+    assert backdrop.calls[-1] == "pause"
     backdrop.calls.clear()
     widget.show()
     qtbot.waitUntil(lambda: "start" in backdrop.calls)
@@ -205,6 +212,73 @@ def test_empty_segments_show_the_glass_inside_an_edge(on_glass: bool) -> None:
         assert edge.lightness() > inside.lightness() + 40
     else:
         assert edge.name() == inside.name() == palette.seg_empty
+
+
+class FakeCapture:
+    """跟真的放大鏡元件一樣：同時只能有一個，而且收拾要一點時間。"""
+
+    lock = threading.Lock()
+    alive = 0
+    overlapped = False
+    grabs = 0
+
+    def __init__(self, hwnd: int) -> None:
+        with self.lock:
+            FakeCapture.overlapped |= FakeCapture.alive > 0
+            FakeCapture.alive += 1
+
+    def scale(self) -> float:
+        return 1.0
+
+    def window_rect(self) -> tuple[int, int, int, int]:
+        return 0, 0, 10, 10
+
+    def grab(self, x: int, y: int, width: int, height: int) -> Frame:
+        FakeCapture.grabs += 1
+        return Frame(bytes(width * height * 4), width, height, width * 4)
+
+    def pump(self) -> None: ...
+
+    def close(self) -> None:
+        time.sleep(0.15)
+        with self.lock:
+            FakeCapture.alive -= 1
+
+
+class FakeRenderer:
+    def __init__(self, surface: object) -> None: ...
+
+    def render(self, frame: Frame, width: int, height: int, scale: float) -> QImage:
+        image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(QColor("#ff00ff"))
+        return image
+
+    def close(self) -> None: ...
+
+
+def test_fast_hide_and_show_never_uses_two_captures(qtbot, monkeypatch) -> None:
+    """2026-12-25 bug：快速隱藏再顯示，新舊執行緒同時用放大鏡元件，之後折射就一直失敗。"""
+    monkeypatch.setattr(FakeCapture, "overlapped", False)
+    monkeypatch.setattr(glass_module, "BackdropCapture", FakeCapture)
+    monkeypatch.setattr(glass_module, "GlassRenderer", FakeRenderer)
+    w = UsageWidget(build_widget_vm([("claude", "Claude")], {}, NOW), theme.DARK, 1.0)
+    qtbot.addWidget(w)
+    w.move(200, 200)  # 離開虛擬滑鼠的位置 (0, 0)，不然邊緣會亮光暈
+    w.set_glass(True)
+    for _ in range(4):
+        w.show()
+        qtbot.wait(widget_module.GLASS_START_MS + 40)
+        w.hide()
+    qtbot.wait(50)
+    grabs = FakeCapture.grabs
+    qtbot.wait(300)
+    assert FakeCapture.grabs == grabs  # 隱藏時不抓畫面
+    w.show()
+    qtbot.waitUntil(lambda: FakeCapture.grabs > grabs)
+    qtbot.waitUntil(lambda: corner(w) == "#ff00ff")
+    w.set_glass(False)
+    assert FakeCapture.alive == 0
+    assert not FakeCapture.overlapped
 
 
 def test_turning_glass_off_ignores_late_images(widget: UsageWidget) -> None:
