@@ -39,7 +39,7 @@ The Microsoft Store version of Claude Desktop moved its data to `%LOCALAPPDATA%\
 | Architecture | Layers (core → providers/platform → services → ui) + a service plug-in interface; dependency direction enforced by import-linter | Changing one feature doesn't ripple into others, see §4 and §5 |
 | HTTP | `requests` + `truststore.inject_into_ssl()`, behind a `Transport` interface | Uses the Windows certificate store; tests can swap in a fake Transport |
 | Decryption | `ctypes` calling `crypt32.CryptUnprotectData` + `cryptography.AESGCM` | No pywin32 dependency |
-| UI framework | **PySide6 (Qt 6)**: `QWidget` for the widget, `QSystemTrayIcon` for the tray | Native rounded translucent frameless windows, dragging and per-monitor DPI; the cost is an exe of about 55 MB (v2.3.1) |
+| UI framework | **PySide6 (Qt 6)**: `QWidget` for the widget, `QSystemTrayIcon` for the tray | Native rounded translucent frameless windows, dragging and per-monitor DPI; the cost is an exe of about 55 MB (v2.4.0) |
 | UI look | **Design v1** (`docs/design/v1-*.png`: 10-segment bars, green/yellow/red). The two other directions (double rings, big numbers) are **not used** | Decided 2026-10-29, see ADR 0001 |
 | Default poll interval | 5 minutes, minimum 1 minute | |
 | Token source order | CLI `.credentials.json` (only if not expired) → desktop new path → desktop old path (regular install) → desktop old path (Store) | See §3.1 |
