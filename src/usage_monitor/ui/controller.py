@@ -173,6 +173,7 @@ class Controller(QObject):
 
         palette = self._palette()
         self.widget = UsageWidget(self._widget_vm(), palette, self.opacity)
+        self.widget.set_glass(self._settings.widget.glass)
         self.card = HoverCard(palette)
         self.card.set_lang(self._lang)
         self.widget_menu = menu.build_widget_menu(self)
@@ -240,6 +241,7 @@ class Controller(QObject):
         self.card.hide()
         self.tray.hide()
         self.widget.hide()
+        self.widget.close_glass()
 
     # ---------------------------------------------------------------- MenuHost
 
@@ -560,6 +562,8 @@ class Controller(QObject):
         self._providers = self._enabled_providers(settings)
         if new.opacity != old.opacity:
             self.widget.set_opacity(new.opacity)
+        if new.glass != old.glass:
+            self.widget.set_glass(new.glass)
         if new.theme != old.theme:
             self._apply_palette()
         lang = self._resolve_lang(settings)

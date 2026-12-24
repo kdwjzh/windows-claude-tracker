@@ -7,7 +7,7 @@ WS_EX_NOACTIVATE（點擊不搶焦點）。
 from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer, Signal
-from PySide6.QtGui import QContextMenuEvent, QMouseEvent, QPainter, QPaintEvent
+from PySide6.QtGui import QContextMenuEvent, QImage, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QWidget
 
 from usage_monitor.platform import topmost
@@ -15,8 +15,11 @@ from usage_monitor.ui import theme
 from usage_monitor.ui.theme import Palette
 from usage_monitor.ui.viewmodel import ColumnVM, WidgetVM
 from usage_monitor.ui.widget import painter, placement
+from usage_monitor.ui.widget.glass import GlassBackdrop
 
 DRAG_START_PX = 3
+GLASS_START_MS = 50
+"""等視窗真的顯示出來才開始抓畫面，不然「略過自己」會沒效（platform/backdrop.py）。"""
 
 
 class UsageWidget(QWidget):
@@ -43,6 +46,12 @@ class UsageWidget(QWidget):
         self._vm = vm
         self._palette = palette
         self._opacity = opacity
+        self._glass: GlassBackdrop | None = None
+        self._glass_image: QImage | None = None
+        self._glass_timer = QTimer(self)
+        self._glass_timer.setSingleShot(True)
+        self._glass_timer.setInterval(GLASS_START_MS)
+        self._glass_timer.timeout.connect(self._start_glass)
         self._layout = painter.layout(vm)
         self._press: QPoint | None = None
         self._press_window: QPoint | None = None
@@ -83,6 +92,42 @@ class UsageWidget(QWidget):
         self._opacity = opacity
         self.update()
 
+    # ---------------------------------------------------------------- 玻璃背景
+
+    def set_glass(self, enabled: bool) -> None:
+        if enabled == (self._glass is not None):
+            return
+        if enabled:
+            self._glass = GlassBackdrop(self)
+            self._glass.ready.connect(self._on_glass)
+            self._glass.failed.connect(self._drop_glass)
+            if self.isVisible():
+                self._glass_timer.start()
+        else:
+            self.close_glass()
+
+    def close_glass(self) -> None:
+        """關掉玻璃並等執行緒收拾完（結束程式前也要呼叫）。"""
+        self._glass_timer.stop()
+        if self._glass is not None:
+            self._glass.stop(wait=1)
+            self._glass.deleteLater()
+            self._glass = None
+        self._drop_glass()
+
+    def _start_glass(self) -> None:
+        if self._glass is not None and self.isVisible():
+            self._glass.start(self.hwnd)
+
+    def _on_glass(self, image: QImage) -> None:
+        if self._glass is not None and self.isVisible():  # 停掉之後可能還有一張在路上
+            self._glass_image = image
+            self.update()
+
+    def _drop_glass(self) -> None:
+        self._glass_image = None
+        self.update()
+
     @property
     def hwnd(self) -> int:
         return int(self.winId())
@@ -91,12 +136,34 @@ class UsageWidget(QWidget):
         super().showEvent(event)
         topmost.make_noactivate(self.hwnd)
         topmost.reassert_topmost(self.hwnd)
+        if self._glass is not None:
+            self._glass_timer.start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        self._glass_timer.stop()
+        if self._glass is not None:
+            self._glass.stop()  # 看不到時不抓畫面
+            self._glass_image = None
+
+    def moveEvent(self, event) -> None:  # noqa: N802
+        super().moveEvent(event)
+        if self._glass is not None:
+            self._glass.wake()
 
     # ---------------------------------------------------------------- 繪製
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         p = QPainter(self)
-        painter.paint(p, self._vm, self._palette, opacity=self._opacity, dragging=self._dragging)
+        glass = self._glass_image
+        painter.paint(
+            p,
+            self._vm,
+            self._palette if glass is None else theme.GLASS,
+            opacity=self._opacity,
+            dragging=self._dragging,
+            glass=glass,
+        )
         p.end()
 
     # ---------------------------------------------------------------- 滑鼠

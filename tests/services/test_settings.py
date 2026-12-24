@@ -41,6 +41,7 @@ def test_defaults_match_spec() -> None:
             "hide_on_fullscreen": True,
             "hotkey": "Ctrl+Alt+U",
             "theme": "system",
+            "glass": False,
         },
         "update_check": {
             "enabled": True,  # CLAUDE.md §7 第 9 題：預設開啟

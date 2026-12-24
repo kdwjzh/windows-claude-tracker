@@ -35,6 +35,8 @@ class WidgetSettings:
     hotkey: str = "Ctrl+Alt+U"
     theme: str = "system"
     """"system"（跟隨 Windows）、"dark"、"light"。"""
+    glass: bool = False
+    """實驗性的玻璃背景（ADR 0013）：會持續讀取小工具後面的螢幕畫面，所以預設關閉。"""
 
 
 @dataclass(frozen=True)
@@ -176,6 +178,7 @@ def _widget_from_dict(raw: object, warnings: list[str]) -> WidgetSettings:
         hide_on_fullscreen=r.boolean("hide_on_fullscreen", default.hide_on_fullscreen),
         hotkey=r.text("hotkey", default.hotkey),
         theme=r.text("theme", default.theme, THEMES),
+        glass=r.boolean("glass", default.glass),
     )
 
 

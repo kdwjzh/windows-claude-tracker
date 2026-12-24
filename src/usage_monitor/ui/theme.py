@@ -31,6 +31,8 @@ class Palette:
     error_text: str
     error_mark: str
     drag_border: str
+    text_shadow: float = 0.0
+    """文字周圍陰影的濃度；玻璃背景用。"""
     provider_titles: Mapping[str, str] = field(default_factory=lambda: {})
     """各服務的欄名顏色（provider id → 顏色）；沒列出的服務用 text_secondary。
     新增監控對象時先問維護者要什麼顏色，沒有指定就不用加。"""
@@ -70,6 +72,35 @@ DARK = Palette(
         "codex": "#ffffff",
         "antigravity": "#5b9cff",
         "grok_build": "#b48cff",
+    },
+)
+
+GLASS = Palette(
+    # 玻璃底會透出後面的顏色，比 DARK 的底亮，所以文字全部調亮；不分深淺色主題（ADR 0013）
+    bg="#0e1014",
+    border="#3a3c42",
+    handle="#c3c7ce",
+    divider="#7c8088",
+    text="#ffffff",
+    text_secondary="#e2e5ea",
+    text_dim="#cdd1d8",
+    seg_empty="#17191d",
+    seg_error="#8b8f98",
+    ok="#3ddc8a",
+    warn="#ffc53d",
+    crit="#ff7a66",
+    stale_ok="#86a896",
+    stale_warn="#b3a171",
+    stale_crit="#b5827a",
+    error_text="#ffc2b8",
+    error_mark="#ffc2b8",
+    drag_border="#7fb3ff",
+    text_shadow=0.16,
+    provider_titles={
+        "claude": "#ffc4a8",
+        "codex": "#ffffff",
+        "antigravity": "#b5d2ff",
+        "grok_build": "#dccbff",
     },
 )
 
@@ -141,6 +172,27 @@ class Metrics:
 
 
 METRICS = Metrics()
+
+
+@dataclass(frozen=True)
+class GlassMetrics:
+    """玻璃背景（ADR 0013）。改了要在各種背景重量文字對比。"""
+
+    radius: float = 16
+    bezel: float = 13
+    """邊緣會彎曲的寬度。"""
+    bend: float = 30
+    """最外緣彎多少。"""
+    pad: float = 20
+    """比小工具多抓一圈，模糊到邊緣時才有東西可以取。"""
+    blur: float = 2.6
+    tint: str = "#0e1014"
+    tint_alpha: float = 0.40
+    max_bright: float = 0.31
+    """玻璃中間最亮到哪（0–1）：只壓太亮的背景，小字才讀得到。"""
+
+
+GLASS_METRICS = GlassMetrics()
 
 FONT_FAMILIES = ["Microsoft JhengHei UI", "Segoe UI"]
 

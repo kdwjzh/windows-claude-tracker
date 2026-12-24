@@ -6,10 +6,10 @@ from dataclasses import dataclass
 from functools import cache
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPainterPath, QPen
 
 from usage_monitor.ui import theme
-from usage_monitor.ui.theme import METRICS, Metrics, Palette
+from usage_monitor.ui.theme import GLASS_METRICS, METRICS, Metrics, Palette
 from usage_monitor.ui.viewmodel import ColumnVM, NoteKind, RowStyle, RowVM, WidgetVM
 
 
@@ -22,6 +22,7 @@ def font(px: int, *, bold: bool = False) -> QFont:
     return f
 
 
+ALIGN_LEFT = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 ERROR_MARK = "!"
 ERROR_MARK_GAP = 8
 
@@ -102,6 +103,17 @@ def _color(value: str, alpha: float = 1.0) -> QColor:
     return c
 
 
+def _text(
+    p: QPainter, rect: QRectF, text: str, color: str, palette: Palette, align=ALIGN_LEFT
+) -> None:
+    if palette.text_shadow > 0:
+        p.setPen(_color("#000000", palette.text_shadow))
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            p.drawText(rect.translated(dx, dy), align, text)
+    p.setPen(_color(color))
+    p.drawText(rect, align, text)
+
+
 def paint(
     p: QPainter,
     vm: WidgetVM,
@@ -109,8 +121,10 @@ def paint(
     *,
     opacity: float = 1.0,
     dragging: bool = False,
+    glass: QImage | None = None,
     m: Metrics = METRICS,
 ) -> None:
+    """`glass`：玻璃背景的圖（已含圓角與亮邊），有的話取代面板底色。"""
     lay = layout(vm, m)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
@@ -119,8 +133,14 @@ def paint(
     panel = QRectF(0.5, 0.5, lay.width - 1, lay.height - 1)
     border = _color(palette.drag_border) if dragging else _color(palette.border)
     p.setPen(QPen(border, 1.5 if dragging else m.border))
-    p.setBrush(_color(palette.bg, opacity))
-    p.drawRoundedRect(panel, m.radius, m.radius)
+    if glass is None:
+        p.setBrush(_color(palette.bg, opacity))
+        p.drawRoundedRect(panel, m.radius, m.radius)
+    else:
+        p.drawImage(QRectF(0, 0, lay.width, lay.height), glass)
+        if dragging:
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(panel, GLASS_METRICS.radius, GLASS_METRICS.radius)
 
     _paint_handle(p, vm.locked, palette, lay.height, m)
     for i, (column, rect) in enumerate(zip(vm.columns, lay.columns, strict=True)):
@@ -157,23 +177,17 @@ def _paint_handle(p: QPainter, locked: bool, palette: Palette, height: int, m: M
 def _paint_column(p: QPainter, c: ColumnVM, rect: QRect, palette: Palette, m: Metrics) -> None:
     title_font = font(m.title_px)
     p.setFont(title_font)
-    p.setPen(_color(palette.title_color(c.provider_id)))
-    title_rect = QRect(rect.x(), m.pad_t, rect.width(), m.title_h)
-    p.drawText(title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, c.title)
+    title_color = palette.title_color(c.provider_id)
+    title_rect = QRectF(rect.x(), m.pad_t, rect.width(), m.title_h)
+    _text(p, title_rect, c.title, title_color, palette)
     offset = QFontMetrics(title_font).horizontalAdvance(c.title)
     if c.badge and badge_fits(c, rect.width(), m):
-        _paint_badge(
-            p, c.badge, rect.x() + offset + m.badge_gap, palette.title_color(c.provider_id), m
-        )
+        _paint_badge(p, c.badge, rect.x() + offset + m.badge_gap, title_color, palette, m)
         offset += badge_width(c, m)
     if c.note:
         p.setFont(title_font)  # 畫完標籤字型被換成小字
         color = palette.error_text if c.note_kind is NoteKind.ERROR else palette.text_dim
-        p.setPen(_color(color))
-        note_rect = title_rect.adjusted(offset, 0, 0, 0)
-        p.drawText(
-            note_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, f" · {c.note}"
-        )
+        _text(p, title_rect.adjusted(offset, 0, 0, 0), f" · {c.note}", color, palette)
 
     y = m.pad_t + m.title_h
     label_w = label_width(c, m)
@@ -182,7 +196,7 @@ def _paint_column(p: QPainter, c: ColumnVM, rect: QRect, palette: Palette, m: Me
         y += m.row_h
 
 
-def _paint_badge(p: QPainter, text: str, x: int, color: str, m: Metrics) -> None:
+def _paint_badge(p: QPainter, text: str, x: int, color: str, palette: Palette, m: Metrics) -> None:
     """細框圓角＋粗體小字（參考 2026-11-13 維護者給的樣式），顏色跟欄名一樣。"""
     p.setFont(font(m.badge_px, bold=True))
     w = _metrics(m.badge_px, bold=True).horizontalAdvance(text) + m.badge_pad * 2
@@ -190,8 +204,7 @@ def _paint_badge(p: QPainter, text: str, x: int, color: str, m: Metrics) -> None
     p.setPen(QPen(_color(color, 0.7), 1))
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.drawRoundedRect(box, 2.5, 2.5)
-    p.setPen(_color(color))
-    p.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
+    _text(p, box, text, color, palette, Qt.AlignmentFlag.AlignCenter)
 
 
 def _paint_row(
@@ -202,12 +215,7 @@ def _paint_row(
     p.setFont(row_font)
     center = y + m.row_h / 2
 
-    p.setPen(_color(palette.text_secondary))
-    p.drawText(
-        QRectF(x, y, label_w, m.row_h),
-        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-        row.label,
-    )
+    _text(p, QRectF(x, y, label_w, m.row_h), row.label, palette.text_secondary, palette)
 
     # 10 格分段進度條
     bx = x + label_w
@@ -237,23 +245,12 @@ def _paint_row(
 
     tx = bx + m.bar_w + m.bar_text_gap
     text_rect = QRectF(tx, y, rect.right() + 1 - tx, m.row_h)
-    align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
     if row.style is RowStyle.ERROR:
-        bold = font(m.row_px, bold=True)
-        p.setFont(bold)
-        p.setPen(_color(palette.error_mark))
-        p.drawText(text_rect, align, ERROR_MARK)
+        p.setFont(font(m.row_px, bold=True))
+        _text(p, text_rect, ERROR_MARK, palette.error_mark, palette)
         p.setFont(row_font)
-        p.setPen(_color(palette.text_dim))
-        p.drawText(
-            text_rect.adjusted(
-                _metrics(m.row_px, bold=True).horizontalAdvance(ERROR_MARK) + ERROR_MARK_GAP,
-                0, 0, 0,
-            ),
-            align,
-            row.text,
-        )  # fmt: skip
+        mark_w = _metrics(m.row_px, bold=True).horizontalAdvance(ERROR_MARK) + ERROR_MARK_GAP
+        _text(p, text_rect.adjusted(mark_w, 0, 0, 0), row.text, palette.text_dim, palette)
         return
     color = palette.text_dim if row.style in (RowStyle.STALE, RowStyle.EMPTY) else palette.text
-    p.setPen(_color(color))
-    p.drawText(text_rect, align, row.text)
+    _text(p, text_rect, row.text, color, palette)

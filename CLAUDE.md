@@ -269,6 +269,8 @@ The UI text examples below are in Traditional Chinese because the designs are; e
 - About (not in the designs; follow this description): GitHub icon + current version `v1.2.0` + "Check for updates" button (refresh icon); below it a status line: "You're up to date" / "Version v1.3.0 is available" (with "Update now" — packaged exe only, when the release has the exe and `SHA256SUMS.txt` — and "Download", which opens the Release page) / "Downloading v1.3.0… 45%" (percent shown when the server reports the size) / "Starting v1.3.0…" / "Update failed. Use Download to update by hand" / "Can't check right now"; a "Check for updates automatically" switch (on by default); "Skip this version"; project page, license (MIT); and a disclaimer line at the bottom ("Unofficial tool, not affiliated with Anthropic, OpenAI, Google or xAI. Claude, ChatGPT, Codex, Antigravity, Grok Build and Cursor are trademarks of their respective owners." and the Chinese equivalent)
 - Changes apply immediately; there is no "Save" button
 
+**Glass background** (experimental, added 2026-12-25, ADR 0013): `widget.glass` in `settings.json`, off by default, no switch in Settings yet. The panel becomes dark glass (`theme.GLASS_METRICS`, `theme.GLASS` colors, the same in both themes) that blurs and bends what is behind the widget; the content is unchanged. Capturing and drawing run on a background thread, only while the widget is visible; on any failure the normal background stays. The capture must start only after the window is really on screen, otherwise the widget captures itself. After changing a glass value or color, `tests/windows_only/test_glass_contrast.py` must still pass (text contrast ≥ 4.5)
+
 **Window attributes**
 
 - `Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool`
@@ -444,6 +446,7 @@ windows_Claude-usage-monitor/
 │  │  ├─ single_instance.py
 │  │  ├─ hotkey.py             RegisterHotKey
 │  │  ├─ fullscreen.py         whether the foreground window is full screen
+│  │  ├─ backdrop.py           captures the screen behind the widget for the glass background (ADR 0013)
 │  │  ├─ power.py              recognizes the resume-from-sleep message (WM_POWERBROADCAST)
 │  │  ├─ process.py            whether a pid is still running (stale Antigravity hub files)
 │  │  ├─ ui_language.py        Windows display language without Qt (for diagnose)
@@ -471,6 +474,7 @@ windows_Claude-usage-monitor/
 │  │  ├─ widget/
 │  │  │  ├─ widget.py          the widget window (event handling)
 │  │  │  ├─ painter.py         draws from WidgetVM
+│  │  │  ├─ glass.py           glass background: background thread + OpenGL shader (ADR 0013)
 │  │  │  ├─ placement.py       snapping, position restore (pure functions)
 │  │  │  └─ menu.py            context menu
 │  │  ├─ tray/
@@ -578,6 +582,7 @@ Scheduler (background thread)
    The usage history (`history.db`) stores only service ids, percentages and times: never tokens, account ids or anything else.
 3. **Never use the refresh token**.
 4. Tokens are sent only to `api.anthropic.com`, `chatgpt.com` and (Grok Build) `api2.cursor.sh`; Antigravity's csrf token only to `127.0.0.1`, never through a proxy (`platform/http.py` enforces both). Of the Claude profile API (§3.3) only the two plan fields are read; account details in it are never logged or stored. The update check connects only to `api.github.com`; "Update now" downloads only this repo's release assets from `github.com` and the `*.githubusercontent.com` hosts it redirects to (redirects followed by hand, each hop checked); neither sends any token, account or usage data.
+   The glass background (§3.7) reads the screen pixels behind the widget: they stay in memory and are never written to disk, logged or sent anywhere.
 
 ### 5.2 Stability
 
