@@ -15,7 +15,7 @@ pytestmark = pytest.mark.windows
 
 NO_OPENGL = 77
 SCRIPT = r"""
-import math, sys
+import itertools, math, sys
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QOffscreenSurface, QPainter
 from usage_monitor.platform.backdrop import Frame
 from usage_monitor.ui.theme import GLASS, GLASS_METRICS
@@ -36,14 +36,18 @@ def linear(v):
 def luminance(c):
     return 0.2126 * linear(c.redF()) + 0.7152 * linear(c.greenF()) + 0.0722 * linear(c.blueF())
 
-W, H, SCALE = 400, 59, 2
+SCALE = 2
 pad = math.ceil(GLASS_METRICS.pad * SCALE)
-w, h = W * SCALE + 2 * pad, H * SCALE + 2 * pad
-texts = [GLASS.text, GLASS.text_secondary, GLASS.text_dim, GLASS.error_text, GLASS.error_mark,
+common = [GLASS.text, GLASS.text_secondary, GLASS.text_dim, GLASS.error_text, GLASS.error_mark,
          *GLASS.provider_titles.values()]
-darkest = min(luminance(QColor(c)) for c in texts)
+# 視窗、大小、有文字的範圍（左、上、右、下留多少）、文字顏色；懸停卡的百分比用綠色和黃色寫
+CASES = (("widget", 400, 59, (20, 8, 10, 9), common),
+         ("card", 320, 140, (13, 15, 13, 12), [*common, GLASS.ok, GLASS.warn]))
+BACKS = ("white", "black", "#ffb400", "#fff3c4", "#5b9cff", "#f1d9d3", "stripes")
 bad = 0
-for name in ("white", "black", "#ffb400", "#fff3c4", "#5b9cff", "#f1d9d3", "stripes"):
+for (window, W, H, (left, top, right, bottom), texts), name in itertools.product(CASES, BACKS):
+    w, h = W * SCALE + 2 * pad, H * SCALE + 2 * pad
+    darkest = min(luminance(QColor(c)) for c in texts)
     back = QImage(w, h, QImage.Format.Format_RGB32)
     back.fill(QColor("white" if name == "stripes" else name))
     if name == "stripes":
@@ -54,10 +58,10 @@ for name in ("white", "black", "#ffb400", "#fff3c4", "#5b9cff", "#f1d9d3", "stri
     frame = Frame(bytes(back.constBits()), w, h, back.bytesPerLine())
     glass = renderer.render(frame, W * SCALE, H * SCALE, SCALE)
     brightest = max(luminance(glass.pixelColor(x, y))
-                    for x in range(20 * SCALE, (W - 10) * SCALE, 5)
-                    for y in range(8 * SCALE, (H - 9) * SCALE, 2))
+                    for x in range(left * SCALE, (W - right) * SCALE, 5)
+                    for y in range(top * SCALE, (H - bottom) * SCALE, 2))
     ratio = (darkest + 0.05) / (brightest + 0.05)
-    print(f"{name}: {ratio:.2f}")
+    print(f"{window} {name}: {ratio:.2f}")
     bad += ratio < 4.5
 renderer.close()
 sys.exit(1 if bad else 0)

@@ -11,13 +11,14 @@ import pytest
 pytest.importorskip("pytestqt")
 pytest.importorskip("PySide6.QtGui", exc_type=ImportError)
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, Qt, Signal
 from PySide6.QtGui import QColor, QEnterEvent, QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
 from usage_monitor.core.models import ProviderState, Usage, Window
 from usage_monitor.platform.backdrop import Frame
 from usage_monitor.ui import theme
+from usage_monitor.ui.hovercard import HoverCard
 from usage_monitor.ui.viewmodel import build_widget_vm
 from usage_monitor.ui.widget import glass as glass_module
 from usage_monitor.ui.widget import painter
@@ -30,17 +31,17 @@ NOW = datetime(2026, 12, 25, tzinfo=UTC)
 
 
 class FakeBackdrop(QObject):
-    ready = Signal(QImage)
+    ready = Signal(object, QImage)
     failed = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.calls: list[str] = []
 
-    def start(self, hwnd: int) -> None:
+    def start(self, hwnd: int, *, retry: bool = True) -> None:
         self.calls.append("start")
 
-    def pause(self) -> None:
+    def pause(self, hwnd: int) -> None:
         self.calls.append("pause")
 
     def stop(self, wait: float = 0) -> None:
@@ -53,7 +54,7 @@ class FakeBackdrop(QObject):
 @pytest.fixture
 def widget(qtbot, monkeypatch: pytest.MonkeyPatch) -> UsageWidget:
     monkeypatch.setattr(widget_module, "GlassBackdrop", FakeBackdrop)
-    monkeypatch.setattr(widget_module.blur, "enable", lambda hwnd: False)
+    monkeypatch.setattr(glass_module.blur, "enable", lambda hwnd: False)
     w = UsageWidget(build_widget_vm([("claude", "Claude")], {}, NOW), theme.DARK, 1.0)
     qtbot.addWidget(w)
     return w
@@ -78,7 +79,7 @@ def corner(w: UsageWidget) -> str:
 
 def test_glass_is_off_by_default(widget: UsageWidget, qtbot) -> None:
     widget.show()
-    qtbot.wait(widget_module.GLASS_START_MS + 50)
+    qtbot.wait(glass_module.GLASS_START_MS + 50)
     assert widget.findChild(FakeBackdrop) is None
 
 
@@ -104,7 +105,7 @@ def test_glass_image_replaces_background_and_failure_restores_it(widget: UsageWi
     widget.set_glass(True)
     assert corner(widget) == plain  # 第一張圖來之前照舊
     backdrop = backdrop_of(widget)
-    backdrop.ready.emit(glass_image(widget))
+    backdrop.ready.emit(widget.hwnd, glass_image(widget))
     assert corner(widget) == "#ff00ff"
     backdrop.failed.emit()
     assert corner(widget) == plain
@@ -114,8 +115,8 @@ def test_failed_glass_falls_back_to_blur_until_glass_works(
     widget: UsageWidget, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     disabled: list[int] = []
-    monkeypatch.setattr(widget_module.blur, "enable", lambda hwnd: True)
-    monkeypatch.setattr(widget_module.blur, "disable", disabled.append)
+    monkeypatch.setattr(glass_module.blur, "enable", lambda hwnd: True)
+    monkeypatch.setattr(glass_module.blur, "disable", disabled.append)
     widget.show()
     plain = corner(widget)
     widget.set_glass(True)
@@ -123,7 +124,7 @@ def test_failed_glass_falls_back_to_blur_until_glass_works(
     backdrop.failed.emit()
     assert corner(widget) != plain
     assert disabled == []
-    backdrop.ready.emit(glass_image(widget))  # 之後又能折射了
+    backdrop.ready.emit(widget.hwnd, glass_image(widget))  # 之後又能折射了
     assert corner(widget) == "#ff00ff"
     assert disabled == [widget.hwnd]
 
@@ -139,7 +140,7 @@ def test_reshown_widget_keeps_last_glass_until_new_image(widget: UsageWidget) ->
     """2026-12-25 bug：按快捷鍵隱藏再顯示，新圖來之前露出深色底，看起來閃黑一下。"""
     widget.show()
     widget.set_glass(True)
-    backdrop_of(widget).ready.emit(glass_image(widget))
+    backdrop_of(widget).ready.emit(widget.hwnd, glass_image(widget))
     widget.hide()
     widget.show()
     assert corner(widget) == "#ff00ff"
@@ -155,7 +156,7 @@ def test_glass_glows_on_hover_and_brighter_while_dragging(widget: UsageWidget, q
     backdrop = backdrop_of(widget)
     black = glass_image(widget)
     black.fill(QColor("#000000"))
-    backdrop.ready.emit(black)
+    backdrop.ready.emit(widget.hwnd, black)
     assert edge(widget).lightness() == 0
 
     p = QPointF(20, 20)
@@ -215,16 +216,21 @@ def test_empty_segments_show_the_glass_inside_an_edge(on_glass: bool) -> None:
 
 
 class FakeCapture:
-    """跟真的放大鏡元件一樣：同時只能有一個，而且收拾要一點時間。"""
+    """跟真的放大鏡元件一樣：不能跨執行緒重疊、關掉一個其他的就壞，而且收拾要一點時間。"""
 
     lock = threading.Lock()
     alive = 0
     overlapped = False
     grabs = 0
+    owner = 0
+    closed_one = False
+    used_after_close = False
 
     def __init__(self, hwnd: int) -> None:
         with self.lock:
-            FakeCapture.overlapped |= FakeCapture.alive > 0
+            me = threading.get_ident()
+            FakeCapture.overlapped |= FakeCapture.alive > 0 and FakeCapture.owner != me
+            FakeCapture.owner = me
             FakeCapture.alive += 1
 
     def scale(self) -> float:
@@ -235,6 +241,7 @@ class FakeCapture:
 
     def grab(self, x: int, y: int, width: int, height: int) -> Frame:
         FakeCapture.grabs += 1
+        FakeCapture.used_after_close |= FakeCapture.closed_one
         return Frame(bytes(width * height * 4), width, height, width * 4)
 
     def pump(self) -> None: ...
@@ -243,6 +250,7 @@ class FakeCapture:
         time.sleep(0.15)
         with self.lock:
             FakeCapture.alive -= 1
+            FakeCapture.closed_one = FakeCapture.alive > 0
 
 
 class FakeRenderer:
@@ -267,7 +275,7 @@ def test_fast_hide_and_show_never_uses_two_captures(qtbot, monkeypatch) -> None:
     w.set_glass(True)
     for _ in range(4):
         w.show()
-        qtbot.wait(widget_module.GLASS_START_MS + 40)
+        qtbot.wait(glass_module.GLASS_START_MS + 40)
         w.hide()
     qtbot.wait(50)
     grabs = FakeCapture.grabs
@@ -281,13 +289,99 @@ def test_fast_hide_and_show_never_uses_two_captures(qtbot, monkeypatch) -> None:
     assert not FakeCapture.overlapped
 
 
+def card_vm():
+    usage = Usage(Window(True, 42, None, "5h"), Window(True, 95, None, "7d"), NOW)
+    states = {"claude": ProviderState("claude", usage, None, False, "desktop")}
+    return build_widget_vm([("claude", "Claude")], states, NOW).columns[0].hover
+
+
+def show_card(card: HoverCard) -> None:
+    card.show_for(card_vm(), QRect(300, 500, 300, 60), QRect(0, 0, 1920, 1040))
+
+
+@pytest.fixture
+def card(qtbot, widget: UsageWidget) -> HoverCard:
+    widget.show()
+    widget.set_glass(True)
+    c = HoverCard(theme.DARK)
+    qtbot.addWidget(c)
+    c.set_glass(widget.backdrop)
+    return c
+
+
+def card_pixels(card: HoverCard) -> QImage:
+    image = QImage(card.size(), QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    card.render(image)
+    return image
+
+
+def card_corner(card: HoverCard) -> QColor:
+    """上緣中間：沒有文字，只看得到背景。"""
+    return card_pixels(card).pixelColor(card.width() // 2, 6)
+
+
+def test_hover_card_waits_for_its_glass(widget: UsageWidget, card: HoverCard) -> None:
+    backdrop = backdrop_of(widget)
+    show_card(card)
+    assert card_corner(card).alpha() == 0  # 不先閃一般的底
+    backdrop.ready.emit(widget.hwnd, glass_image(widget))  # 小工具的圖不是給懸停卡的
+    assert card_corner(card).alpha() == 0
+    image = QImage(card.size(), QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(QColor("#ff00ff"))
+    backdrop.ready.emit(int(card.winId()), image)
+    assert card_corner(card).name() == "#ff00ff"
+    card.hide()
+    show_card(card)
+    assert card_corner(card).alpha() == 0  # 上次的圖不能用在新的位置
+    card.set_glass(None)
+    assert card_corner(card).name() == theme.DARK.bg
+
+
+def test_hover_card_falls_back_when_glass_fails(widget: UsageWidget, card: HoverCard) -> None:
+    show_card(card)
+    backdrop_of(widget).failed.emit()
+    assert card_corner(card).name() == theme.DARK.bg
+    card.hide()
+    show_card(card)
+    assert card_corner(card).name() == theme.DARK.bg  # 之後不用再等
+
+
+def test_widget_and_hover_card_share_captures_until_glass_is_off(qtbot, monkeypatch) -> None:
+    """放大鏡元件只要關掉一個，還在用的另一個就會失敗，所以要一起留到最後才關。"""
+    for name in ("overlapped", "closed_one", "used_after_close"):
+        monkeypatch.setattr(FakeCapture, name, False)
+    monkeypatch.setattr(glass_module, "BackdropCapture", FakeCapture)
+    monkeypatch.setattr(glass_module, "GlassRenderer", FakeRenderer)
+    w = UsageWidget(build_widget_vm([("claude", "Claude")], {}, NOW), theme.DARK, 1.0)
+    c = HoverCard(theme.DARK)
+    qtbot.addWidget(w)
+    qtbot.addWidget(c)
+    w.move(200, 200)
+    w.set_glass(True)
+    c.set_glass(w.backdrop)
+    w.show()
+    for _ in range(3):
+        show_card(c)
+        qtbot.waitUntil(lambda: card_corner(c).name() == "#ff00ff")
+        c.hide()
+    assert FakeCapture.alive == 2
+    grabs = FakeCapture.grabs
+    qtbot.waitUntil(lambda: FakeCapture.grabs > grabs)  # 小工具還在更新
+    c.set_glass(None)
+    w.set_glass(False)
+    assert FakeCapture.alive == 0
+    assert not FakeCapture.overlapped
+    assert not FakeCapture.used_after_close
+
+
 def test_turning_glass_off_ignores_late_images(widget: UsageWidget) -> None:
     widget.show()
     plain = corner(widget)
     widget.set_glass(True)
     backdrop = backdrop_of(widget)
-    backdrop.ready.emit(glass_image(widget))
+    backdrop.ready.emit(widget.hwnd, glass_image(widget))
     widget.set_glass(False)
     assert backdrop.calls[-1] == "stop"
-    backdrop.ready.emit(glass_image(widget))
+    backdrop.ready.emit(widget.hwnd, glass_image(widget))
     assert corner(widget) == plain

@@ -7,19 +7,17 @@ WS_EX_NOACTIVATE（點擊不搶焦點）。
 from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import QContextMenuEvent, QImage, QMouseEvent, QPainter, QPaintEvent
+from PySide6.QtGui import QContextMenuEvent, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QWidget
 
-from usage_monitor.platform import blur, topmost
+from usage_monitor.platform import topmost
 from usage_monitor.ui import theme
 from usage_monitor.ui.theme import Palette
 from usage_monitor.ui.viewmodel import ColumnVM, WidgetVM
 from usage_monitor.ui.widget import painter, placement
-from usage_monitor.ui.widget.glass import GlassBackdrop
+from usage_monitor.ui.widget.glass import GlassBackdrop, WindowGlass
 
 DRAG_START_PX = 3
-GLASS_START_MS = 50
-"""等視窗真的顯示出來才開始抓畫面，不然「略過自己」會沒效（platform/backdrop.py）。"""
 
 
 class UsageWidget(QWidget):
@@ -46,14 +44,8 @@ class UsageWidget(QWidget):
         self._vm = vm
         self._palette = palette
         self._opacity = opacity
-        self._glass: GlassBackdrop | None = None
-        self._glass_image: QImage | None = None
-        self._blurred = False
-        """折射做不到，改由 Windows 模糊後面的畫面。"""
-        self._glass_timer = QTimer(self)
-        self._glass_timer.setSingleShot(True)
-        self._glass_timer.setInterval(GLASS_START_MS)
-        self._glass_timer.timeout.connect(self._start_glass)
+        self._backdrop: GlassBackdrop | None = None
+        self._glass = WindowGlass(self, main=True)
         self._mouse_over = False
         self._glow = 0.0
         self._glow_fade = QVariantAnimation(self)
@@ -101,57 +93,31 @@ class UsageWidget(QWidget):
 
     # ---------------------------------------------------------------- 玻璃背景
 
+    @property
+    def backdrop(self) -> GlassBackdrop | None:
+        """懸停卡也用這一個（所有玻璃要共用一個執行緒）。"""
+        return self._backdrop
+
     def set_glass(self, enabled: bool) -> None:
-        if enabled == (self._glass is not None):
+        if enabled == (self._backdrop is not None):
             return
         if enabled:
-            self._glass = GlassBackdrop(self)
-            self._glass.ready.connect(self._on_glass)
-            self._glass.failed.connect(self._on_glass_failed)
-            if self.isVisible():
-                self._glass_timer.start()
+            self._backdrop = GlassBackdrop(self)
+            self._glass.attach(self._backdrop)
         else:
             self.close_glass()
 
     def close_glass(self) -> None:
         """關掉玻璃並等執行緒收拾完（結束程式前也要呼叫）。"""
-        self._glass_timer.stop()
-        if self._glass is not None:
-            self._glass.stop(wait=1)
-            self._glass.deleteLater()
-            self._glass = None
-        self._drop_glass()
-
-    def _start_glass(self) -> None:
-        if self._glass is not None and self.isVisible():
-            self._glass.start(self.hwnd)
-
-    def _on_glass(self, image: QImage) -> None:
-        if self._glass is not None and self.isVisible():  # 停掉之後可能還有一張在路上
-            self._stop_blur()
-            self._glass_image = image
-            self.update()
-
-    def _on_glass_failed(self) -> None:
-        """退到模糊版；模糊也不行就用一般背景。下次顯示時會再試一次折射。"""
-        if self._glass is not None:
-            self._glass_image = None
-            self._blurred = blur.enable(self.hwnd)
-            self.update()
-
-    def _stop_blur(self) -> None:
-        if self._blurred:
-            blur.disable(self.hwnd)
-            self._blurred = False
-
-    def _drop_glass(self) -> None:
-        self._stop_blur()
-        self._glass_image = None
-        self.update()
+        self._glass.attach(None)
+        if self._backdrop is not None:
+            self._backdrop.stop(wait=1)
+            self._backdrop.deleteLater()
+            self._backdrop = None
 
     def _set_glow(self, value: float) -> None:
         self._glow = value
-        if self._glass_image is not None or self._blurred:
+        if self._glass.active:
             self.update()
 
     def _fade_glow(self) -> None:
@@ -169,36 +135,31 @@ class UsageWidget(QWidget):
         super().showEvent(event)
         topmost.make_noactivate(self.hwnd)
         topmost.reassert_topmost(self.hwnd)
-        if self._glass is not None:
-            self._glass_timer.start()
+        self._glass.shown()
 
     def hideEvent(self, event) -> None:  # noqa: N802
         super().hideEvent(event)
-        self._glass_timer.stop()
-        if self._glass is not None:
-            self._glass.pause()  # 看不到時不抓畫面；圖留著，再顯示時才不會閃出深色底
+        self._glass.hidden()
         self._mouse_over = False
         self._glow_fade.stop()
         self._glow = 0.0
 
     def moveEvent(self, event) -> None:  # noqa: N802
         super().moveEvent(event)
-        if self._glass is not None:
-            self._glass.wake()
+        self._glass.moved()
 
     # ---------------------------------------------------------------- 繪製
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         p = QPainter(self)
-        glass = self._glass_image
         painter.paint(
             p,
             self._vm,
-            theme.GLASS if glass is not None or self._blurred else self._palette,
+            theme.GLASS if self._glass.active else self._palette,
             opacity=self._opacity,
             dragging=self._dragging,
-            glass=glass,
-            blurred=self._blurred,
+            glass=self._glass.image,
+            blurred=self._glass.blurred,
             glow=self._glow,
         )
         p.end()

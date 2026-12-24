@@ -22,7 +22,7 @@ For example:
 - The update check sending anything to `api.github.com` beyond the request for the latest release
 - "Update now" downloading from anywhere other than this repository's release assets on `github.com` and the `*.githubusercontent.com` hosts it redirects to, or running a file whose SHA-256 doesn't match the release's `SHA256SUMS.txt`
 - Account details from the Claude profile API, Antigravity's `GetUserStatus` or Grok Build's `GetSandUsageStatus` (anything beyond the plan) being logged or stored
-- Screen content read for the optional glass background being saved, logged or sent anywhere, or read while that setting is off or the widget is hidden
+- Screen content read for the optional glass background being saved, logged or sent anywhere, or read while that setting is off or the widget and its hover card are hidden
 - The app modifying Claude, Codex, Antigravity or Grok Build files, or using a refresh token (including Antigravity's Google sign-in and Grok Build's `cursorAuth/refreshToken`)
 
 ## Supported versions

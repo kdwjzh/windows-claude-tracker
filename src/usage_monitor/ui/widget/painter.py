@@ -103,7 +103,7 @@ def _color(value: str, alpha: float = 1.0) -> QColor:
     return c
 
 
-def _text(
+def draw_text(
     p: QPainter, rect: QRectF, text: str, color: str, palette: Palette, align=ALIGN_LEFT
 ) -> None:
     if palette.text_shadow > 0:
@@ -112,6 +112,40 @@ def _text(
             p.drawText(rect.translated(dx, dy), align, text)
     p.setPen(_color(color))
     p.drawText(rect, align, text)
+
+
+def paint_panel(
+    p: QPainter,
+    width: int,
+    height: int,
+    palette: Palette,
+    *,
+    opacity: float = 1.0,
+    dragging: bool = False,
+    glass: QImage | None = None,
+    blurred: bool = False,
+    glow: float = 0.0,
+    m: Metrics = METRICS,
+) -> None:
+    """小工具和懸停卡的背景；只有背景套用不透明度，文字與進度條維持清楚。
+
+    `glass`：玻璃背景的圖（已含圓角與亮邊），有的話取代面板底色。
+    `blurred`：後面的畫面由 Windows 模糊，這裡只畫深色調和亮邊。
+    `glow`：玻璃邊緣的光暈（0–1），代替拖曳時的藍框。"""
+    panel = QRectF(0.5, 0.5, width - 1, height - 1)
+    border = _color(palette.drag_border) if dragging else _color(palette.border)
+    p.setPen(QPen(border, 1.5 if dragging else m.border))
+    if glass is not None:
+        p.drawImage(QRectF(0, 0, width, height), glass)
+        _paint_glow(p, panel, GLASS_METRICS.radius, glow)
+    elif blurred:
+        p.setPen(QPen(_color("#ffffff", theme.BLUR_EDGE), m.border))
+        p.setBrush(_color(palette.bg, theme.BLUR_TINT))
+        p.drawRoundedRect(panel, m.radius, m.radius)
+        _paint_glow(p, panel, m.radius, glow)
+    else:
+        p.setBrush(_color(palette.bg, opacity))
+        p.drawRoundedRect(panel, m.radius, m.radius)
 
 
 def paint(
@@ -126,29 +160,22 @@ def paint(
     glow: float = 0.0,
     m: Metrics = METRICS,
 ) -> None:
-    """`glass`：玻璃背景的圖（已含圓角與亮邊），有的話取代面板底色。
-    `blurred`：後面的畫面由 Windows 模糊，這裡只畫深色調和亮邊。
-    `glow`：玻璃邊緣的光暈（0–1），代替拖曳時的藍框。"""
     lay = layout(vm, m)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
 
-    # 面板：只有背景套用不透明度，文字與進度條維持清楚
-    panel = QRectF(0.5, 0.5, lay.width - 1, lay.height - 1)
-    border = _color(palette.drag_border) if dragging else _color(palette.border)
-    p.setPen(QPen(border, 1.5 if dragging else m.border))
-    if glass is not None:
-        p.drawImage(QRectF(0, 0, lay.width, lay.height), glass)
-        _paint_glow(p, panel, GLASS_METRICS.radius, glow)
-    elif blurred:
-        p.setPen(QPen(_color("#ffffff", theme.BLUR_EDGE), m.border))
-        p.setBrush(_color(palette.bg, theme.BLUR_TINT))
-        p.drawRoundedRect(panel, m.radius, m.radius)
-        _paint_glow(p, panel, m.radius, glow)
-    else:
-        p.setBrush(_color(palette.bg, opacity))
-        p.drawRoundedRect(panel, m.radius, m.radius)
-
+    paint_panel(
+        p,
+        lay.width,
+        lay.height,
+        palette,
+        opacity=opacity,
+        dragging=dragging,
+        glass=glass,
+        blurred=blurred,
+        glow=glow,
+        m=m,
+    )
     _paint_handle(p, vm.locked, palette, lay.height, m)
     for i, (column, rect) in enumerate(zip(vm.columns, lay.columns, strict=True)):
         if i:
@@ -200,7 +227,7 @@ def _paint_column(p: QPainter, c: ColumnVM, rect: QRect, palette: Palette, m: Me
     p.setFont(title_font)
     title_color = palette.title_color(c.provider_id)
     title_rect = QRectF(rect.x(), m.pad_t, rect.width(), m.title_h)
-    _text(p, title_rect, c.title, title_color, palette)
+    draw_text(p, title_rect, c.title, title_color, palette)
     offset = QFontMetrics(title_font).horizontalAdvance(c.title)
     if c.badge and badge_fits(c, rect.width(), m):
         _paint_badge(p, c.badge, rect.x() + offset + m.badge_gap, title_color, palette, m)
@@ -208,7 +235,7 @@ def _paint_column(p: QPainter, c: ColumnVM, rect: QRect, palette: Palette, m: Me
     if c.note:
         p.setFont(title_font)  # 畫完標籤字型被換成小字
         color = palette.error_text if c.note_kind is NoteKind.ERROR else palette.text_dim
-        _text(p, title_rect.adjusted(offset, 0, 0, 0), f" · {c.note}", color, palette)
+        draw_text(p, title_rect.adjusted(offset, 0, 0, 0), f" · {c.note}", color, palette)
 
     y = m.pad_t + m.title_h
     label_w = label_width(c, m)
@@ -225,7 +252,7 @@ def _paint_badge(p: QPainter, text: str, x: int, color: str, palette: Palette, m
     p.setPen(QPen(_color(color, 0.7), 1))
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.drawRoundedRect(box, 2.5, 2.5)
-    _text(p, box, text, color, palette, Qt.AlignmentFlag.AlignCenter)
+    draw_text(p, box, text, color, palette, Qt.AlignmentFlag.AlignCenter)
 
 
 def _paint_row(
@@ -236,7 +263,7 @@ def _paint_row(
     p.setFont(row_font)
     center = y + m.row_h / 2
 
-    _text(p, QRectF(x, y, label_w, m.row_h), row.label, palette.text_secondary, palette)
+    draw_text(p, QRectF(x, y, label_w, m.row_h), row.label, palette.text_secondary, palette)
 
     # 10 格分段進度條
     bx = x + label_w
@@ -275,10 +302,10 @@ def _paint_row(
     text_rect = QRectF(tx, y, rect.right() + 1 - tx, m.row_h)
     if row.style is RowStyle.ERROR:
         p.setFont(font(m.row_px, bold=True))
-        _text(p, text_rect, ERROR_MARK, palette.error_mark, palette)
+        draw_text(p, text_rect, ERROR_MARK, palette.error_mark, palette)
         p.setFont(row_font)
         mark_w = _metrics(m.row_px, bold=True).horizontalAdvance(ERROR_MARK) + ERROR_MARK_GAP
-        _text(p, text_rect.adjusted(mark_w, 0, 0, 0), row.text, palette.text_dim, palette)
+        draw_text(p, text_rect.adjusted(mark_w, 0, 0, 0), row.text, palette.text_dim, palette)
         return
     color = palette.text_dim if row.style in (RowStyle.STALE, RowStyle.EMPTY) else palette.text
-    _text(p, text_rect, row.text, color, palette)
+    draw_text(p, text_rect, row.text, color, palette)

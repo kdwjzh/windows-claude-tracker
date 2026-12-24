@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- Glass style for the widget (experimental): choose it under Settings → General → "Widget style"; "Normal" stays the default. The panel becomes dark glass that blurs what is behind it and bends it at the edges, and the edge lights up under the mouse and while dragging. To do this the app reads the part of the screen behind the widget; it stays in memory and is never saved or sent. When the PC can't draw it, the widget falls back to a plain blur, then to the normal background. The opacity setting is hidden while Glass is chosen (ADR 0013)
+- Glass style for the widget (experimental): choose it under Settings → General → "Widget style"; "Normal" stays the default. The widget and its hover card become dark glass that blurs what is behind it and bends it at the edges, and the widget's edge lights up under the mouse and while dragging. To do this the app reads the part of the screen behind them; it stays in memory and is never saved or sent. When the PC can't draw it, they fall back to a plain blur, then to the normal background. The opacity setting is hidden while Glass is chosen (ADR 0013)
 
 ### Changed
 

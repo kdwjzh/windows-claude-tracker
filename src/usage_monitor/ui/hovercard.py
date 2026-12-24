@@ -7,9 +7,10 @@ from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QWidget
 
 from usage_monitor.core.i18n import Lang, t
-from usage_monitor.ui.theme import Palette
+from usage_monitor.ui.theme import GLASS, Level, Palette
 from usage_monitor.ui.viewmodel import HoverVM
-from usage_monitor.ui.widget.painter import font
+from usage_monitor.ui.widget.glass import GlassBackdrop, WindowGlass
+from usage_monitor.ui.widget.painter import draw_text, font, paint_panel
 
 PAD = 14
 GAP = 6
@@ -34,6 +35,7 @@ class HoverCard(QWidget):
         self._palette = palette
         self._lang = Lang.ZH_TW
         self._vm: HoverVM | None = None
+        self._glass = WindowGlass(self, main=False)
 
     def set_lang(self, lang: Lang) -> None:
         self._lang = lang
@@ -41,6 +43,22 @@ class HoverCard(QWidget):
     def set_palette(self, palette: Palette) -> None:
         self._palette = palette
         self.update()
+
+    def set_glass(self, backdrop: GlassBackdrop | None) -> None:
+        """小工具的玻璃（None＝一般背景）。"""
+        self._glass.attach(backdrop)
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt 的命名
+        super().showEvent(event)
+        self._glass.shown()
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        self._glass.hidden()
+
+    def moveEvent(self, event) -> None:  # noqa: N802
+        super().moveEvent(event)
+        self._glass.moved()
 
     def show_for(self, vm: HoverVM, anchor: QRect, screen_area: QRect) -> None:
         """在 anchor（小工具上的那一欄，全域座標）上方顯示；上方放不下就放下方。"""
@@ -64,49 +82,47 @@ class HoverCard(QWidget):
         return width, height
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt 的命名
-        vm, pal = self._vm, self._palette
-        if vm is None:
+        vm, glass = self._vm, self._glass
+        if vm is None or glass.waiting:  # 等玻璃好了再整張出現，不先閃一般的底
             return
+        pal = GLASS if glass.active else self._palette
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height()
-        p.setPen(QPen(QColor(pal.border), 1))
-        p.setBrush(QColor(pal.bg))
-        p.drawRoundedRect(QRectF(0.5, 0.5, w - 1, h - 1), 8, 8)
+        paint_panel(p, w, h, pal, glass=glass.image, blurred=glass.blurred)
+
+        def text(x: int, y: int, width: int, height: int, value: str, color: str, align) -> None:
+            draw_text(p, QRectF(x, y, width, height), value, color, pal, align)
 
         left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
         right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        inner = w - PAD * 2
         y = PAD
         p.setFont(font(14, bold=True))
-        p.setPen(QColor(pal.text))
-        p.drawText(QRect(PAD, y, w - PAD * 2, 22), left, vm.title)
+        text(PAD, y, inner, 22, vm.title, pal.text, left)
         if vm.source:
             p.setFont(font(11))
-            p.setPen(QColor(pal.text_secondary))
-            p.drawText(QRect(PAD, y, w - PAD * 2, 22), right, vm.source)
+            text(PAD, y, inner, 22, vm.source, pal.text_secondary, right)
         y += 24
 
         for line in vm.lines:
             p.setFont(font(13))
-            p.setPen(QColor(pal.text_secondary))
-            p.drawText(QRect(PAD, y, LABEL_W, LINE_H), left, line.label)
+            text(PAD, y, LABEL_W, LINE_H, line.label, pal.text_secondary, left)
             p.setFont(font(13, bold=True))
             color = pal.level_color(line.level) if line.level is not None else pal.text_dim
-            p.setPen(QColor(color))
-            p.drawText(QRect(PAD + LABEL_W, y, PERCENT_W, LINE_H), left, line.percent)
+            if glass.active and line.level is Level.CRIT:
+                color = pal.error_text  # 進度條的紅色當文字，在亮的玻璃上對比不到 4.5
+            text(PAD + LABEL_W, y, PERCENT_W, LINE_H, line.percent, color, left)
             p.setFont(font(13))
-            p.setPen(QColor(pal.text))
-            p.drawText(QRect(PAD + LABEL_W + PERCENT_W, y, w, LINE_H), left, line.detail)
+            text(PAD + LABEL_W + PERCENT_W, y, w, LINE_H, line.detail, pal.text, left)
             y += LINE_H
         if vm.error:
             p.setFont(font(12))
-            p.setPen(QColor(pal.error_text))
-            p.drawText(QRect(PAD, y, w - PAD * 2, LINE_H), left, vm.error)
+            text(PAD, y, inner, LINE_H, vm.error, pal.error_text, left)
             y += LINE_H
         if not vm.lines and not vm.error:
             p.setFont(font(12))
-            p.setPen(QColor(pal.text_dim))
-            p.drawText(QRect(PAD, y, w - PAD * 2, LINE_H), left, t(self._lang, "loading"))
+            text(PAD, y, inner, LINE_H, t(self._lang, "loading"), pal.text_dim, left)
             y += LINE_H
 
         y += 6
@@ -114,7 +130,6 @@ class HoverCard(QWidget):
         p.drawLine(PAD, y, w - PAD, y)
         y += 6
         p.setFont(font(11))
-        p.setPen(QColor(pal.text_secondary))
-        p.drawText(QRect(PAD, y, w - PAD * 2, 22), left, vm.updated or "")
-        p.drawText(QRect(PAD, y, w - PAD * 2, 22), right, vm.hint)
+        text(PAD, y, inner, 22, vm.updated or "", pal.text_secondary, left)
+        text(PAD, y, inner, 22, vm.hint, pal.text_secondary, right)
         p.end()

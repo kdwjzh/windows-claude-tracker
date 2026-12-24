@@ -1,4 +1,4 @@
-"""玻璃背景：抓小工具後面的畫面，讓邊緣像透鏡一樣彎曲（ADR 0013）。
+"""玻璃背景：抓視窗（小工具、懸停卡）後面的畫面，讓邊緣像透鏡一樣彎曲（ADR 0013）。
 
 抓畫面和計算都在自己的執行緒，算好的圖用 signal 送回主執行緒給 painter 畫；
 每抓一次要等螢幕更新約 10 ms，放在主執行緒會卡住介面。
@@ -10,8 +10,9 @@ import logging
 import math
 import threading
 import time
+from dataclasses import dataclass
 
-from PySide6.QtCore import QObject, QSize, Signal
+from PySide6.QtCore import QObject, QSize, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QOffscreenSurface, QOpenGLContext, QSurfaceFormat
 from PySide6.QtOpenGL import (
     QOpenGLFramebufferObject,
@@ -20,11 +21,16 @@ from PySide6.QtOpenGL import (
     QOpenGLTexture,
     QOpenGLVertexArrayObject,
 )
+from PySide6.QtWidgets import QWidget
 
+from usage_monitor.platform import blur
 from usage_monitor.platform.backdrop import BackdropCapture, Frame
 from usage_monitor.ui.theme import GLASS_METRICS, GlassMetrics
 
 log = logging.getLogger(__name__)
+
+GLASS_START_MS = 50
+"""等視窗真的顯示出來才開始抓畫面，不然「略過自己」會沒效（platform/backdrop.py）。"""
 
 ACTIVE_SECONDS = 0.016
 """拖曳中或後面的畫面正在變。"""
@@ -172,14 +178,25 @@ class GlassRenderer:
         self._context.doneCurrent()
 
 
-class GlassBackdrop(QObject):
-    """小工具顯示時 start()、隱藏時 pause()；有新的玻璃圖就送 `ready`。
+@dataclass
+class _Pane:
+    """一個視窗的抓取狀態。"""
 
-    從頭到尾用同一個執行緒：放大鏡元件同時只能有一個執行緒在用，
-    隱藏時關掉、顯示時重開的話，新舊重疊之後就會一直失敗。
+    capture: BackdropCapture
+    last: tuple[Frame, tuple[int, int, int, int]] | None = None
+    changed_at: float = 0.0
+    misses: int = 0
+
+
+class GlassBackdrop(QObject):
+    """視窗顯示時 start()、隱藏時 pause()；有新的玻璃圖就送 `ready`。
+
+    所有視窗共用一個執行緒，抓取元件也都留到 stop() 才一起關：放大鏡元件不能跨執行緒重疊，
+    而且只要關掉其中一個，同時還在用的另一個也會跟著失敗。
     """
 
-    ready = Signal(QImage)
+    ready = Signal(object, QImage)
+    """(視窗的 hwnd, 玻璃圖)"""
     failed = Signal()
     """這台電腦做不到：請改用模糊或一般背景。"""
 
@@ -190,32 +207,38 @@ class GlassBackdrop(QObject):
         self._surface.create()
         self._stop = threading.Event()
         self._wake = threading.Event()
-        self._shown = threading.Event()
+        self._shown: set[int] = set()
+        self._fresh: set[int] = set()
+        """剛顯示的視窗：後面的畫面就算沒變也一定重畫一張。"""
+        self._broken = False
         self._thread: threading.Thread | None = None
-        self._hwnd = 0
 
-    def start(self, hwnd: int) -> None:
-        """`hwnd` 要已經顯示在畫面上（見 BackdropCapture）。"""
-        self._shown.set()
+    def start(self, hwnd: int, *, retry: bool = True) -> None:
+        """`hwnd` 要已經顯示在畫面上（見 BackdropCapture）。`retry`：之前失敗過也再試一次。"""
+        if self._broken and not retry:
+            self.failed.emit()
+            return
+        self._fresh.add(hwnd)
+        self._shown.add(hwnd)
         running = self._thread is not None and self._thread.is_alive()
-        if running and hwnd == self._hwnd and not self._stop.is_set():
+        if running and not self._stop.is_set():
             self._wake.set()
             return
         self.stop(wait=1)
-        self._hwnd = hwnd
+        self._broken = False
         self._stop, self._wake = threading.Event(), threading.Event()
         self._thread = threading.Thread(
-            target=self._run, args=(hwnd, self._stop, self._wake), name="glass", daemon=True
+            target=self._run, args=(self._stop, self._wake), name="glass", daemon=True
         )
         self._thread.start()
 
     def wake(self) -> None:
-        """小工具動了：馬上重抓，不等下一次。"""
+        """視窗動了：馬上重抓，不等下一次。"""
         self._wake.set()
 
-    def pause(self) -> None:
-        """看不到小工具時不抓畫面。"""
-        self._shown.clear()
+    def pause(self, hwnd: int) -> None:
+        """看不到這個視窗時不抓畫面。"""
+        self._shown.discard(hwnd)
 
     def stop(self, wait: float = 0) -> None:
         """`wait`：結束程式時等執行緒收拾完（秒）。"""
@@ -224,58 +247,155 @@ class GlassBackdrop(QObject):
         if wait and self._thread is not None:
             self._thread.join(wait)
 
-    def _run(self, hwnd: int, stop: threading.Event, wake: threading.Event) -> None:
-        capture: BackdropCapture | None = None
+    def _run(self, stop: threading.Event, wake: threading.Event) -> None:
+        panes: dict[int, _Pane] = {}
         renderer: GlassRenderer | None = None
         try:
-            capture = BackdropCapture(hwnd)
             renderer = GlassRenderer(self._surface)
-            self._loop(capture, renderer, stop, wake)
+            self._loop(panes, renderer, stop, wake)
         except Exception:  # 玻璃壞了只換背景，不能拖垮小工具
             log.warning("玻璃折射無法使用，改用模糊或一般背景", exc_info=True)
             if not stop.is_set():
+                self._broken = True
                 stop.set()  # 下次 start() 會開新的執行緒再試一次
                 self.failed.emit()
         finally:
             if renderer is not None:
                 renderer.close()
-            if capture is not None:
-                capture.close()
+            for pane in panes.values():
+                pane.capture.close()
 
     def _loop(
         self,
-        capture: BackdropCapture,
+        panes: dict[int, _Pane],
         renderer: GlassRenderer,
         stop: threading.Event,
         wake: threading.Event,
     ) -> None:
-        last: tuple[Frame, tuple[int, int, int, int]] | None = None
-        changed_at = time.monotonic()
-        misses = 0
         while not stop.is_set():
             wake.clear()
-            capture.pump()
-            if not self._shown.is_set():
-                last = None  # 再顯示時一定重畫一張
-                wake.wait(IDLE_SECONDS)
-                continue
-            scale = capture.scale()
-            x, y, width, height = rect = capture.window_rect()
-            pad = math.ceil(GLASS_METRICS.pad * scale)
-            frame = None
-            if width > 0 and height > 0:
-                frame = capture.grab(x - pad, y - pad, width + 2 * pad, height + 2 * pad)
-            now = time.monotonic()
-            if frame is None:
-                misses += 1
-                if last is None and misses >= GIVE_UP_AFTER:
-                    raise OSError("抓不到小工具後面的畫面")
-            elif last is None or frame != last[0]:  # 沒變就不重算
-                image = renderer.render(frame, width, height, scale)
-                if not stop.is_set():
-                    self.ready.emit(image)
-                last, changed_at = (frame, rect), now
-            elif rect != last[1]:
-                last, changed_at = (frame, rect), now
-            active = now - changed_at < IDLE_AFTER_SECONDS
+            active = False
+            for hwnd in tuple(self._shown):
+                pane = panes.get(hwnd)
+                if pane is None:
+                    pane = panes[hwnd] = _Pane(BackdropCapture(hwnd))
+                if hwnd in self._fresh:
+                    self._fresh.discard(hwnd)
+                    pane.last, pane.misses = None, 0
+                self._refresh(hwnd, pane, renderer, stop)
+                active |= time.monotonic() - pane.changed_at < IDLE_AFTER_SECONDS
+            for pane in panes.values():
+                pane.capture.pump()
             wake.wait(ACTIVE_SECONDS if active else IDLE_SECONDS)
+
+    def _refresh(
+        self, hwnd: int, pane: _Pane, renderer: GlassRenderer, stop: threading.Event
+    ) -> None:
+        capture = pane.capture
+        scale = capture.scale()
+        x, y, width, height = rect = capture.window_rect()
+        pad = math.ceil(GLASS_METRICS.pad * scale)
+        frame = None
+        if width > 0 and height > 0:
+            frame = capture.grab(x - pad, y - pad, width + 2 * pad, height + 2 * pad)
+        if pane.last is None:
+            pane.changed_at = time.monotonic()  # 第一張還沒好之前要抓快一點
+        if frame is None:
+            pane.misses += 1
+            if pane.last is None and pane.misses >= GIVE_UP_AFTER:
+                raise OSError("抓不到視窗後面的畫面")
+            return
+        if pane.last is None or frame != pane.last[0]:  # 沒變就不重算
+            image = renderer.render(frame, width, height, scale)
+            if not stop.is_set():
+                self.ready.emit(hwnd, image)
+        elif rect == pane.last[1]:
+            return
+        pane.last, pane.changed_at = (frame, rect), time.monotonic()
+
+
+class WindowGlass(QObject):
+    """一個視窗的玻璃背景：折射做不到就退到模糊，再不行就用一般背景。
+
+    視窗在 showEvent／hideEvent／moveEvent 呼叫 shown()／hidden()／moved()，依狀態畫背景。
+    """
+
+    def __init__(self, window: QWidget, *, main: bool) -> None:
+        """`main`：小工具。隱藏時留著圖，再顯示才不會閃一下；失敗後每次顯示都再試折射。"""
+        super().__init__(window)
+        self._window = window
+        self._main = main
+        self._backdrop: GlassBackdrop | None = None
+        self.image: QImage | None = None
+        self.blurred = False
+        """折射做不到，改由 Windows 模糊後面的畫面。"""
+        self._failed = False
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(GLASS_START_MS)
+        self._timer.timeout.connect(self._start)
+
+    @property
+    def active(self) -> bool:
+        return self.image is not None or self.blurred
+
+    @property
+    def waiting(self) -> bool:
+        """第一張玻璃圖還在路上。"""
+        return self._backdrop is not None and self.image is None and not self._failed
+
+    @property
+    def _hwnd(self) -> int:
+        return int(self._window.winId())
+
+    def attach(self, backdrop: GlassBackdrop | None) -> None:
+        """None＝關掉玻璃。"""
+        self._timer.stop()
+        self._stop_blur()
+        self.image = None
+        self._failed = False
+        self._backdrop = backdrop
+        if backdrop is not None:
+            backdrop.ready.connect(self._on_ready)
+            backdrop.failed.connect(self._on_failed)
+            self.shown()
+        self._window.update()
+
+    def shown(self) -> None:
+        if self._backdrop is not None and self._window.isVisible():
+            self._timer.start()
+
+    def hidden(self) -> None:
+        self._timer.stop()
+        if self._backdrop is not None:
+            self._backdrop.pause(self._hwnd)
+            if not self._main:
+                self.image = None  # 下次的位置和大小都可能不同
+
+    def moved(self) -> None:
+        if self._backdrop is not None:
+            self._backdrop.wake()
+
+    def _start(self) -> None:
+        if self._backdrop is not None and self._window.isVisible():
+            self._backdrop.start(self._hwnd, retry=self._main)
+
+    def _on_ready(self, hwnd: int, image: QImage) -> None:
+        # 停掉或隱藏之後，可能還有一張在路上
+        if self._backdrop is not None and hwnd == self._hwnd and self._window.isVisible():
+            self._stop_blur()
+            self._failed = False
+            self.image = image
+            self._window.update()
+
+    def _on_failed(self) -> None:
+        if self._backdrop is not None and self._window.isVisible():
+            self.image = None
+            self._failed = True
+            self.blurred = blur.enable(self._hwnd)
+            self._window.update()
+
+    def _stop_blur(self) -> None:
+        if self.blurred:
+            blur.disable(self._hwnd)
+            self.blurred = False

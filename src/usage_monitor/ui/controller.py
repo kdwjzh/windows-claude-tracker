@@ -173,8 +173,8 @@ class Controller(QObject):
 
         palette = self._palette()
         self.widget = UsageWidget(self._widget_vm(), palette, self.opacity)
-        self.widget.set_glass(self._settings.widget.glass)
         self.card = HoverCard(palette)
+        self._set_glass(self._settings.widget.glass)
         self.card.set_lang(self._lang)
         self.widget_menu = menu.build_widget_menu(self)
         self.tray = Tray(self._tray_vm(), menu.build_tray_menu(self))
@@ -241,7 +241,7 @@ class Controller(QObject):
         self.card.hide()
         self.tray.hide()
         self.widget.hide()
-        self.widget.close_glass()
+        self._set_glass(False)
 
     # ---------------------------------------------------------------- MenuHost
 
@@ -567,7 +567,7 @@ class Controller(QObject):
         if new.opacity != old.opacity:
             self.widget.set_opacity(new.opacity)
         if new.glass != old.glass:
-            self.widget.set_glass(new.glass)
+            self._set_glass(new.glass)
         if new.theme != old.theme:
             self._apply_palette()
         lang = self._resolve_lang(settings)
@@ -621,6 +621,11 @@ class Controller(QObject):
         return resolve_palette(
             self._settings.widget.theme, QGuiApplication.styleHints().colorScheme()
         )
+
+    def _set_glass(self, enabled: bool) -> None:
+        self.card.set_glass(None)  # 先放掉，小工具關玻璃時才不會有人還在用
+        self.widget.set_glass(enabled)
+        self.card.set_glass(self.widget.backdrop)
 
     def _apply_palette(self) -> None:
         palette = self._palette()

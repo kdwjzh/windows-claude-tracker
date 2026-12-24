@@ -21,7 +21,7 @@ A small always-on-top widget that sits just above the Windows taskbar and shows 
 - Green below 70%, yellow 70–89%, red 90% and above; hover over the widget to see the exact reset time and per-model weekly limits such as Fable
 - Dashboard "Usage" page: whether this period's quota will last (pace and a run-out estimate), when you used it and hit the 5-hour limit over the last 8 days, and how this period compares with earlier ones, counting early resets. Hover over a line chart to see the values at that moment. Drag a card's handle (or use its ⋯ menu) to change the order; the widget columns follow the same order
 - Tray icon (check it when the widget is hidden), auto-hide in full screen, `Ctrl+Alt+U` to show/hide
-- Optional glass style (experimental; Settings → General → "Widget style"): the widget blurs and bends what is behind it. For this the app reads the part of the screen behind the widget; it stays in memory and is never saved or sent
+- Optional glass style (experimental; Settings → General → "Widget style"): the widget and its hover card blur and bend what is behind them. For this the app reads the part of the screen behind them; it stays in memory and is never saved or sent
 - Supports the **Microsoft Store version of Claude Desktop** (data in `%LOCALAPPDATA%\Claude-Data\`)
 - English and Traditional Chinese; follows your Windows display language by default and can be switched in Settings
 
