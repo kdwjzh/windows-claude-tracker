@@ -122,7 +122,7 @@ def build_widget_menu(host: MenuHost) -> QMenu:
         lock.setChecked(host.locked)
         refresh_providers()
         hide.setText(f"{t(lang, 'menu_hide')}\t{host.hotkey}")
-        opacity_menu.setEnabled(not host.glass)  # 玻璃有自己的深淺，不透明度用不到
+        opacity_menu.menuAction().setVisible(not host.glass)  # 玻璃有自己的深淺，不透明度用不到
         for value, a in opacity_actions:
             a.setChecked(abs(value - host.opacity) < 0.01)
 

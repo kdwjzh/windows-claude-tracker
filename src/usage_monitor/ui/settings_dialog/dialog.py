@@ -61,6 +61,8 @@ from usage_monitor.ui.viewmodel import (
     update_status_text,
 )
 
+STYLE_CHOICES = ((False, "style_normal"), (True, "style_glass"))
+"""(widget.glass, 顯示名稱)"""
 THEME_CHOICES = (("system", "theme_system"), ("dark", "theme_dark"), ("light", "theme_light"))
 """(設定值, 翻譯 key)"""
 OPACITY_DEBOUNCE_MS = 150
@@ -214,8 +216,13 @@ class SettingsDialog(QWidget):
         self.locked = self._switch(lambda v: self._widget(locked=v))
         lay.addWidget(SettingCard(t(lang, "locked"), self.locked, t(lang, "locked_hint")))
 
-        self.glass = self._switch(lambda v: self._widget(glass=v))
-        lay.addWidget(SettingCard(t(lang, "glass"), self.glass, t(lang, "glass_hint")))
+        self.style_choice = ComboBox()
+        for _, key in STYLE_CHOICES:
+            self.style_choice.addItem(t(lang, key))
+        self.style_choice.currentIndexChanged.connect(
+            lambda i: self._widget(glass=STYLE_CHOICES[i][0]) if i >= 0 else None
+        )
+        lay.addWidget(SettingCard(t(lang, "style"), self.style_choice, t(lang, "style_hint")))
 
         opacity_box = QWidget()
         ol = QHBoxLayout(opacity_box)
@@ -471,9 +478,10 @@ class SettingsDialog(QWidget):
         self.visible.set_checked_silently(w.visible)
         self.locked.set_checked_silently(w.locked)
         self.fullscreen.set_checked_silently(w.hide_on_fullscreen)
-        self.glass.set_checked_silently(w.glass)
-        self.opacity.setEnabled(not w.glass)
-        self.opacity_card.set_subtitle(t(self._lang, "opacity_glass_hint") if w.glass else "")
+        self.style_choice.blockSignals(True)
+        self.style_choice.setCurrentIndex([v for v, _ in STYLE_CHOICES].index(w.glass))
+        self.style_choice.blockSignals(False)
+        self.opacity_card.setVisible(not w.glass)  # 玻璃有自己的深淺，用不到不透明度
         self.cli_refresh.set_checked_silently(s.allow_cli_refresh)
 
         if not self._opacity_timer.isActive():

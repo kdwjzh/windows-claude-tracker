@@ -86,7 +86,4 @@ def stylesheet(p: DialogPalette, lang: Lang) -> str:
     QSlider::handle:horizontal {{
         background: {p.accent}; width: 16px; height: 16px; margin: -6px 0; border-radius: 8px;
     }}
-    QSlider::sub-page:horizontal:disabled, QSlider::handle:horizontal:disabled {{
-        background: {p.disabled_text};
-    }}
     """

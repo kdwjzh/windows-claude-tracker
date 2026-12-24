@@ -128,22 +128,22 @@ def test_opacity_slider_is_debounced(setup, qtbot) -> None:
     qtbot.waitUntil(lambda: store.current.widget.opacity == 0.75, timeout=2000)
 
 
-def test_glass_switch_disables_opacity(setup) -> None:
+def test_glass_style_hides_opacity(setup) -> None:
     controller, store, _ = setup
     dialog = dialog_of(controller)
     opacity_menu = next(a for a in controller.widget_menu.actions() if a.text() == "不透明度")
-    assert dialog.glass.isChecked() is False
-    assert dialog.opacity.isEnabled()
-    dialog.glass.switch.click()
+    assert dialog.style_choice.currentText() == "一般"
+    assert not dialog.opacity_card.isHidden()
+    dialog.style_choice.setCurrentIndex(1)
     assert store.current.widget.glass is True
-    assert not dialog.opacity.isEnabled()
+    assert dialog.opacity_card.isHidden()
     controller.widget_menu.aboutToShow.emit()
-    assert not opacity_menu.isEnabled()
-    dialog.glass.switch.click()
+    assert not opacity_menu.isVisible()
+    dialog.style_choice.setCurrentIndex(0)
     assert store.current.widget.glass is False
-    assert dialog.opacity.isEnabled()
+    assert not dialog.opacity_card.isHidden()
     controller.widget_menu.aboutToShow.emit()
-    assert opacity_menu.isEnabled()
+    assert opacity_menu.isVisible()
 
 
 def test_theme_change_restyles(setup) -> None:

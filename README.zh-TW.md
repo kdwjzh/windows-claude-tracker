@@ -21,7 +21,7 @@ Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱
 - 綠色 < 70%、黃色 70–89%、紅色 ≥ 90%；滑鼠停在小工具上會顯示確切的重置時刻，以及 Fable 這類模型專屬的每週限制
 - 儀表板「用量」頁：這期的額度夠不夠用（配速與用完時間推估）、過去 8 天什麼時候在用、什麼時候被 5 小時上限擋住，以及這期和前幾期的比較（含提前重置）；滑鼠停在線圖上會顯示那個時間點的數值；拖拉卡片的把手（或用 ⋯ 選單）可調整順序，小工具的欄位也會照同一個順序
 - 系統匣圖示（小工具隱藏時看這裡）、全螢幕時自動隱藏、`Ctrl+Alt+U` 顯示／隱藏
-- 可選的玻璃背景（實驗性，預設關閉，在「設定 → 一般」打開）：小工具會模糊並折射後面的畫面。為此程式會讀取小工具後面那一塊螢幕，畫面只留在記憶體，不存檔、不上傳
+- 可選的玻璃樣式（實驗性，在「設定 → 一般 → 小工具樣式」選）：小工具會模糊並折射後面的畫面。為此程式會讀取小工具後面那一塊螢幕，畫面只留在記憶體，不存檔、不上傳
 - 支援 **Microsoft Store 版 Claude 桌面版**（資料在 `%LOCALAPPDATA%\Claude-Data\`）
 - 繁體中文／English，預設跟隨 Windows
 
@@ -85,7 +85,7 @@ Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱
 | `widget.hide_on_fullscreen` | `true` | 全螢幕看影片、玩遊戲時自動隱藏 |
 | `widget.hotkey` | `"Ctrl+Alt+U"` | 顯示／隱藏快捷鍵（修飾鍵＋A–Z／0–9／F1–F24） |
 | `widget.theme` | `"system"` | `"system"`（跟隨 Windows）、`"dark"`、`"light"` |
-| `widget.glass` | `false` | 玻璃背景（實驗性）：深淺色主題都是深色玻璃；開啟時用不到 `widget.opacity` |
+| `widget.glass` | `false` | 小工具樣式：`false`＝一般，`true`＝玻璃（實驗性；深淺色主題都是深色玻璃，用不到 `widget.opacity`） |
 | `update_check.enabled` | `true` | 啟動 30 秒後與每 24 小時查一次 GitHub 上的最新版本（只連 `api.github.com`，不傳送任何個人資料）；關閉後只有在「關於」頁按「檢查更新」或右鍵選單選「檢查版本更新」才會查 |
 | `update_check.skipped_version` | `null` | 「略過這個版本」記下的版本，該版本不再提醒 |
 | `update_check.last_checked_at`／`notified_version`／`notified_at` | `null` | 程式自己維護：最後一次成功檢查的時間、最近一次新版通知的版本與時間 |
@@ -106,7 +106,7 @@ Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱
 | Grok Build 旁顯示「未登入」或「已過期」 | 開啟 Grok Build 確認已登入；它會自己更新登入，一分鐘內就會恢復 |
 | Codex 的 5h 顯示 0% | 你的方案只有長週期（例如 30 天）額度，沒有 5 小時視窗 |
 | 快捷鍵沒反應、設定裡顯示紅字 | 被其他程式佔用，請在設定裡換一組 |
-| 玻璃背景只有模糊，或沒有出現 | 這台電腦畫不出折射（需要 OpenGL 3.3），所以改用單純的模糊；Windows 10 或關掉 Windows 透明效果時，則用一般背景。原因寫在 log |
+| 玻璃樣式只有模糊，或沒有出現 | 這台電腦畫不出折射（需要 OpenGL 3.3），所以改用單純的模糊；Windows 10 或關掉 Windows 透明效果時，則用一般背景。原因寫在 log |
 | 小工具不見了 | 系統匣左鍵或 `Ctrl+Alt+U` 叫出來；跑到螢幕外的話，系統匣右鍵 →「重設位置」 |
 
 log：`%APPDATA%\MyUsageMonitor\monitor.log`（右鍵 →「開啟 log」）。log 會遮掉所有 token。

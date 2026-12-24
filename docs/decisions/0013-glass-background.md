@@ -9,7 +9,7 @@ The maintainer wants the widget to look like a piece of glass: blurred, with the
 
 ## Decision
 
-- `widget.glass` in `settings.json`, default `false`, with a switch under Settings → General. While it's on, the opacity setting has no effect and its controls are disabled. The rest of the widget (layout, bars, interactions) doesn't change; only the background image and the text colors (`theme.GLASS`) do
+- `widget.glass` in `settings.json`, default `false`, chosen under Settings → General → "Widget style" (Normal / Glass). The theme stays a separate setting because it also covers the hover card and the Settings window. With Glass, the opacity setting has no effect and its controls are hidden. The rest of the widget (layout, bars, interactions) doesn't change; only the background image and the text colors (`theme.GLASS`) do
 - `platform/backdrop.py` captures what is behind the widget with the Windows Magnification API, leaving out the widget itself. `ui/widget/glass.py` draws the glass from it with an OpenGL shader, off screen
 - Both run on one background thread: a capture waits for the next screen refresh (about 10 ms), which would block the UI. The finished image goes to the main thread through a Qt signal
 - One thread for as long as the glass is on, because the Magnification API stops working once two threads overlap. It captures only while the widget is visible: about 60 times a second while something changes, 10 times a second otherwise, and an unchanged background isn't drawn again
