@@ -359,7 +359,7 @@ class WindowGlass(QObject):
             backdrop.ready.connect(self._on_ready)
             backdrop.failed.connect(self._on_failed)
             self.shown()
-        self._window.update()
+        self._redraw()
 
     def shown(self) -> None:
         if self._backdrop is not None and self._window.isVisible():
@@ -371,6 +371,7 @@ class WindowGlass(QObject):
             self._backdrop.pause(self._hwnd)
             if not self._main:
                 self.image = None  # 下次的位置和大小都可能不同
+                self._redraw()
 
     def moved(self) -> None:
         if self._backdrop is not None:
@@ -386,14 +387,22 @@ class WindowGlass(QObject):
             self._stop_blur()
             self._failed = False
             self.image = image
-            self._window.update()
+            self._redraw()
 
     def _on_failed(self) -> None:
         if self._backdrop is not None and self._window.isVisible():
             self.image = None
             self._failed = True
             self.blurred = blur.enable(self._hwnd)
+            self._redraw()
+
+    def _redraw(self) -> None:
+        if self._main:
             self._window.update()
+            return
+        # 再顯示時 Windows 會先秀出上次的內容，所以等玻璃時整個視窗要全透明，畫好才現身
+        self._window.repaint()
+        self._window.setWindowOpacity(0.0 if self.waiting else 1.0)
 
     def _stop_blur(self) -> None:
         if self.blurred:

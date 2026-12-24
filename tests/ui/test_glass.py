@@ -338,6 +338,27 @@ def test_hover_card_waits_for_its_glass(widget: UsageWidget, card: HoverCard) ->
     assert card_corner(card).name() == theme.DARK.bg
 
 
+def test_reshown_hover_card_never_shows_its_old_content(
+    widget: UsageWidget, card: HoverCard
+) -> None:
+    """2026-12-25 bug：再顯示時 Windows 先秀出上次的卡片，變空白，再出現新的，看起來閃兩下。"""
+    backdrop = backdrop_of(widget)
+    show_card(card)
+    assert card.windowOpacity() == 0
+    backdrop.ready.emit(int(card.winId()), glass_image(widget))
+    assert card.windowOpacity() == 1
+    card.hide()
+    assert card.windowOpacity() == 0  # 顯示之前就要是全透明
+    show_card(card)
+    assert card.windowOpacity() == 0
+    backdrop.failed.emit()
+    assert card.windowOpacity() == 1
+    card.hide()
+    card.set_glass(None)
+    assert card.windowOpacity() == 1
+    assert widget.windowOpacity() == 1
+
+
 def test_hover_card_falls_back_when_glass_fails(widget: UsageWidget, card: HoverCard) -> None:
     show_card(card)
     backdrop_of(widget).failed.emit()
