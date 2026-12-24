@@ -9,8 +9,9 @@ import pytest
 pytest.importorskip("pytestqt")
 pytest.importorskip("PySide6.QtGui", exc_type=ImportError)
 
-from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QColor, QImage
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt, Signal
+from PySide6.QtGui import QColor, QEnterEvent, QImage
+from PySide6.QtWidgets import QApplication
 
 from usage_monitor.ui import theme
 from usage_monitor.ui.viewmodel import build_widget_vm
@@ -97,6 +98,49 @@ def test_glass_image_replaces_background_and_failure_restores_it(widget: UsageWi
     assert corner(widget) == "#ff00ff"
     backdrop.failed.emit()
     assert corner(widget) == plain
+
+
+def test_reshown_widget_keeps_last_glass_until_new_image(widget: UsageWidget) -> None:
+    """2026-12-25 bug：按快捷鍵隱藏再顯示，新圖來之前露出深色底，看起來閃黑一下。"""
+    widget.show()
+    widget.set_glass(True)
+    backdrop_of(widget).ready.emit(glass_image(widget))
+    widget.hide()
+    widget.show()
+    assert corner(widget) == "#ff00ff"
+
+
+def edge(w: UsageWidget) -> QColor:
+    return w.grab().toImage().pixelColor(w.width() // 2, 1)
+
+
+def test_glass_glows_on_hover_and_brighter_while_dragging(widget: UsageWidget, qtbot) -> None:
+    widget.show()
+    widget.set_glass(True)
+    backdrop = backdrop_of(widget)
+    black = glass_image(widget)
+    black.fill(QColor("#000000"))
+    backdrop.ready.emit(black)
+    assert edge(widget).lightness() == 0
+
+    p = QPointF(20, 20)
+    QApplication.sendEvent(widget, QEnterEvent(p, p, p))
+    qtbot.wait(theme.GLOW_FADE_MS + 60)
+    hover = edge(widget)
+    assert hover.lightness() > 60
+
+    start = QPoint(20, 20)
+    qtbot.mousePress(widget, Qt.MouseButton.LeftButton, pos=start)
+    qtbot.mouseMove(widget, start + QPoint(10, 0))
+    qtbot.wait(theme.GLOW_FADE_MS + 60)
+    drag = edge(widget)
+    assert drag.lightness() > hover.lightness()
+    assert drag.red() == drag.green() == drag.blue()  # 玻璃不用藍框
+    qtbot.mouseRelease(widget, Qt.MouseButton.LeftButton, pos=start)
+
+    QApplication.sendEvent(widget, QEvent(QEvent.Type.Leave))
+    qtbot.wait(theme.GLOW_FADE_MS + 60)
+    assert edge(widget).lightness() == 0
 
 
 def test_turning_glass_off_ignores_late_images(widget: UsageWidget) -> None:

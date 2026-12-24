@@ -6,7 +6,7 @@ WS_EX_NOACTIVATE（點擊不搶焦點）。
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRect, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QRect, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QContextMenuEvent, QImage, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QWidget
 
@@ -52,6 +52,11 @@ class UsageWidget(QWidget):
         self._glass_timer.setSingleShot(True)
         self._glass_timer.setInterval(GLASS_START_MS)
         self._glass_timer.timeout.connect(self._start_glass)
+        self._mouse_over = False
+        self._glow = 0.0
+        self._glow_fade = QVariantAnimation(self)
+        self._glow_fade.setDuration(theme.GLOW_FADE_MS)
+        self._glow_fade.valueChanged.connect(self._set_glow)
         self._layout = painter.layout(vm)
         self._press: QPoint | None = None
         self._press_window: QPoint | None = None
@@ -128,6 +133,18 @@ class UsageWidget(QWidget):
         self._glass_image = None
         self.update()
 
+    def _set_glow(self, value: float) -> None:
+        self._glow = value
+        if self._glass_image is not None:
+            self.update()
+
+    def _fade_glow(self) -> None:
+        target = 1.0 if self._dragging else theme.GLOW_HOVER if self._mouse_over else 0.0
+        self._glow_fade.stop()
+        self._glow_fade.setStartValue(self._glow)
+        self._glow_fade.setEndValue(target)
+        self._glow_fade.start()
+
     @property
     def hwnd(self) -> int:
         return int(self.winId())
@@ -143,8 +160,10 @@ class UsageWidget(QWidget):
         super().hideEvent(event)
         self._glass_timer.stop()
         if self._glass is not None:
-            self._glass.stop()  # 看不到時不抓畫面
-            self._glass_image = None
+            self._glass.stop()  # 看不到時不抓畫面；圖留著，再顯示時才不會閃出深色底
+        self._mouse_over = False
+        self._glow_fade.stop()
+        self._glow = 0.0
 
     def moveEvent(self, event) -> None:  # noqa: N802
         super().moveEvent(event)
@@ -163,6 +182,7 @@ class UsageWidget(QWidget):
             opacity=self._opacity,
             dragging=self._dragging,
             glass=glass,
+            glow=self._glow,
         )
         p.end()
 
@@ -179,6 +199,7 @@ class UsageWidget(QWidget):
             delta = event.globalPosition().toPoint() - self._press
             if not self._dragging and delta.manhattanLength() >= DRAG_START_PX:
                 self._dragging = True
+                self._fade_glow()
                 self.update()
             if self._dragging:
                 self.move(self._press_window + delta)
@@ -190,6 +211,7 @@ class UsageWidget(QWidget):
         self._press = self._press_window = None
         self._dragging = False
         if was_dragging:
+            self._fade_glow()
             self.update()
             self.drag_finished.emit()
 
@@ -201,7 +223,14 @@ class UsageWidget(QWidget):
         self._cancel_hover()
         self.menu_requested.emit(event.globalPos())
 
+    def enterEvent(self, event) -> None:  # noqa: N802
+        self._mouse_over = True
+        self._fade_glow()
+        super().enterEvent(event)
+
     def leaveEvent(self, event) -> None:  # noqa: N802
+        self._mouse_over = False
+        self._fade_glow()
         self._cancel_hover()
         super().leaveEvent(event)
 

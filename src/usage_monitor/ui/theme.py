@@ -194,6 +194,15 @@ class GlassMetrics:
 
 GLASS_METRICS = GlassMetrics()
 
+GLOW_HOVER = 0.6
+"""玻璃邊緣光暈的強度（0–1）：滑鼠移上去；拖曳時是 1。"""
+GLOW_RING = 0.75
+"""光暈最亮時邊框的不透明度。"""
+GLOW_LAYER = 0.09
+GLOW_SIZE = 6
+"""光暈從邊框往內多遠；再大會蓋到欄名，亮背景上對比就不到 4.5。"""
+GLOW_FADE_MS = 160
+
 FONT_FAMILIES = ["Microsoft JhengHei UI", "Segoe UI"]
 
 DIALOG_FONT_FAMILIES_ZH = ["Microsoft JhengHei", "Segoe UI"]

@@ -122,9 +122,11 @@ def paint(
     opacity: float = 1.0,
     dragging: bool = False,
     glass: QImage | None = None,
+    glow: float = 0.0,
     m: Metrics = METRICS,
 ) -> None:
-    """`glass`：玻璃背景的圖（已含圓角與亮邊），有的話取代面板底色。"""
+    """`glass`：玻璃背景的圖（已含圓角與亮邊），有的話取代面板底色。
+    `glow`：玻璃邊緣的光暈（0–1），代替拖曳時的藍框。"""
     lay = layout(vm, m)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
@@ -138,9 +140,8 @@ def paint(
         p.drawRoundedRect(panel, m.radius, m.radius)
     else:
         p.drawImage(QRectF(0, 0, lay.width, lay.height), glass)
-        if dragging:
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(panel, GLASS_METRICS.radius, GLASS_METRICS.radius)
+        if glow > 0:
+            _paint_glow(p, panel, glow)
 
     _paint_handle(p, vm.locked, palette, lay.height, m)
     for i, (column, rect) in enumerate(zip(vm.columns, lay.columns, strict=True)):
@@ -149,6 +150,18 @@ def paint(
             p.setPen(QPen(_color(palette.divider), 1))
             p.drawLine(QPointF(x, m.pad_t + 2), QPointF(x, lay.height - m.pad_b - 2))
         _paint_column(p, column, rect, palette, m)
+
+
+def _paint_glow(p: QPainter, panel: QRectF, glow: float) -> None:
+    """邊框亮起來，再往內漸漸變淡；只畫裡面，視窗大小和吸邊都不用變。"""
+    path = QPainterPath()
+    path.addRoundedRect(panel, GLASS_METRICS.radius, GLASS_METRICS.radius)
+    p.save()
+    p.setClipPath(path)
+    for reach in range(1, theme.GLOW_SIZE + 1):  # 線有一半在外面，所以寬度是兩倍
+        p.strokePath(path, QPen(_color("#ffffff", theme.GLOW_LAYER * glow), 2 * reach))
+    p.restore()
+    p.strokePath(path, QPen(_color("#ffffff", theme.GLOW_RING * glow), 1.25))
 
 
 def _paint_handle(p: QPainter, locked: bool, palette: Palette, height: int, m: Metrics) -> None:
