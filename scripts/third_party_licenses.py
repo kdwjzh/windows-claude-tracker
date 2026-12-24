@@ -20,13 +20,13 @@ LICENSES = ROOT / "assets" / "licenses"
 RUNTIME = ("PySide6", "requests", "truststore", "cryptography")
 """pyproject.toml 的執行期依賴；它們的依賴會自動一起列出。"""
 NOT_BUNDLED = frozenset({"pyside6-addons", "pyside6-webengine", "pyside6-pdf"})
-"""build.ps1 排除了這些 Qt 模組（只保留 QtCore／QtGui／QtWidgets），不在 exe 裡。"""
+"""build.ps1 排除了這些 Qt 模組（只保留 QtCore／QtGui／QtWidgets／QtOpenGL），不在 exe 裡。"""
 QT_DISTS = frozenset({"pyside6", "pyside6-essentials", "shiboken6"})
 _LICENSE_FILE = re.compile(r"(licen[cs]e|copying|notice)", re.IGNORECASE)
 _RULE = "=" * 78
 
 QT_NOTICE = """\
-PySide6 / Qt for Python 與 Qt 6（QtCore、QtGui、QtWidgets）
+PySide6 / Qt for Python 與 Qt 6（QtCore、QtGui、QtWidgets、QtOpenGL）
 Copyright (C) The Qt Company Ltd. and other contributors.
 
 本程式以 GNU Lesser General Public License v3（LGPL-3.0）使用 PySide6 與 Qt，

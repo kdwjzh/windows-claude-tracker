@@ -34,12 +34,13 @@ Invoke-Step '版本資訊' {
 }
 
 # 用不到的 Qt 模組全部排除，exe 才不會塞進 WebEngine、QML 等大型元件
+# （QtOpenGL 要留著：玻璃背景用，ADR 0013）
 $qtExcludes = @(
     'QtNetwork', 'QtQml', 'QtQuick', 'QtQuickWidgets', 'QtQuickControls2', 'QtWebEngineCore',
     'QtWebEngineWidgets', 'QtWebEngineQuick', 'QtWebChannel', 'QtWebSockets', 'QtHttpServer',
     'Qt3DCore', 'Qt3DRender', 'Qt3DInput', 'Qt3DLogic', 'Qt3DAnimation', 'Qt3DExtras',
     'QtMultimedia', 'QtMultimediaWidgets', 'QtSpatialAudio', 'QtTextToSpeech', 'QtPdf',
-    'QtPdfWidgets', 'QtSvg', 'QtSvgWidgets', 'QtSql', 'QtTest', 'QtXml', 'QtOpenGL',
+    'QtPdfWidgets', 'QtSvg', 'QtSvgWidgets', 'QtSql', 'QtTest', 'QtXml',
     'QtOpenGLWidgets', 'QtCharts', 'QtDataVisualization', 'QtGraphs', 'QtBluetooth', 'QtNfc',
     'QtPositioning', 'QtLocation', 'QtSensors', 'QtSerialPort', 'QtSerialBus', 'QtDesigner',
     'QtHelp', 'QtPrintSupport', 'QtUiTools', 'QtConcurrent', 'QtDBus', 'QtRemoteObjects',
