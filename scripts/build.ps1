@@ -30,7 +30,7 @@ $icon = Join-Path $root 'assets\app.ico'
 $src = Join-Path $root 'src'
 
 Invoke-Step '版本資訊' {
-    python scripts\version_info.py "$build\version_app.txt" ClaudeUsageTracker "Claude / Codex usage monitor" ClaudeUsageTracker.exe
+    python scripts\version_info.py "$build\version_app.txt" ClaudeUsageTracker "Claude / Codex / Antigravity / Grok Build usage monitor" ClaudeUsageTracker.exe
 }
 
 # 用不到的 Qt 模組全部排除，exe 才不會塞進 WebEngine、QML 等大型元件

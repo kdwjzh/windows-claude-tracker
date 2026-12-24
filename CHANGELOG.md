@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- The exe's file description (Properties → Details) now names all four services instead of only Claude and Codex
+
 ## [2.4.0] - 2026-12-24
 
 Adds Grok Build (formerly Cursor) as a fourth service, values under the mouse on the Usage page charts, and one shared order for the widget, tray tooltip and Usage page. Settings are migrated automatically. From v2.0.0, use Settings → About → "Update now".
