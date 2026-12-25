@@ -125,7 +125,7 @@ _ZH_TW: dict[str, str] = {
     "style": "介面樣式",
     "style_hint": "玻璃會透出後面模糊的畫面；讀到的畫面只留在記憶體，不存檔、不上傳",
     "style_normal": "一般",
-    "style_glass": "玻璃（實驗性）",
+    "style_glass": "玻璃",
     "opacity": "不透明度",
     "fullscreen": "全螢幕時自動隱藏",
     "fullscreen_hint": "看影片、玩遊戲時不擋畫面",
@@ -417,7 +417,7 @@ _EN: dict[str, str] = {
     "style_hint": "Glass shows what is behind it, blurred. "
     "What it reads from the screen stays in memory and is never saved or sent",
     "style_normal": "Normal",
-    "style_glass": "Glass (experimental)",
+    "style_glass": "Glass",
     "opacity": "Opacity",
     "fullscreen": "Hide in full screen",
     "fullscreen_hint": "Stays out of the way of videos and games",

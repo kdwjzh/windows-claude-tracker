@@ -1,7 +1,7 @@
 # 0013. Optional glass style
 
 - Date: 2026-12-25
-- Status: accepted (experimental, off by default)
+- Status: accepted, off by default (labeled experimental until the maintainer removed the label the same day)
 
 ## Context
 
