@@ -59,7 +59,7 @@ from usage_monitor.ui.widget.widget import UsageWidget
 log = logging.getLogger(__name__)
 
 HOTKEY_ID = 0x5531
-ABOUT_PAGE = 3
+ABOUT_PAGE = 4
 
 DownloadUpdate = Callable[[UpdateState, Path, Callable[[int], None]], Path]
 """下載並核對新版 exe 到指定資料夾（第三個參數收下載百分比），回傳新檔路徑；

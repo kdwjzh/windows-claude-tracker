@@ -1,4 +1,4 @@
-"""儀表板（設計稿畫板 5）：左側導覽「用量／一般／進階／關於」，改了立即生效、不需要「儲存」。
+"""儀表板（設計稿畫板 5）：左側導覽「用量／一般／外觀／進階／關於」，改了立即生效、不需要「儲存」。
 
 只透過 SettingsHost 讀寫設定與查詢狀態；外部（右鍵選單、快捷鍵）改了設定時，
 controller 會呼叫 refresh() 把畫面同步回來。
@@ -145,11 +145,15 @@ class SettingsDialog(QWidget):
         self.nav.setObjectName("nav")
         self.nav.setFixedWidth(190)
         self.nav.addItems(
-            [t(self._lang, k) for k in ("nav_usage", "nav_general", "nav_advanced", "nav_about")]
+            [
+                t(self._lang, f"nav_{page}")
+                for page in ("usage", "general", "appearance", "advanced", "about")
+            ]
         )
         self.pages = QStackedWidget()
         self.pages.addWidget(self._build_usage())
         self.pages.addWidget(self._build_general())
+        self.pages.addWidget(self._build_appearance())
         self.pages.addWidget(self._build_advanced())
         self.pages.addWidget(self._build_about())
         self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
@@ -220,35 +224,6 @@ class SettingsDialog(QWidget):
         self.locked = self._switch(lambda v: self._widget(locked=v))
         lay.addWidget(SettingCard(t(lang, "locked"), self.locked, t(lang, "locked_hint")))
 
-        self.style_choice = ComboBox()
-        for _, key in STYLE_CHOICES:
-            self.style_choice.addItem(t(lang, key))
-        self.style_choice.currentIndexChanged.connect(
-            lambda i: self._widget(glass=STYLE_CHOICES[i][0]) if i >= 0 else None
-        )
-        lay.addWidget(SettingCard(t(lang, "style"), self.style_choice, t(lang, "style_hint")))
-
-        opacity_box = QWidget()
-        ol = QHBoxLayout(opacity_box)
-        ol.setContentsMargins(0, 0, 0, 0)
-        ol.setSpacing(14)
-        self.opacity = QSlider(Qt.Orientation.Horizontal)
-        self.opacity.setRange(round(MIN_OPACITY * 100), 100)
-        self.opacity.setSingleStep(5)
-        self.opacity.setPageStep(10)
-        self.opacity.setFixedWidth(180)
-        self.opacity_value = QLabel()
-        self.opacity_value.setObjectName("valueLabel")
-        self.opacity_value.setFixedWidth(44)
-        ol.addWidget(self.opacity)
-        ol.addWidget(self.opacity_value)
-        self.opacity.valueChanged.connect(self._on_opacity)
-        self.opacity_card = SettingCard(t(lang, "opacity"), opacity_box, sub=True)
-        below_style = QHBoxLayout()  # 縮排：只屬於上面的「一般」樣式
-        below_style.setContentsMargins(28, 0, 0, 0)
-        below_style.addWidget(self.opacity_card)
-        lay.addLayout(below_style)
-
         self.fullscreen = self._switch(lambda v: self._widget(hide_on_fullscreen=v))
         lay.addWidget(
             SettingCard(t(lang, "fullscreen"), self.fullscreen, t(lang, "fullscreen_hint"))
@@ -295,6 +270,40 @@ class SettingsDialog(QWidget):
             self.tray_icon.addItem(name, pid)
         self.tray_icon.currentIndexChanged.connect(self._on_tray_icon)
         lay.addWidget(SettingCard(t(lang, "tray_icon"), self.tray_icon, t(lang, "tray_icon_hint")))
+        lay.addStretch(1)
+        return page
+
+    def _build_appearance(self) -> QWidget:
+        lang = self._lang
+        page, lay = _page(t(lang, "nav_appearance"))
+        self.style_choice = ComboBox()
+        for _, key in STYLE_CHOICES:
+            self.style_choice.addItem(t(lang, key))
+        self.style_choice.currentIndexChanged.connect(
+            lambda i: self._widget(glass=STYLE_CHOICES[i][0]) if i >= 0 else None
+        )
+        lay.addWidget(SettingCard(t(lang, "style"), self.style_choice, t(lang, "style_hint")))
+
+        opacity_box = QWidget()
+        ol = QHBoxLayout(opacity_box)
+        ol.setContentsMargins(0, 0, 0, 0)
+        ol.setSpacing(14)
+        self.opacity = QSlider(Qt.Orientation.Horizontal)
+        self.opacity.setRange(round(MIN_OPACITY * 100), 100)
+        self.opacity.setSingleStep(5)
+        self.opacity.setPageStep(10)
+        self.opacity.setFixedWidth(180)
+        self.opacity_value = QLabel()
+        self.opacity_value.setObjectName("valueLabel")
+        self.opacity_value.setFixedWidth(44)
+        ol.addWidget(self.opacity)
+        ol.addWidget(self.opacity_value)
+        self.opacity.valueChanged.connect(self._on_opacity)
+        self.opacity_card = SettingCard(t(lang, "opacity"), opacity_box, sub=True)
+        below_style = QHBoxLayout()  # 縮排：只屬於上面的「一般」樣式
+        below_style.setContentsMargins(28, 0, 0, 0)
+        below_style.addWidget(self.opacity_card)
+        lay.addLayout(below_style)
         lay.addStretch(1)
         return page
 

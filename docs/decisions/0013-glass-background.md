@@ -9,7 +9,7 @@ The maintainer wants the widget to look like a piece of glass: blurred, with the
 
 ## Decision
 
-- `widget.glass` in `settings.json`, default `false`, chosen under Settings → General → "Interface style" (Normal / Glass). The theme stays a separate setting because it also decides the look of Normal and of the diagnostics window. With Glass, the opacity setting has no effect and its controls are hidden. The rest of the widget (layout, bars, interactions) doesn't change; only the background image and the text colors (`theme.GLASS`) do
+- `widget.glass` in `settings.json`, default `false`, chosen under Settings → Appearance → "Interface style" (Normal / Glass). The theme stays a separate setting because it also decides the look of Normal and of the diagnostics window. With Glass, the opacity setting has no effect and its controls are hidden. The rest of the widget (layout, bars, interactions) doesn't change; only the background image and the text colors (`theme.GLASS`) do
 - `platform/backdrop.py` captures what is behind the widget with the Windows Magnification API, leaving out the widget itself. `ui/widget/glass.py` draws the glass from it with an OpenGL shader, off screen
 - Both run on one background thread: a capture waits for the next screen refresh (about 10 ms), which would block the UI. The finished image goes to the main thread through a Qt signal
 - The hover card uses the same glass. It appears once its glass image is ready (about 0.1 s) instead of flashing a plain background first

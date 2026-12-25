@@ -92,6 +92,7 @@ def test_dialog_opens_once_and_close_only_hides(setup) -> None:
     assert [dialog.nav.item(i).text() for i in range(dialog.nav.count())] == [
         "用量",
         "一般",
+        "外觀",
         "進階",
         "關於",
     ]
@@ -129,6 +130,17 @@ def test_opacity_slider_is_debounced(setup, qtbot) -> None:
     dialog.opacity.setValue(75)
     assert dialog.opacity_value.text() == "75%"
     qtbot.waitUntil(lambda: store.current.widget.opacity == 0.75, timeout=2000)
+
+
+def test_style_and_opacity_are_on_the_appearance_page(setup) -> None:
+    controller, _, _ = setup
+    dialog = dialog_of(controller)
+    dialog.nav.setCurrentRow(2)
+    assert dialog.nav.currentItem().text() == "外觀"
+    page = dialog.pages.currentWidget()
+    assert page is not None
+    assert page.isAncestorOf(dialog.style_choice)
+    assert page.isAncestorOf(dialog.opacity_card)
 
 
 def test_glass_style_hides_opacity(setup) -> None:

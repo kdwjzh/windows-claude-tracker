@@ -127,7 +127,7 @@ def test_new_version_shows_everywhere_and_notifies_once(app) -> None:
 
     controller.tray.notification_clicked.emit()  # 點通知 → 開「關於」頁（不是診斷）
     dialog = controller._dialog  # pyright: ignore[reportPrivateUsage]
-    assert dialog is not None and dialog.nav.currentRow() == 3
+    assert dialog is not None and dialog.nav.currentItem().text() == "關於"
     assert opened == []
 
     updates.check_now()
@@ -172,7 +172,7 @@ def test_tray_menu_has_update_item_on_top(app) -> None:
     assert first.isVisible() and first.text() == "有新版本 v1.0.0 →"
     first.trigger()  # 開「關於」頁（ADR 0007）；那裡才有「前往下載」與「立即更新」
     dialog = controller._dialog  # pyright: ignore[reportPrivateUsage]
-    assert dialog is not None and dialog.nav.currentRow() == 3
+    assert dialog is not None and dialog.nav.currentItem().text() == "關於"
     assert opened == []
     dialog.update_download.click()
     assert opened == [f"{app_info.RELEASES_URL}/tag/v1.0.0"]
@@ -290,7 +290,7 @@ def test_updated_notification_only_after_update(
         assert notes == [("用量監控已更新到 v1.0.0", "新版本已經在執行，點這則通知查看。")]
         controller.tray.notification_clicked.emit()  # 點通知 → 「關於」頁
         dialog = controller._dialog  # pyright: ignore[reportPrivateUsage]
-        assert dialog is not None and dialog.nav.currentRow() == 3
+        assert dialog is not None and dialog.nav.currentItem().text() == "關於"
     finally:
         controller.shutdown()
 
@@ -305,6 +305,6 @@ def test_menu_check_for_updates_opens_about_and_checks(app, which: str) -> None:
     item = next(a for a in menu.actions() if a.text() == "檢查版本更新")
     item.trigger()
     dialog = controller._dialog  # pyright: ignore[reportPrivateUsage]
-    assert dialog is not None and dialog.nav.currentRow() == 3
+    assert dialog is not None and dialog.nav.currentItem().text() == "關於"
     updates.tick()  # 選單只喚醒檢查；背景執行緒的那一輪在這裡同步跑
     assert dialog.version_card.subtitle.text() == "有新版本 v1.0.0"
