@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- Ring layout for the widget: click its sample under Settings → Appearance → "Widget layout"; "Bars" stays the default. Each service is a ring with its logo in a small pill-shaped panel: the outer ring and the percentage are the 5-hour usage, the thin arc inside is the 7-day usage. The rings turn yellow at 70% and red at 90%; hover a ring for the reset times. Works with both interface styles and both themes (ADR 0014)
+- Ring layout for the widget: click its sample under Settings → Appearance → "Widget layout"; "Bars" stays the default. Each service is a ring with its logo in a small pill-shaped panel: the outer ring and the percentage are the 5-hour usage, the thin arc inside is the 7-day usage. The rings turn yellow at 70% and red at 90%; hover a ring for the reset times. The rings turn twice when new data arrives. Works with both interface styles and both themes (ADR 0014)
 - Glass style: choose it under Settings → Appearance → "Interface style"; "Normal" stays the default. The widget and its hover card become dark glass that blurs what is behind it and bends it at the edges, and the widget's edge lights up under the mouse and while dragging. The dashboard gets a dark see-through background drawn by Windows (Windows 11 22H2 or later; gray while the window is inactive). For the widget and its hover card the app reads the part of the screen behind them; it stays in memory and is never saved or sent. When the PC can't draw it, they fall back to a plain blur, then to the normal background. The opacity setting is hidden while Glass is chosen (ADR 0013)
 
 ### Changed
@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The widget's right-click menu can switch the widget layout; "Reset position" is now only in the tray menu
 - Settings has a new Appearance page; the opacity slider moved there from General
 - The exe's file description (Properties → Details) now names all four services instead of only Claude and Codex
+
+### Fixed
+
+- The widget no longer covers menus and flyouts of Windows and other apps (such as the desktop's right-click menu or the hidden tray icons) a moment after they open
 
 ## [2.4.0] - 2026-12-24
 
