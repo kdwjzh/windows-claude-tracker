@@ -43,7 +43,7 @@ common = [GLASS.text, GLASS.text_secondary, GLASS.text_dim, GLASS.error_text, GL
 # 視窗、大小、有文字的範圍（左、上、右、下留多少）、文字顏色、圓角；懸停卡的百分比用綠色和黃色寫
 CASES = (("widget", 400, 59, (20, 8, 10, 9), common, None),
          ("card", 320, 140, (13, 15, 13, 12), [*common, GLASS.ok, GLASS.warn], None),
-         ("rings", 197, 69, (39, 20, 24, 9), common, 34.5))
+         ("rings", 159, 54, (30, 15, 17, 8), common, 27))
 BACKS = ("white", "black", "#ffb400", "#fff3c4", "#5b9cff", "#f1d9d3", "stripes")
 bad = 0
 for case, name in itertools.product(CASES, BACKS):

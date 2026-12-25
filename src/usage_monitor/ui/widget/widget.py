@@ -6,6 +6,7 @@ WS_EX_NOACTIVATE（點擊不搶焦點）。
 
 from __future__ import annotations
 
+import time
 from functools import partial
 
 from PySide6.QtCore import QEasingCurve, QPoint, QRect, Qt, QTimer, QVariantAnimation, Signal
@@ -57,7 +58,10 @@ class UsageWidget(QWidget):
         self._glow_fade.valueChanged.connect(self._set_glow)
         self._rings = layout == "rings"
         self._spin: dict[str, float] = {}
-        self._spins: dict[str, QVariantAnimation] = {}
+        self._spin_started: dict[str, float] = {}
+        self._spin_timer = QTimer(self)
+        self._spin_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._spin_timer.timeout.connect(self._turn)
         self._layout = self._measure(vm)
         self._glass.set_radius(self._layout.radius)
         self._press: QPoint | None = None
@@ -99,21 +103,26 @@ class UsageWidget(QWidget):
         self.set_vm(self._vm)
 
     def spin(self, provider_id: str) -> None:
-        """圓環版：這個服務剛拿到新資料，內圈弧線轉一圈。"""
+        """圓環版：這個服務剛拿到新資料，內圈弧線轉一圈。
+
+        不用 QVariantAnimation：它固定約 60 格／秒，在 120 Hz 的螢幕上看起來一頓一頓。
+        計時用 perf_counter：monotonic 在 Windows 約 16 毫秒才跳一次，角度會跟著跳。
+        """
         if not self._rings or not self.isVisible():
             return
-        turn = self._spins.get(provider_id)
-        if turn is None:
-            turn = self._spins[provider_id] = QVariantAnimation(self)
-            turn.setDuration(theme.RING_SPIN_MS)
-            turn.setStartValue(0.0)
-            turn.setEndValue(360.0)
-            turn.setEasingCurve(QEasingCurve.Type.InOutCubic)
-            turn.valueChanged.connect(lambda angle: self._set_spin(provider_id, angle))
-        turn.start()
+        self._spin_started.setdefault(provider_id, time.perf_counter())
+        if not self._spin_timer.isActive():
+            self._spin_timer.start(max(4, int(1000 / max(self.screen().refreshRate(), 30))))
 
-    def _set_spin(self, provider_id: str, angle: float) -> None:
-        self._spin[provider_id] = angle
+    def _turn(self) -> None:
+        curve, now = QEasingCurve(QEasingCurve.Type.InOutSine), time.perf_counter()
+        for provider_id, started in tuple(self._spin_started.items()):
+            part = min(1.0, (now - started) * 1000 / theme.RING_SPIN_MS)
+            self._spin[provider_id] = 360 * curve.valueForProgress(part)
+            if part >= 1:
+                del self._spin_started[provider_id]
+        if not self._spin_started:
+            self._spin_timer.stop()
         self.update()
 
     def set_palette(self, palette: Palette) -> None:

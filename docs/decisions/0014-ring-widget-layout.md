@@ -13,7 +13,7 @@ The maintainer wants a smaller, more visual widget that users can choose instead
 - One ring per service in a pill-shaped panel, in the shared service order (ADR 0011). The outer ring and the percentage below are the 5-hour window; the thin arc inside is the long window. A service without a 5-hour window shows its long window on the outer ring and has no inner arc
 - The outer ring has the service's title color, then yellow from 70% and red from 90% (the same thresholds as the bars). The inner arc is white (dark in the light theme) with the same yellow and red
 - A letter in the middle (C, X for Codex, A, G) instead of the official logos, whose brand rules haven't been checked
-- The inner arc turns once when new data arrives. It doesn't spin all the time: that would distract and keep redrawing the widget
+- The inner arc turns once (1.4 seconds) when new data arrives, redrawn at the screen's refresh rate: Qt's own animations run at about 60 frames a second, which looked jerky on a 120 Hz screen. It doesn't spin all the time: that would distract and keep redrawing the widget
 - Reset times and error reasons are in the hover card only
 
 ## Reasons and alternatives
@@ -23,6 +23,10 @@ The maintainer wants a smaller, more visual widget that users can choose instead
 | Replace the bars | The bars show the reset times at a glance |
 | Average or highest window on the outer ring | Unclear which limit the number means |
 | Put the choice into the interface style list | Every new layout would double the list |
+
+## Size
+
+The panel is 54 px tall, less than the bars (59 px). The first version was 69 px, which the maintainer found too tall.
 
 ## Costs
 

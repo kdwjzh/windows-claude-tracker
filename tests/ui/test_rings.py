@@ -22,7 +22,7 @@ from usage_monitor.services.state_store import StateStore
 from usage_monitor.ui import theme
 from usage_monitor.ui.controller import Controller
 from usage_monitor.ui.viewmodel import build_widget_vm
-from usage_monitor.ui.widget import rings
+from usage_monitor.ui.widget import painter, rings
 
 pytestmark = pytest.mark.qt
 
@@ -120,3 +120,27 @@ def test_new_data_turns_the_arc_once(setup, qtbot) -> None:
     states.update(state(36, 18))
     qtbot.waitUntil(lambda: 0 < spin.get("claude", 0) < 360)
     qtbot.waitUntil(lambda: spin["claude"] == 360)
+
+
+def test_arc_follows_the_screen_refresh_rate(setup, qtbot, monkeypatch) -> None:
+    """2026-12-25 bug：120 Hz 的螢幕上動畫只有 60 格／秒，轉起來卡卡的。"""
+    controller, store, _ = setup
+    widget = controller.widget
+    switch(store, "rings")
+    qtbot.waitUntil(lambda: widget.height() == rings.layout(widget.vm).height)
+
+    class Screen120:
+        def refreshRate(self) -> float:  # noqa: N802
+            return 120.0
+
+    monkeypatch.setattr(widget, "screen", Screen120)
+    widget.spin("claude")
+    timer = widget._spin_timer  # pyright: ignore[reportPrivateUsage]
+    assert timer.interval() == 8
+    qtbot.waitUntil(lambda: not timer.isActive())  # 轉完就停，不會一直重畫
+
+
+@pytest.mark.usefixtures("qapp")
+def test_rings_are_not_taller_than_the_bars() -> None:
+    vm = build_widget_vm(CATALOG, {}, NOW)
+    assert rings.layout(vm).height <= painter.layout(vm).height
