@@ -584,14 +584,20 @@ class Controller(QObject):
         return [(pid, names[pid]) for pid in settings.providers if pid in names]
 
     def _on_settings(self, settings: Settings) -> None:
-        old: WidgetSettings = self._settings.widget
-        self._settings = settings
+        previous, self._settings = self._settings, settings
+        old: WidgetSettings = previous.widget
         new = settings.widget
         self._providers = self._enabled_providers(settings)
         if new.opacity != old.opacity:
             self.widget.set_opacity(new.opacity)
         if new.layout != old.layout:
-            self.widget.set_layout(new.layout)
+            # 先整個換好並畫出來，再做其他事；不然會看到縮小的視窗裡還是舊畫面
+            with self.widget.switching():
+                self.widget.set_layout(new.layout)
+                if new.pos is None:
+                    self._place()
+                else:
+                    self._snap()
         if new.glass != old.glass:
             self._set_glass(new.glass)
         if new.theme != old.theme:
@@ -608,12 +614,10 @@ class Controller(QObject):
         if self._updates is not None:
             self._updates.settings_changed()
         if self._dialog is not None:
-            self._dialog.refresh()
-        if new.layout != old.layout:  # 大小變了：沒拖過就回預設位置，拖過就貼齊並存新位置
-            if new.pos is None:
-                self._place()
-            else:
-                self._on_drag_finished()
+            # 重算用量頁很慢，只改到小工具時不用算
+            self._dialog.refresh(services=replace(settings, widget=old) != previous)
+        if new.layout != old.layout and new.pos is not None:
+            self._on_drag_finished()  # 大小變了，存新位置
 
     # ---------------------------------------------------------------- 重畫
 
@@ -728,13 +732,15 @@ class Controller(QObject):
         x, y = placement.restore(w.screen, w.pos, self._size(), screen_infos())
         self.widget.move(QPoint(x, y))
 
-    def _on_drag_finished(self) -> None:
-        screens = screen_infos()
+    def _snap(self) -> placement.Point:
         pos = (self.widget.x(), self.widget.y())
-        screen = placement.screen_for(pos, self._size(), screens)
+        screen = placement.screen_for(pos, self._size(), screen_infos())
         snapped = placement.snap(pos, self._size(), screen.work)
         self.widget.move(QPoint(*snapped))
-        name, rel = placement.to_saved(snapped, self._size(), screens)
+        return snapped
+
+    def _on_drag_finished(self) -> None:
+        name, rel = placement.to_saved(self._snap(), self._size(), screen_infos())
         self._update_widget_settings(screen=name, pos=rel)
 
     def _watch_screen(self, screen: QScreen) -> None:

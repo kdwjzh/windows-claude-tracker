@@ -499,8 +499,11 @@ class SettingsDialog(QWidget):
 
     # ---------------------------------------------------------------- 同步畫面
 
-    def refresh(self) -> None:
-        """依目前設定與狀態更新所有控制項（不觸發寫入）。"""
+    def refresh(self, *, services: bool = True) -> None:
+        """依目前設定與狀態更新所有控制項（不觸發寫入）。
+
+        `services=False`：監控對象沒變，不用重算用量頁（慢）。
+        """
         s = self._host.settings
         w = s.widget
 
@@ -551,7 +554,8 @@ class SettingsDialog(QWidget):
         self.tray_icon.setCurrentIndex(max(self.tray_icon.findData(s.tray_icon), 0))
         self.tray_icon.blockSignals(False)
 
-        self.refresh_services()
+        if services:
+            self.refresh_services()
         self.refresh_update()
 
     def refresh_usage(self) -> None:

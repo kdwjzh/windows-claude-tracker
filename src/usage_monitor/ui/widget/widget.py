@@ -7,6 +7,7 @@ WS_EX_NOACTIVATE（點擊不搶焦點）。
 from __future__ import annotations
 
 import time
+from contextlib import AbstractContextManager
 from functools import partial
 
 from PySide6.QtCore import QEasingCurve, QPoint, QRect, Qt, QTimer, QVariantAnimation, Signal
@@ -96,6 +97,10 @@ class UsageWidget(QWidget):
 
     def _measure(self, vm: WidgetVM) -> painter.Layout:
         return rings.layout(vm) if self._rings else painter.layout(vm)
+
+    def switching(self) -> AbstractContextManager[None]:
+        """換版面（大小、位置）時包起來，中間的畫面才不會被看到。"""
+        return self._glass.switching()
 
     def set_layout(self, layout: str) -> None:
         self._rings = layout == "rings"

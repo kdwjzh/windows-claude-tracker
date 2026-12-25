@@ -409,3 +409,33 @@ def test_turning_glass_off_ignores_late_images(widget: UsageWidget) -> None:
     assert backdrop.calls[-1] == "stop"
     backdrop.ready.emit(widget.hwnd, glass_image(widget))
     assert corner(widget) == plain
+
+
+def test_layout_switch_stays_invisible_until_the_new_glass(widget: UsageWidget, qtbot) -> None:
+    """2026-12-25 bug：換版面時看得到切掉的舊畫面和被拉扁的玻璃。"""
+    widget.show()
+    widget.set_glass(True)
+    backdrop = backdrop_of(widget)
+    old = glass_image(widget)
+    backdrop.ready.emit(widget.hwnd, old)
+
+    with widget.switching():
+        assert widget.windowOpacity() == 0
+        widget.set_layout("rings")
+    assert widget.windowOpacity() == 0
+    backdrop.ready.emit(widget.hwnd, old)  # 換之前就在路上的舊圖，大小不對
+    assert widget.windowOpacity() == 0
+    backdrop.ready.emit(widget.hwnd, glass_image(widget))
+    assert widget.windowOpacity() == 1
+
+    with widget.switching():
+        widget.set_layout("bars")
+    qtbot.waitUntil(lambda: widget.windowOpacity() == 1)  # 一直等不到也要出現
+
+
+def test_layout_switch_without_glass_shows_at_once(widget: UsageWidget) -> None:
+    widget.show()
+    with widget.switching():
+        assert widget.windowOpacity() == 0
+        widget.set_layout("rings")
+    assert widget.windowOpacity() == 1

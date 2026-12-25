@@ -144,3 +144,32 @@ def test_arc_follows_the_screen_refresh_rate(setup, qtbot, monkeypatch) -> None:
 def test_rings_are_not_taller_than_the_bars() -> None:
     vm = build_widget_vm(CATALOG, {}, NOW)
     assert rings.layout(vm).height <= painter.layout(vm).height
+
+
+@pytest.mark.parametrize("pos", [None, (100, 100)])
+def test_switch_is_drawn_before_anything_slow(setup, monkeypatch, pos) -> None:
+    """2026-12-25 bug：視窗先縮小、設定頁忙完才重畫，中間 0.25 秒看到被切掉的長條。"""
+    controller, store, _ = setup
+    widget = controller.widget
+    store.update(lambda s: replace(s, widget=replace(s.widget, pos=pos)))
+    controller.open_settings()
+    dialog = controller._dialog  # pyright: ignore[reportPrivateUsage]
+    assert dialog is not None
+    painted: list[QRect] = []
+    seen: list[tuple[bool, bool]] = []
+    paint, refresh = rings.paint, dialog.refresh
+
+    def record_paint(*args, **kwargs) -> None:
+        painted.append(widget.geometry())
+        paint(*args, **kwargs)
+
+    def record_refresh(**kwargs) -> None:
+        seen.append((bool(painted), kwargs.get("services", True)))
+        refresh(**kwargs)
+
+    monkeypatch.setattr(rings, "paint", record_paint)
+    monkeypatch.setattr(dialog, "refresh", record_refresh)
+    switch(store, "rings")
+    assert seen
+    assert all(entry == (True, False) for entry in seen)  # 畫好了才更新設定頁，也不重算用量頁
+    assert painted[0] == widget.geometry()  # 第一次畫就在最後的位置

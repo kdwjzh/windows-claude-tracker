@@ -10,6 +10,8 @@ import logging
 import math
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, QSize, QTimer, Signal
@@ -38,6 +40,9 @@ IDLE_SECONDS = 0.1
 IDLE_AFTER_SECONDS = 0.5
 GIVE_UP_AFTER = 20
 """一開始連續這麼多次都抓不到就放棄（之後才抓不到，例如鎖定畫面，則沿用上一張）。"""
+
+SWITCH_WAIT_MS = 400
+"""換版面時最多隱形多久等新的玻璃圖。"""
 
 GL_TRIANGLES = 0x0004
 GL_COLOR_BUFFER_BIT = 0x4000
@@ -339,6 +344,11 @@ class WindowGlass(QObject):
         """折射做不到，改由 Windows 模糊後面的畫面。"""
         self._failed = False
         self._radius: float | None = None
+        self._switching = False
+        self._switch_timer = QTimer(self)
+        self._switch_timer.setSingleShot(True)
+        self._switch_timer.setInterval(SWITCH_WAIT_MS)
+        self._switch_timer.timeout.connect(self._reveal)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(GLASS_START_MS)
@@ -376,6 +386,39 @@ class WindowGlass(QObject):
             self._radius = radius
             self.shown()
 
+    @contextmanager
+    def switching(self) -> Iterator[None]:
+        """小工具在裡面換大小和位置：先隱形，等新大小的玻璃圖好了才出現。
+
+        不然會看到縮小的視窗裡還是舊畫面，或被拉扁的舊玻璃。
+        """
+        self._window.setWindowOpacity(0.0)
+        try:
+            yield
+        finally:
+            if self.image is not None and self._window.isVisible():
+                self.image = None
+                self._switching = True
+                self._switch_timer.start()
+                self._timer.stop()
+                self._start()  # 視窗早就在畫面上了，不用再等
+            else:
+                self._reveal()
+
+    def _reveal(self) -> None:
+        self._switching = False
+        self._switch_timer.stop()
+        self._window.repaint()
+        self._window.setWindowOpacity(1.0)
+
+    def _fits(self, image: QImage) -> bool:
+        """這張圖是不是現在的大小（換版面之前的圖可能還在路上）。"""
+        ratio = self._window.devicePixelRatio()
+        return (
+            abs(image.width() - self._window.width() * ratio) <= 2
+            and abs(image.height() - self._window.height() * ratio) <= 2
+        )
+
     def shown(self) -> None:
         if self._backdrop is not None and self._window.isVisible():
             self._timer.start()
@@ -398,6 +441,8 @@ class WindowGlass(QObject):
 
     def _on_ready(self, hwnd: int, image: QImage) -> None:
         # 停掉或隱藏之後，可能還有一張在路上
+        if self._switching and not self._fits(image):
+            return
         if self._backdrop is not None and hwnd == self._hwnd and self._window.isVisible():
             self._stop_blur()
             self._failed = False
@@ -412,6 +457,9 @@ class WindowGlass(QObject):
             self._redraw()
 
     def _redraw(self) -> None:
+        if self._switching:
+            self._reveal()
+            return
         if self._main:
             self._window.update()
             return
