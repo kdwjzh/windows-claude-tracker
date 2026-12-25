@@ -7,6 +7,7 @@ from usage_monitor.ui.widget.placement import (
     ScreenInfo,
     default_position,
     keep_anchor,
+    relayout,
     restore,
     screen_for,
     snap,
@@ -106,3 +107,21 @@ def test_rect_helpers() -> None:
     assert r.contains(Rect(10, 20, 30, 40))
     assert not r.contains(Rect(9, 20, 30, 40))
     assert r.contains(Rect(9, 20, 30, 40), tolerance=1)
+
+
+@pytest.mark.parametrize(
+    ("home", "size", "expected"),
+    [
+        (Rect(900, 500, 120, 40), (400, 60), (760, 490)),  # 中間：對齊中心
+        (Rect(100, 500, 120, 40), (400, 60), (8, 490)),  # 左邊放不下：往內推
+        (Rect(8, 8, 120, 40), (400, 60), (8, 8)),  # 貼著左上角：留在角落
+    ],
+)
+def test_relayout(home: Rect, size: tuple[int, int], expected: tuple[int, int]) -> None:
+    assert relayout(home, size, PRIMARY.work) == expected
+
+
+def test_relayout_keeps_the_right_bottom_corner() -> None:
+    work = PRIMARY.work
+    home = Rect(work.right - 128, work.bottom - 48, 120, 40)
+    assert relayout(home, (400, 60), work) == (work.right - 408, work.bottom - 68)

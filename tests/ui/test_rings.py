@@ -173,3 +173,24 @@ def test_switch_is_drawn_before_anything_slow(setup, monkeypatch, pos) -> None:
     assert seen
     assert all(entry == (True, False) for entry in seen)  # 畫好了才更新設定頁，也不重算用量頁
     assert painted[0] == widget.geometry()  # 第一次畫就在最後的位置
+
+
+@pytest.mark.parametrize("x", [8, 40, 200, 350, 600])
+@pytest.mark.parametrize("y", [8, 300, 700])
+def test_switching_back_returns_to_the_same_place(setup, x: int, y: int) -> None:
+    """2026-12-25 bug：膠囊在中間 → 長條頂到左邊 → 換回來留在左邊。"""
+    controller, store, _ = setup
+    store.update(lambda s: replace(s, providers=("claude", "codex")))
+    switch(store, "rings")
+    widget = controller.widget
+    widget.move(x, y)
+    widget.drag_finished.emit()  # 使用者拖到這裡
+    home = widget.geometry()
+    screen = widget.screen().availableGeometry()
+    for _ in range(3):
+        switch(store, "bars")
+        assert screen.contains(widget.geometry())
+        assert widget.geometry().intersects(home)
+        switch(store, "rings")
+        assert widget.geometry() == home
+    assert store.current.widget.pos == (home.x() - screen.x(), home.y() - screen.y())

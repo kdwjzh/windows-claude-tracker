@@ -166,6 +166,8 @@ class Controller(QObject):
         self._refresh = refresh
         self._log_file = log_file
         self._on_quit = on_quit
+        self._home: placement.Rect | None = None
+        """使用者最後擺放小工具的範圍；換版面都從這裡算，換回來才會在原位。"""
         self._fs_active = False
         self._fs_suppressed = False
         """使用者在全螢幕時手動叫出小工具：這次全螢幕結束前不再自動隱藏。"""
@@ -588,16 +590,23 @@ class Controller(QObject):
         old: WidgetSettings = previous.widget
         new = settings.widget
         self._providers = self._enabled_providers(settings)
+        if settings.providers != previous.providers:
+            self._home = None  # 大小會變，之後從新的範圍算
         if new.opacity != old.opacity:
             self.widget.set_opacity(new.opacity)
         if new.layout != old.layout:
             # 先整個換好並畫出來，再做其他事；不然會看到縮小的視窗裡還是舊畫面
+            home = self._home or self._widget_rect()
             with self.widget.switching():
                 self.widget.set_layout(new.layout)
                 if new.pos is None:
                     self._place()
                 else:
-                    self._snap()
+                    screen = placement.screen_for(
+                        (home.x, home.y), (home.w, home.h), screen_infos()
+                    )
+                    self.widget.move(QPoint(*placement.relayout(home, self._size(), screen.work)))
+                    self._home = home
         if new.glass != old.glass:
             self._set_glass(new.glass)
         if new.theme != old.theme:
@@ -617,7 +626,7 @@ class Controller(QObject):
             # 重算用量頁很慢，只改到小工具時不用算
             self._dialog.refresh(services=replace(settings, widget=old) != previous)
         if new.layout != old.layout and new.pos is not None:
-            self._on_drag_finished()  # 大小變了，存新位置
+            self._save_position()  # 大小變了，存新位置
 
     # ---------------------------------------------------------------- 重畫
 
@@ -729,18 +738,23 @@ class Controller(QObject):
 
     def _place(self) -> None:
         w = self._settings.widget
+        self._home = None
         x, y = placement.restore(w.screen, w.pos, self._size(), screen_infos())
         self.widget.move(QPoint(x, y))
 
-    def _snap(self) -> placement.Point:
-        pos = (self.widget.x(), self.widget.y())
-        screen = placement.screen_for(pos, self._size(), screen_infos())
-        snapped = placement.snap(pos, self._size(), screen.work)
-        self.widget.move(QPoint(*snapped))
-        return snapped
+    def _widget_rect(self) -> placement.Rect:
+        return placement.Rect(self.widget.x(), self.widget.y(), *self._size())
 
     def _on_drag_finished(self) -> None:
-        name, rel = placement.to_saved(self._snap(), self._size(), screen_infos())
+        pos = (self.widget.x(), self.widget.y())
+        screen = placement.screen_for(pos, self._size(), screen_infos())
+        self.widget.move(QPoint(*placement.snap(pos, self._size(), screen.work)))
+        self._home = self._widget_rect()
+        self._save_position()
+
+    def _save_position(self) -> None:
+        pos = (self.widget.x(), self.widget.y())
+        name, rel = placement.to_saved(pos, self._size(), screen_infos())
         self._update_widget_settings(screen=name, pos=rel)
 
     def _watch_screen(self, screen: QScreen) -> None:

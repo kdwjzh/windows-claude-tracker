@@ -94,6 +94,28 @@ def keep_anchor(pos: Point, old: Size, new: Size, work: Rect) -> Point:
     return x, y
 
 
+def _relayout_axis(pos: int, old: int, new: int, start: int, length: int) -> int:
+    end = start + length
+    if pos - start <= theme.SNAP_THRESHOLD:
+        return pos
+    if end - (pos + old) <= theme.SNAP_THRESHOLD:
+        return pos + old - new
+    centered = pos + (old - new) // 2
+    return max(start + theme.SNAP_MARGIN, min(centered, end - new - theme.SNAP_MARGIN))
+
+
+def relayout(home: Rect, size: Size, work: Rect) -> Point:
+    """換版面後放哪裡：貼著邊緣的繼續貼著同一邊，其他對齊中心，放不下才往內推。
+
+    `home` 是使用者最後擺放的範圍，不是目前的範圍：長條比圓環寬很多，
+    每次都從目前位置算的話，來回切換會越跑越遠。
+    """
+    return (
+        _relayout_axis(home.x, home.w, size[0], work.x, work.w),
+        _relayout_axis(home.y, home.h, size[1], work.y, work.h),
+    )
+
+
 def screen_for(pos: Point, size: Size, screens: Sequence[ScreenInfo]) -> ScreenInfo:
     """小工具中心點所在的螢幕；都不在時用主螢幕。"""
     cx, cy = pos[0] + size[0] // 2, pos[1] + size[1] // 2
