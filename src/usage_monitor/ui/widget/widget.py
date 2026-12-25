@@ -20,6 +20,7 @@ from usage_monitor.ui.theme import Palette
 from usage_monitor.ui.viewmodel import ColumnVM, WidgetVM
 from usage_monitor.ui.widget import painter, placement, rings
 from usage_monitor.ui.widget.glass import GlassBackdrop, WindowGlass
+from usage_monitor.ui.widget.swap import Swap
 
 DRAG_START_PX = 3
 
@@ -72,6 +73,12 @@ class UsageWidget(QWidget):
         self._spin_timer = QTimer(self)
         self._spin_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._spin_timer.timeout.connect(self._turn)
+        self._swap: Swap | None = None
+        """換順序，各欄正在流到新的位置。"""
+        self._swap_ticked = 0.0
+        self._swap_timer = QTimer(self)
+        self._swap_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._swap_timer.timeout.connect(self._flow)
         self._layout = self._measure(vm)
         self._glass.set_radius(self._layout.radius)
         self._press: QPoint | None = None
@@ -95,8 +102,10 @@ class UsageWidget(QWidget):
         return self._vm
 
     def set_vm(self, vm: WidgetVM) -> None:
+        before = self._spans()
         self._vm = vm
         self._layout = self._measure(vm)
+        self._swap_columns(before)
         self._glass.set_radius(self._layout.radius)
         old, new = (self.width(), self.height()), (self._layout.width, self._layout.height)
         if old != new:
@@ -106,6 +115,47 @@ class UsageWidget(QWidget):
                 work = placement.Rect(g.x(), g.y(), g.width(), g.height())
                 x, y = placement.keep_anchor((self.x(), self.y()), old, new, work)
                 self.move(x, y)
+        self.update()
+
+    def _spans(self) -> dict[str, tuple[float, float]]:
+        """每一欄從哪裡到哪裡；直向的圓環是上下。"""
+        upright = self._rings and self._upright
+        return {
+            c.provider_id: (r.top(), r.top() + r.height())
+            if upright
+            else (r.left(), r.left() + r.width())
+            for c, r in zip(self._vm.columns, self._layout.columns, strict=True)
+        }
+
+    def _swap_columns(self, before: dict[str, tuple[float, float]]) -> None:
+        """同樣的服務換了順序：玻璃樣式讓各欄流過去；其他情況直接就位。"""
+        after = self._spans()
+        if before.keys() != after.keys() or not self._glass.active or not self.isVisible():
+            self._stop_swap()
+        elif self._swap is not None:
+            self._swap.retarget(after)
+        elif list(before) != list(after):
+            if self._rings:
+                m = theme.RING_METRICS
+                gap = m.upright_gap if self._upright else m.col_gap
+            else:
+                gap = theme.METRICS.col_gap
+            across = self._layout.width if self._rings and self._upright else self._layout.height
+            self._swap = Swap(before, after, across, gap)
+            self._swap_ticked = time.perf_counter()
+            self._swap_timer.start(max(4, int(1000 / max(self.screen().refreshRate(), 30))))
+
+    def _stop_swap(self) -> None:
+        self._swap = None
+        self._swap_timer.stop()
+
+    def _flow(self) -> None:
+        now = time.perf_counter()
+        # 儀表板重排卡片會卡住一下；照實際時間算的話，動畫會在卡住時就播完
+        passed = min(now - self._swap_ticked, theme.NAV_MAX_STEP)
+        self._swap_ticked = now
+        if self._swap is not None and not self._swap.step(passed):
+            self._stop_swap()
         self.update()
 
     def _measure(self, vm: WidgetVM) -> painter.Layout:
@@ -124,6 +174,7 @@ class UsageWidget(QWidget):
         self._rings = layout == "rings"
         self._upright = upright
         self._cancel_hover()
+        self._stop_swap()
         self.set_vm(self._vm)
 
     @property
@@ -224,6 +275,7 @@ class UsageWidget(QWidget):
     def hideEvent(self, event) -> None:  # noqa: N802
         super().hideEvent(event)
         self._glass.hidden()
+        self._stop_swap()
         self._mouse_over = False
         self._glow_fade.stop()
         self._glow = 0.0
@@ -251,6 +303,7 @@ class UsageWidget(QWidget):
             glass=self._glass.image,
             blurred=self._glass.blurred,
             glow=self._glow,
+            swap=self._swap,
         )
         p.end()
 

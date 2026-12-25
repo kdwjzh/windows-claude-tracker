@@ -192,6 +192,50 @@ def test_glass_glows_on_hover_and_brighter_while_dragging(widget: UsageWidget, q
 
 
 @pytest.mark.parametrize("on_glass", [True, False])
+@pytest.mark.parametrize(
+    ("layout", "upright"), [("bars", False), ("rings", False), ("rings", True)]
+)
+def test_columns_flow_to_their_new_order(
+    qtbot, monkeypatch, on_glass: bool, layout: str, upright: bool
+) -> None:
+    monkeypatch.setattr(widget_module, "GlassBackdrop", FakeBackdrop)
+    first, second = ("claude", "Claude"), ("codex", "Codex")
+    w = UsageWidget(build_widget_vm([first, second], {}, NOW), theme.DARK, 1.0, layout, upright)
+    qtbot.addWidget(w)
+    w.move(200, 200)
+    w.set_glass(on_glass)
+    w.show()
+    if on_glass:
+        backdrop_of(w).ready.emit(w.hwnd, glass_image(w))
+
+    def order(*columns: tuple[str, str]) -> None:
+        w.set_vm(build_widget_vm(list(columns), {}, NOW))
+
+    def picture() -> QImage:
+        return w.grab().toImage()
+
+    order(second, first)
+    assert (w._swap is not None) is on_glass  # pyright: ignore[reportPrivateUsage]
+    if on_glass:
+        moving = picture()
+        qtbot.waitUntil(lambda: w._swap is None)  # pyright: ignore[reportPrivateUsage]
+        assert picture() != moving
+    settled = picture()
+    order(second, first)  # 順序一樣：不動
+    assert w._swap is None  # pyright: ignore[reportPrivateUsage]
+    assert picture() == settled
+
+    order(first, second)
+    order(first)  # 流到一半關掉一個服務：直接就位
+    assert w._swap is None  # pyright: ignore[reportPrivateUsage]
+    order(first, second)
+    assert w._swap is None  # pyright: ignore[reportPrivateUsage]
+    order(second, first)
+    w.hide()
+    assert w._swap is None  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.parametrize("on_glass", [True, False])
 def test_empty_segments_show_the_glass_inside_an_edge(on_glass: bool) -> None:
     """2026-12-25：填黑色的話，暗背景上看不見、亮背景上又很突兀。"""
     usage = Usage(Window(True, 50, None, "5h"), Window(True, 0, None, "7d"), NOW)

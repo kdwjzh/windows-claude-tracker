@@ -647,8 +647,8 @@ class Controller(QObject):
         if self._updates is not None:
             self._updates.settings_changed()
         if self._dialog is not None:
-            # 重算用量頁很慢，只有換了監控對象才要算
-            self._dialog.refresh(services=settings.providers != previous.providers)
+            # 重算用量頁很慢，只有換了監控對象才要算；換順序只重排卡片
+            self._dialog.refresh(services=set(settings.providers) != set(previous.providers))
         if reshaped and new.pos is not None:
             self._save_position()  # 大小變了，存新位置
 

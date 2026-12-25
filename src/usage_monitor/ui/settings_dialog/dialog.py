@@ -548,7 +548,7 @@ class SettingsDialog(QWidget):
     def refresh(self, *, services: bool = True) -> None:
         """依目前設定與狀態更新所有控制項（不觸發寫入）。
 
-        `services=False`：監控對象沒變，不用重算用量頁（慢）。
+        `services=False`：監控對象沒變，不用重算用量頁（慢），只照順序重排卡片。
         """
         s = self._host.settings
         w = s.widget
@@ -607,6 +607,8 @@ class SettingsDialog(QWidget):
 
         if services:
             self.refresh_services()
+        else:
+            self._arrange_usage()
         self.refresh_update()
 
     def refresh_usage(self) -> None:
@@ -646,6 +648,10 @@ class SettingsDialog(QWidget):
         for pid in self._usage_queue:
             self._refresh_panel(pid)
         self._usage_queue = []
+        self._arrange_usage()
+        self._schedule_align()
+
+    def _arrange_usage(self) -> None:
         enabled = set(self._host.settings.providers)
         for pid, panel in self.usage_panels.items():
             panel.setVisible(pid in enabled)
@@ -654,7 +660,6 @@ class SettingsDialog(QWidget):
         for i, panel in enumerate(shown):
             panel.set_position(i, len(shown))
         self.usage_grid.set_cards([(p.provider_id, p) for p in shown])
-        self._schedule_align()
         self.usage_none.setVisible(not enabled)
 
     def _schedule_align(self) -> None:

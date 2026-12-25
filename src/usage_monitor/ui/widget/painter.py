@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache
 
@@ -11,6 +13,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPainte
 from usage_monitor.ui import theme
 from usage_monitor.ui.theme import GLASS_METRICS, METRICS, Metrics, Palette
 from usage_monitor.ui.viewmodel import ColumnVM, NoteKind, RowStyle, RowVM, WidgetVM
+from usage_monitor.ui.widget.swap import Swap
 
 
 def font(px: int, *, bold: bool = False) -> QFont:
@@ -165,6 +168,7 @@ def paint(
     glass: QImage | None = None,
     blurred: bool = False,
     glow: float = 0.0,
+    swap: Swap | None = None,
     m: Metrics = METRICS,
 ) -> None:
     lay = layout(vm, m)
@@ -184,12 +188,45 @@ def paint(
         m=m,
     )
     _paint_handle(p, vm.locked, palette, lay.height, m)
-    for i, (column, rect) in enumerate(zip(vm.columns, lay.columns, strict=True)):
-        if i:
-            x = rect.x() - m.col_gap / 2
-            p.setPen(QPen(_color(palette.divider), 1))
-            p.drawLine(QPointF(x, m.pad_t + 2), QPointF(x, lay.height - m.pad_b - 2))
-        _paint_column(p, column, rect, palette, m)
+    p.setOpacity(1 - swap.strength if swap else 1)
+    for rect in lay.columns[1:]:
+        x = rect.x() - m.col_gap / 2
+        p.setPen(QPen(_color(palette.divider), 1))
+        p.drawLine(QPointF(x, m.pad_t + 2), QPointF(x, lay.height - m.pad_b - 2))
+    p.setOpacity(1)
+    paint_drops(p, swap)
+    for column, rect in zip(vm.columns, lay.columns, strict=True):
+        with moved(p, rect, column.provider_id, swap):
+            _paint_column(p, column, rect, palette, m)
+
+
+def paint_drops(p: QPainter, swap: Swap | None, *, upright: bool = False) -> None:
+    """換順序時包著各欄的水滴。"""
+    if swap is None:
+        return
+    path, middle = QPainterPath(), swap.height / 2
+    for piece in swap.pieces():
+        points = [(x, middle - h) for x, h in piece] + [(x, middle + h) for x, h in piece[::-1]]
+        path.addPolygon([QPointF(y, x) if upright else QPointF(x, y) for x, y in points])
+        path.closeSubpath()
+    p.fillPath(path, _color("#ffffff", theme.SWAP_FILL * swap.strength))
+    paint_glow(p, path, theme.SWAP_GLOW * swap.strength, theme.SWAP_GLOW_SIZE)
+
+
+@contextmanager
+def moved(
+    p: QPainter, rect: QRect, provider_id: str, swap: Swap | None, *, upright: bool = False
+) -> Iterator[None]:
+    """換順序時，這一欄畫在它現在流到的地方。"""
+    p.save()
+    if swap is not None:
+        move, c = swap.move(provider_id), QRectF(rect).center()
+        by = QPointF(move.along, move.across)
+        p.translate(c + (by.transposed() if upright else by))
+        p.scale(move.scale, move.scale)
+        p.translate(-c)
+    yield
+    p.restore()
 
 
 def rounded(r: QRectF, radius: float) -> QPainterPath:

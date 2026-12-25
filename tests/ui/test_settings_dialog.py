@@ -588,6 +588,12 @@ def test_settings_do_not_recount_usage_while_it_is_hidden(setup, qtbot, monkeypa
     monkeypatch.setattr(dialog_module, "USAGE_IDLE_MS", 80)
     store.update(lambda s: replace(s, interval_minutes=30))
     assert counted == []  # 跟用量無關
+    store.update(lambda s: replace(s, providers=("claude", "codex")))
+    counted.clear()
+    store.update(lambda s: replace(s, providers=("codex", "claude")))
+    assert counted == []  # 換順序只重排卡片，不然小工具交換的動畫會停住
+    assert _card_order(dialog) == ["codex", "claude"]
+    store.update(lambda s: replace(s, providers=("claude", "codex")))
     dialog.nav.setCurrentRow(1)
     controller.set_provider_enabled("codex", False)
     controller.set_provider_enabled("codex", True)

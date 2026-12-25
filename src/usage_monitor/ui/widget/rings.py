@@ -16,7 +16,16 @@ from usage_monitor.platform import paths
 from usage_monitor.ui import theme
 from usage_monitor.ui.theme import RING_METRICS, Palette, RingMetrics
 from usage_monitor.ui.viewmodel import ColumnVM, RowStyle, WidgetVM
-from usage_monitor.ui.widget.painter import Layout, draw_text, font, paint_lock, paint_panel
+from usage_monitor.ui.widget.painter import (
+    Layout,
+    draw_text,
+    font,
+    moved,
+    paint_drops,
+    paint_lock,
+    paint_panel,
+)
+from usage_monitor.ui.widget.swap import Swap
 
 CENTER = Qt.AlignmentFlag.AlignCenter
 TOP = 90 * 16
@@ -75,6 +84,7 @@ def paint(
     glow: float = 0.0,
     spin: Mapping[str, tuple[float, float]] | None = None,
     upright: bool = False,
+    swap: Swap | None = None,
     m: RingMetrics = RING_METRICS,
 ) -> None:
     """`spin`：provider id → 外圈、內圈轉到幾度（剛拿到新資料時會轉）。"""
@@ -101,8 +111,11 @@ def paint(
         else QPointF(m.grip_pad_l + half, lay.height / 2)
     )
     _paint_grip(p, vm.locked, palette, grip, m)
+    paint_drops(p, swap, upright=upright)
     for column, rect in zip(vm.columns, lay.columns, strict=True):
-        _paint_ring(p, column, rect, palette, (spin or {}).get(column.provider_id, (0.0, 0.0)), m)
+        turn = (spin or {}).get(column.provider_id, (0.0, 0.0))
+        with moved(p, rect, column.provider_id, swap, upright=upright):
+            _paint_ring(p, column, rect, palette, turn, m)
 
 
 def _paint_grip(
