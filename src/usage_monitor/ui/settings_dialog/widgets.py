@@ -13,6 +13,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QApplication,
     QComboBox,
     QHBoxLayout,
     QLabel,
@@ -25,7 +26,12 @@ from PySide6.QtWidgets import (
 from usage_monitor.core.i18n import Lang, t
 from usage_monitor.ui import theme
 from usage_monitor.ui.settings_dialog.flow import Flow
-from usage_monitor.ui.settings_dialog.glass_panes import glass_pane, paint_glass, paint_switch
+from usage_monitor.ui.settings_dialog.glass_panes import (
+    WINDOW_FLAG,
+    glass_pane,
+    paint_glass,
+    paint_switch,
+)
 from usage_monitor.ui.theme import DialogPalette
 
 
@@ -38,6 +44,16 @@ class ComboBox(QComboBox):
 
     def wheelEvent(self, e: QWheelEvent) -> None:  # noqa: N802 - Qt 的介面
         e.ignore()
+
+    def showPopup(self) -> None:  # noqa: N802 - Qt 的介面
+        """玻璃樣式有自己的動畫；Qt 的捲動動畫會先秀出一條空的框。"""
+        effect = Qt.UIEffect.UI_AnimateCombo
+        animate = QApplication.isEffectEnabled(effect)
+        QApplication.setEffectEnabled(effect, animate and not self.window().property(WINDOW_FLAG))
+        try:
+            super().showPopup()
+        finally:
+            QApplication.setEffectEnabled(effect, animate)
 
 
 class NavList(QListWidget):
@@ -86,7 +102,7 @@ class NavList(QListWidget):
 class ToggleSwitch(QAbstractButton):
     """圓角開關：開＝填滿強調色、圓點在右；關＝外框、圓點在左。
 
-    玻璃樣式時是一條玻璃軌道，圓點是一滴會流過去的亮玻璃。
+    玻璃樣式見 paint_switch。
     """
 
     def __init__(self, palette: DialogPalette, parent: QWidget | None = None) -> None:
@@ -94,14 +110,16 @@ class ToggleSwitch(QAbstractButton):
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._palette = palette
-        self._flow = Flow(self, theme.SWITCH_SLIDE_MS, 1.0, sideways=True)
+        self._flow = Flow(self, sideways=True, pour=theme.SWITCH_POUR)
 
     def set_palette(self, palette: DialogPalette) -> None:
         self._palette = palette
+        self.updateGeometry()
         self.update()
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt 的命名
-        return QSize(40, 20)
+        glass = self._palette == theme.DIALOG_GLASS
+        return QSize(*theme.SWITCH_SIZE) if glass else QSize(40, 20)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         pal = self._palette

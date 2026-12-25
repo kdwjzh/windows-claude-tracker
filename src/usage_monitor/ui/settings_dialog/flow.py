@@ -7,13 +7,13 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Hashable, Iterable
+from collections.abc import Callable, Hashable, Iterable
 
 from PySide6.QtCore import QObject, QRectF, Qt, QTimer
 from PySide6.QtWidgets import QWidget
 
 from usage_monitor.ui import theme
-from usage_monitor.ui.widget.liquid import SETTLE, Edges, pour_step, slide_at
+from usage_monitor.ui.widget.liquid import SETTLE, Edges, Pour, pour_step, slide_at
 
 
 class Flow(QObject):
@@ -24,11 +24,11 @@ class Flow(QObject):
         settle: float = SETTLE,
         *,
         sideways: bool = False,
-        pour: bool = False,
+        pour: Pour | None = None,
         view: QWidget | None = None,
     ) -> None:
         """`view`：動的時候要重畫的元件（預設 `owner`）；`sideways`：左右流動，不然就是上下。
-        `pour`：左右流動時像水一樣倒過去（liquid.pour_step），不看 `ms`、`settle`。
+        `pour`：像水一樣倒過去（liquid.pour_step），不看 `ms`、`settle`。
 
         `owner` 要是我們自己建立的元件：Qt 自己建立的（下拉清單的視窗、viewport），Python 這邊的
         物件會被回收，掛在它下面的東西屬性會全部不見（2026-12-25 實測）。
@@ -37,7 +37,7 @@ class Flow(QObject):
         self._view = view or owner
         self._ms = ms
         self._settle = settle
-        self._sideways = sideways or pour
+        self._sideways = sideways
         self._pour = pour
         self._speed: Edges = (0, 0)
         self.neck = 0.0
@@ -50,6 +50,7 @@ class Flow(QObject):
         """正在流動：從哪裡開始；None＝停著。"""
         self._end: Edges = (0, 0)
         self._progress = 0.0
+        self._done: Callable[[], None] | None = None
         self._lit: set[Hashable] = set()
         self._glow: dict[Hashable, float] = {}
         self._ticked = 0.0
@@ -62,6 +63,13 @@ class Flow(QObject):
         self._key = None
         self._glow.clear()
         self._lit.clear()
+
+    def follow(self, key: Hashable, target: QRectF) -> tuple[QRectF, float]:
+        """滑鼠停著的淡玻璃：(畫在哪裡, 多亮)。看不見時先移過去再亮，不從舊的地方流過來。"""
+        glow = self.glow("near")
+        if not glow:
+            self._key = None
+        return self.place(key, target), glow
 
     def place(self, key: Hashable, target: QRectF) -> QRectF:
         """選取的是 `key`、應該在 `target`：回傳現在要畫在哪裡。"""
@@ -82,6 +90,18 @@ class Flow(QObject):
             return QRectF(first, target.top() + thin, last - first, target.height() - 2 * thin)
         thin = self._squeeze
         return QRectF(target.left() + thin, first, target.width() - 2 * thin, last - first)
+
+    def run(self, done: Callable[[], None]) -> None:
+        """只要一個從 0 到 1 的進度，跑完呼叫 `done`。"""
+        self._done, self._progress = done, 0.0
+        self._start()
+
+    def stop(self) -> None:
+        self._done = None
+
+    @property
+    def progress(self) -> float:
+        return self._progress
 
     @property
     def flowing(self) -> bool:
@@ -110,8 +130,18 @@ class Flow(QObject):
         # 換頁時新的一頁第一次畫要 0.1 秒以上；照實際時間算的話，動畫會在卡住時就播完
         passed = min(now - self._ticked, theme.NAV_MAX_STEP) * 1000
         self._ticked = now
-        if self._from is not None and self._pour:
-            self.now, self._speed = pour_step(self.now, self._speed, self._end, passed / 1000)
+        if self._done is not None:
+            self._progress = min(1.0, self._progress + passed / self._ms)
+            if self._progress >= 1:
+                done, self._done = self._done, None
+                done()
+        elif self._from is not None and self._pour:
+            self.now, self._speed = pour_step(
+                self.now, self._speed, self._end, passed / 1000, self._pour
+            )
+            if not self._sideways:  # 拉長就變細；左右流動的由 pour_outline 決定形狀
+                longer = self.now[1] - self.now[0] - (self._end[1] - self._end[0])
+                self._squeeze = min(8.0, max(0.0, longer * 0.15))
             if self.now == self._end:
                 self._from = None
         elif self._from is not None:
@@ -129,8 +159,10 @@ class Flow(QObject):
                 self._glow[key] = min(1.0, glow)
             else:
                 self._glow.pop(key, None)
-        if self._from is None and all(
-            key in self._lit and glow >= 1 for key, glow in self._glow.items()
+        if (
+            self._from is None
+            and self._done is None
+            and all(key in self._lit and glow >= 1 for key, glow in self._glow.items())
         ):
             self._timer.stop()
         self._view.update()

@@ -17,6 +17,7 @@ pytest.importorskip("pytestqt")
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent, QWheelEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QWidget
 from shiboken6 import isValid
 
@@ -415,11 +416,11 @@ def test_glass_list_shows_the_item_under_the_mouse(setup, qtbot, monkeypatch) ->
     drawn: list[tuple[int, float]] = []
     real = glass_panes.paint_glass
 
-    def spy(p, r, strength=1.0, radius=0.0, base=None) -> None:
+    def spy(p, r, strength=1.0, radius=0.0, base=None, path=None) -> None:
         if p.device() is combo.view().viewport():
             row = combo.view().indexAt(r.center().toPoint()).row()
             drawn.append((row, strength))
-        real(p, r, strength, radius, base)
+        real(p, r, strength, radius, base, path)
 
     monkeypatch.setattr(glass_panes, "paint_glass", spy)
     combo.showPopup()
@@ -449,6 +450,60 @@ def test_glass_list_shows_the_item_under_the_mouse(setup, qtbot, monkeypatch) ->
     combo.hidePopup()
 
 
+def test_glass_lists_drip_from_their_button(setup, qtbot, monkeypatch) -> None:
+    """清單像水滴從按鈕流下來、關掉時收回去；流的時候就能選，Qt 自己的動畫不出現。"""
+    dialog = glass_dialog(setup, monkeypatch)
+    dialog.nav.setCurrentRow(1)
+    combo = dialog.interval
+    effect = Qt.UIEffect.UI_AnimateCombo
+    before = QApplication.isEffectEnabled(effect)
+    popup = combo.findChild(glass_panes._Popup)  # pyright: ignore[reportPrivateUsage]
+    assert popup is not None
+    window = combo.view().window()
+
+    def widths() -> list[int]:
+        """上、中、下三處各有多寬不是透明的。"""
+        image = window.grab().toImage()
+        rows = (4, image.height() // 2, image.height() - 5)
+        return [
+            sum(image.pixelColor(x, y).alpha() > 200 for x in range(image.width())) for y in rows
+        ]
+
+    combo.showPopup()
+    assert QApplication.isEffectEnabled(effect) == before
+    assert popup.growing
+    seen: list[list[int]] = []
+    while popup.growing:
+        assert len(seen) < 400
+        seen.append(widths())
+        qtbot.wait(5)
+    assert any(top and not bottom for top, _, bottom in seen)  # 還沒流到底
+    assert any(0 < top < middle - 10 for top, middle, _ in seen)  # 連著按鈕的地方比較細
+    assert min(widths()) > window.width() - 20
+
+    leaving = popup._leaving  # pyright: ignore[reportPrivateUsage]
+    row = combo.findText(combo.itemText(0))
+    spot = combo.view().visualRect(combo.model().index(row, 0)).center()
+    QTest.mouseMove(combo.view().viewport(), spot)
+    qtbot.wait(QApplication.doubleClickInterval())  # Qt 剛打開時不理會點擊
+    QTest.mouseClick(combo.view().viewport(), Qt.MouseButton.LeftButton, pos=spot)
+    assert not window.isVisible() and combo.currentIndex() == row
+    assert leaving.isVisible() and leaving.geometry() == window.geometry()
+    combo.showPopup()  # 還在收就再打開
+    assert not leaving.isVisible() and popup.growing
+    combo.hidePopup()
+    assert not leaving.isVisible()  # 還沒流完就關掉：直接消失
+
+    menu, more = next((p.order_menu, p.more) for p in dialog.usage_panels.values())
+    dialog.nav.setCurrentRow(0)
+    drip = menu.findChild(glass_panes._Popup)  # pyright: ignore[reportPrivateUsage]
+    assert drip is not None
+    menu.popup(more.mapToGlobal(more.rect().bottomLeft()))
+    assert drip.growing
+    qtbot.waitUntil(lambda: not drip.growing)
+    menu.hide()
+
+
 def test_glass_switch_and_buttons_flow(setup, qtbot, monkeypatch) -> None:
     dialog = glass_dialog(setup, monkeypatch)
     dialog.nav.setCurrentRow(1)
@@ -459,7 +514,7 @@ def test_glass_switch_and_buttons_flow(setup, qtbot, monkeypatch) -> None:
     switch.click()
     seen: list[float] = []
 
-    on = switch.width() - 1 - 2.5 - (flow.now[1] - flow.now[0])
+    on = switch.width() - off - (flow.now[1] - flow.now[0])
     while not seen or seen[-1] != pytest.approx(on):
         assert len(seen) < 400
         qtbot.wait(5)
@@ -504,7 +559,7 @@ def test_glass_confirmation(setup, monkeypatch, answer: str, acrylic: bool) -> N
     assert (corners[0] < 255) is acrylic  # 做不到壓克力時要不透明，不然是全黑
 
 
-def test_glass_popup_blurs_or_stays_opaque(setup, monkeypatch) -> None:
+def test_glass_popup_blurs_or_stays_opaque(setup, qtbot, monkeypatch) -> None:
     controller, store, _ = setup
     monkeypatch.setattr(dialog_module.blur, "enable_titled", lambda hwnd: True)
     blurs: list[bool] = [True]
@@ -518,18 +573,26 @@ def test_glass_popup_blurs_or_stays_opaque(setup, monkeypatch) -> None:
     alpha: list[float] = []
     real = glass_panes.paint_glass
 
-    def spy(p, r, strength=1.0, radius=0.0, base=None) -> None:
+    def spy(p, r, strength=1.0, radius=0.0, base=None, path=None) -> None:
         if strength == theme.PANE_POPUP and radius == glass_panes.POPUP_RADIUS:
             alpha.append(QColor(base).alphaF())
-        real(p, r, strength, radius, base)
+        real(p, r, strength, radius, base, path)
 
     monkeypatch.setattr(glass_panes, "paint_glass", spy)
     for value in (True, False):
         blurs[0] = value
         alpha.clear()
         dialog.interval.showPopup()
-        popup.grab()
-        assert (alpha[-1] < 1) is value
+
+        def drawn() -> float:
+            popup.grab()
+            return alpha[-1] if alpha else 1.0
+
+        if value:  # 流完才慢慢變透
+            qtbot.waitUntil(lambda: drawn() < 1)
+        else:
+            qtbot.wait(theme.POPUP_GROW_MS + 200)
+            assert drawn() == 1
         dialog.interval.hidePopup()
 
 

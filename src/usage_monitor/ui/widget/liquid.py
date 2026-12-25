@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from usage_monitor.ui import theme
@@ -92,7 +93,13 @@ def shape_at(g: Growth, progress: float) -> Shape:
     return Shape(card, neck, thin, merge, 1 - _smooth(_part(progress, 0.2, 0.75)))
 
 
-def pour_step(now: Edges, speed: Edges, end: Edges, seconds: float) -> tuple[Edges, Edges]:
+Pour = tuple[float, float, float]
+"""前緣多快、後緣多快、後緣的回彈（theme.POUR）。"""
+
+
+def pour_step(
+    now: Edges, speed: Edges, end: Edges, seconds: float, pour: Pour = theme.POUR
+) -> tuple[Edges, Edges]:
     """儀表板選取的玻璃倒進旁邊那一格：過了 `seconds` 之後的 (左右緣, 速度)。
 
     兩緣各用一條彈簧追 `end`，前緣緊、後緣鬆，中間自然拉長；每一刻只看現在的位置和速度，
@@ -103,8 +110,8 @@ def pour_step(now: Edges, speed: Edges, end: Edges, seconds: float) -> tuple[Edg
     speeds: list[float] = []
     for i in (0, 1):
         front = (i == 1) == right
-        pull = theme.POUR_FRONT if front else theme.POUR_BACK
-        damp = 2 * pull * (1.0 if front else theme.POUR_BOUNCE)
+        pull = pour[0] if front else pour[1]
+        damp = 2 * pull * (1.0 if front else pour[2])
         x, v = now[i], speed[i]
         for _ in range(8):  # 一格可能長達 20 毫秒，分小步才穩定
             v += (pull * pull * (end[i] - x) - damp * v) * seconds / 8
@@ -132,14 +139,44 @@ def pour_outline(
         return half * (1 - theme.POUR_NECK * pinch * near)
 
     round_ = radius + (half - radius) * pinch  # 流動時兩頭更圓，像水滴
-    left, right = min(round_, body(first)), min(round_, body(last))
+    return _outline(first, last, round_, round_, body)
+
+
+def drip_outline(
+    progress: float, width: float, length: float, radius: float
+) -> list[tuple[float, float]]:
+    """下拉清單像水滴從按鈕流下來：從按鈕那端開始的 (離按鈕多遠, 離中線多寬)，左右對稱。
+
+    先冒出一滴，邊往下流邊變寬，連著按鈕的細頸最後才撐開；`progress` 1 是長好的清單。
+    """
+    front = max(length * (1 - (1 - _part(progress, 0, 0.85)) ** 3), min(length, 2.0))
+    half = width / 2 * (0.45 + 0.55 * _smooth(_part(progress, 0, 0.7)))
+    pinch = drip_neck(progress)
+
+    def body(y: float) -> float:
+        return half * (1 - 0.6 * pinch * math.exp(-((y / (0.32 * length)) ** 2)))
+
+    drop = radius + (half * 0.8 - radius) * (1 - _smooth(_part(progress, 0.25, 0.95)))
+    return _outline(0, front, min(radius, front / 2), min(drop, front / 2), body)
+
+
+def drip_neck(progress: float) -> float:
+    """細頸還有多細：1＝剛冒出來，0＝撐開了。"""
+    return 1 - _smooth(_part(progress, 0.2, 0.9))
+
+
+def _outline(
+    first: float, last: float, start_r: float, end_r: float, body: Callable[[float], float]
+) -> list[tuple[float, float]]:
+    """兩頭有圓角的長條，中間每一處離中線多高由 `body` 決定。"""
+    left, right = min(start_r, body(first)), min(end_r, body(last))
     points: list[tuple[float, float]] = []
     turns = [math.pi / 2 * i / 12 for i in range(13)]
     for a in turns:
         x = first + left * (1 - math.cos(a))
         points.append((x, body(x) - left * (1 - math.sin(a))))
     start, stop = first + left, last - right
-    steps = max(1, round((stop - start) / 4))
+    steps = max(16, round((stop - start) / 4))
     points += [(x, body(x)) for x in (start + (stop - start) * i / steps for i in range(1, steps))]
     for a in reversed(turns):
         x = last - right * (1 - math.cos(a))

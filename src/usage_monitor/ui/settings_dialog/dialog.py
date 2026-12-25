@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QHBoxLayout,
     QLabel,
-    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -664,8 +663,10 @@ class SettingsDialog(QWidget):
         glass = palette == theme.DIALOG_GLASS
         self.setProperty(WINDOW_FLAG, glass)
         if glass:
-            for popup in (*self.findChildren(ComboBox), *self.findChildren(QMenu)):
+            for popup in self.findChildren(ComboBox):
                 glass_popup(popup)
+            for panel in self.usage_panels.values():
+                glass_popup(panel.order_menu, panel.more)
         self.setStyleSheet(stylesheet(palette, self._lang) + sheet)
         self.nav.set_palette(palette)
         for s in self._switches:
