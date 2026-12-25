@@ -150,8 +150,8 @@ class GlassRenderer:
             QOpenGLTexture.Filter.LinearMipMapLinear, QOpenGLTexture.Filter.Linear
         )
         texture.setWrapMode(QOpenGLTexture.WrapMode.ClampToEdge)
-        # 矮的視窗（圓環版）邊緣要薄一點，不然亮邊會碰到字
-        thin = min(1.0, m.bezel_part * height / scale / m.bezel)
+        # 矮或窄的視窗（圓環版）邊緣要薄一點，不然亮邊會碰到字
+        thin = min(1.0, m.bezel_part * min(width, height) / scale / m.bezel)
         gl, program = self._context.functions(), self._program
         self._target.bind()
         gl.glViewport(0, 0, width, height)

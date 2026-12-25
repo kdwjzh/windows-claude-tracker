@@ -6,12 +6,15 @@ from usage_monitor.ui.widget.placement import (
     Rect,
     ScreenInfo,
     default_position,
+    is_upright,
     keep_anchor,
     relayout,
     restore,
     screen_for,
     snap,
     to_saved,
+    touches,
+    turn,
 )
 
 SIZE = (500, 70)
@@ -125,3 +128,39 @@ def test_relayout_keeps_the_right_bottom_corner() -> None:
     work = PRIMARY.work
     home = Rect(work.right - 128, work.bottom - 48, 120, 40)
     assert relayout(home, (400, 60), work) == (work.right - 408, work.bottom - 68)
+
+
+RIGHT = PRIMARY.work.right - 128
+BOTTOM = PRIMARY.work.bottom - 48
+
+
+@pytest.mark.parametrize(
+    ("x", "y", "expected"),
+    [
+        (8, 400, True),
+        (RIGHT, 400, True),
+        (600, 8, False),
+        (600, BOTTOM, False),
+        (600, 400, False),
+        (8, 8, None),
+        (8, BOTTOM, None),
+        (RIGHT, 8, None),
+        (RIGHT, BOTTOM, None),
+    ],
+)
+@pytest.mark.parametrize("current", [True, False])
+def test_rings_stand_up_at_the_sides(x: int, y: int, expected: bool | None, current: bool) -> None:
+    """None＝角落：維持原本的方向。"""
+    result = is_upright(Rect(x, y, 120, 40), PRIMARY.work, current)
+    assert result is (current if expected is None else expected)
+
+
+@pytest.mark.parametrize("x", [8, 21, 700, PRIMARY.work.right - 61, PRIMARY.work.right - 48])
+@pytest.mark.parametrize("y", [8, 60, 400, PRIMARY.work.bottom - 126])
+def test_turning_stays_on_screen_and_does_not_flip_back(x: int, y: int) -> None:
+    work, tall, wide = PRIMARY.work, (40, 118), (121, 40)
+    for old, new in ((tall, wide), (wide, tall)):
+        rect = Rect(min(x, work.right - 8 - old[0]), y, *old)
+        turned = Rect(*turn(rect, new, work), *new)
+        assert work.contains(turned)
+        assert touches(turned, work)[0] == touches(rect, work)[0]

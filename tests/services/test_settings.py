@@ -43,6 +43,7 @@ def test_defaults_match_spec() -> None:
             "theme": "system",
             "glass": False,
             "layout": "bars",
+            "upright": False,
         },
         "update_check": {
             "enabled": True,  # CLAUDE.md §7 第 9 題：預設開啟

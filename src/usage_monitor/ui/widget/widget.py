@@ -29,11 +29,17 @@ class UsageWidget(QWidget):
     menu_requested = Signal(QPoint)
     drag_finished = Signal()
     spin_finished = Signal()
-    hover_column = Signal(object, QRect)
-    """(ColumnVM | None, 該欄的全域範圍)：滑鼠停留 0.5 秒後送出；離開時送出 None。"""
+    hover_column = Signal(object, QRect, bool)
+    """(ColumnVM | None, 該欄的全域範圍, 懸停卡要不要放旁邊)：滑鼠停留 0.5 秒後送出；
+    離開時送出 None。"""
 
     def __init__(
-        self, vm: WidgetVM, palette: Palette, opacity: float = 0.9, layout: str = "bars"
+        self,
+        vm: WidgetVM,
+        palette: Palette,
+        opacity: float = 0.9,
+        layout: str = "bars",
+        upright: bool = False,
     ) -> None:
         super().__init__(
             None,
@@ -59,6 +65,7 @@ class UsageWidget(QWidget):
         self._glow_fade.setDuration(theme.GLOW_FADE_MS)
         self._glow_fade.valueChanged.connect(self._set_glow)
         self._rings = layout == "rings"
+        self._upright = upright
         self._spin: dict[str, tuple[float, float]] = {}
         """provider id → 外圈、內圈轉到幾度。"""
         self._spin_started: float | None = None
@@ -98,14 +105,20 @@ class UsageWidget(QWidget):
         self.update()
 
     def _measure(self, vm: WidgetVM) -> painter.Layout:
-        return rings.layout(vm) if self._rings else painter.layout(vm)
+        return rings.layout(vm, upright=self._upright) if self._rings else painter.layout(vm)
 
     def switching(self) -> AbstractContextManager[None]:
         """換版面（大小、位置）時包起來，中間的畫面才不會被看到。"""
         return self._glass.switching()
 
-    def set_layout(self, layout: str) -> None:
+    @property
+    def upright(self) -> bool:
+        """圓環版是不是直向；長條版不受影響，只先記著。"""
+        return self._upright
+
+    def set_layout(self, layout: str, upright: bool = False) -> None:
         self._rings = layout == "rings"
+        self._upright = upright
         self._cancel_hover()
         self.set_vm(self._vm)
 
@@ -215,7 +228,11 @@ class UsageWidget(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         p = QPainter(self)
         palette = theme.GLASS if self._glass.active else self._palette
-        paint = partial(rings.paint, spin=self._spin) if self._rings else painter.paint
+        paint = (
+            partial(rings.paint, spin=self._spin, upright=self._upright)
+            if self._rings
+            else painter.paint
+        )
         paint(
             p,
             self._vm,
@@ -298,11 +315,16 @@ class UsageWidget(QWidget):
             return
         column: ColumnVM = self._vm.columns[self._hover_index]
         rect = self._layout.columns[self._hover_index]
+        if self._rings and self._upright:
+            self.hover_column.emit(
+                column, QRect(self.mapToGlobal(rect.topLeft()), rect.size()), True
+            )
+            return
         top_left = self.mapToGlobal(QPoint(rect.x() - 12, 0))
-        self.hover_column.emit(column, QRect(top_left, self.size()))
+        self.hover_column.emit(column, QRect(top_left, self.size()), False)
 
     def _cancel_hover(self) -> None:
         self._hover_timer.stop()
         if self._hover_index is not None:
             self._hover_index = None
-            self.hover_column.emit(None, QRect())
+            self.hover_column.emit(None, QRect(), False)

@@ -204,13 +204,19 @@ class RingMetrics:
     grip_w: int = 6
     grip_dot: float = 2.4
     grip_pad_r: int = 12
+    upright_w: int = 40
+    """直向（貼著螢幕左右邊緣）的寬度，跟橫向的高度一樣。"""
+    upright_grip_t: int = 14
+    upright_grip_b: int = 7
+    upright_gap: int = 2
+    upright_end: int = 9
 
 
 RING_METRICS = RingMetrics()
 RING_TURNS = 2
 RING_SPIN_MS = 2400
 RING_SPIN_STEP_MS = 300
-"""所有圓環同時開始轉，每往右一欄多轉這麼久，速度才會各不相同（維護者選的）。"""
+"""所有圓環同時開始轉，每往右（直向是往下）一欄多轉這麼久，速度才會各不相同（維護者選的）。"""
 RING_INNER_SPIN = 0.8
 """內圈轉完的時間是外圈的幾倍：比外圈快一點（維護者選的）。"""
 """拿到新資料時，內圈弧線轉完 RING_TURNS 圈的時間；不一直轉，才不會分心又耗電。"""

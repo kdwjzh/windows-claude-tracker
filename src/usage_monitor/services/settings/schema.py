@@ -40,6 +40,8 @@ class WidgetSettings:
     """玻璃背景（ADR 0013）：會持續讀取小工具後面的螢幕畫面，所以預設關閉。"""
     layout: str = "bars"
     """小工具版面："bars"（長條）、"rings"（圓環，ADR 0014）。"""
+    upright: bool = False
+    """圓環版是不是直向：依位置自動決定，記著是因為在角落要維持原本的方向。"""
 
 
 @dataclass(frozen=True)
@@ -183,6 +185,7 @@ def _widget_from_dict(raw: object, warnings: list[str]) -> WidgetSettings:
         theme=r.text("theme", default.theme, THEMES),
         glass=r.boolean("glass", default.glass),
         layout=r.text("layout", default.layout, LAYOUTS),
+        upright=r.boolean("upright", default.upright),
     )
 
 

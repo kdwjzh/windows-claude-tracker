@@ -116,6 +116,30 @@ def relayout(home: Rect, size: Size, work: Rect) -> Point:
     )
 
 
+def touches(rect: Rect, work: Rect) -> tuple[bool, bool]:
+    """(貼著左或右緣, 貼著上或下緣)。"""
+    t = theme.SNAP_THRESHOLD
+    return (
+        rect.x - work.x <= t or work.right - rect.right <= t,
+        rect.y - work.y <= t or work.bottom - rect.bottom <= t,
+    )
+
+
+def is_upright(rect: Rect, work: Rect, current: bool) -> bool:
+    """圓環版要不要直向：貼著左右邊緣就直向，其他橫向；角落兩邊都貼著，維持原本的方向。"""
+    side, end = touches(rect, work)
+    return current if side and end else side
+
+
+def turn(rect: Rect, size: Size, work: Rect) -> Point:
+    """換方向後放哪裡：左右固定離螢幕邊緣近的那一側，上下對齊中心。
+
+    左右不能也對齊中心：直向從邊緣拖出來一點點，換成橫向會被推回邊緣。
+    """
+    x, _ = keep_anchor((rect.x, rect.y), (rect.w, rect.h), size, work)
+    return x, _relayout_axis(rect.y, rect.h, size[1], work.y, work.h)
+
+
 def screen_for(pos: Point, size: Size, screens: Sequence[ScreenInfo]) -> ScreenInfo:
     """小工具中心點所在的螢幕；都不在時用主螢幕。"""
     cx, cy = pos[0] + size[0] // 2, pos[1] + size[1] // 2

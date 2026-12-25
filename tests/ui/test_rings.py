@@ -22,8 +22,10 @@ from usage_monitor.services.settings.store import SettingsStore
 from usage_monitor.services.state_store import StateStore
 from usage_monitor.ui import theme
 from usage_monitor.ui.controller import Controller
+from usage_monitor.ui.hovercard import HoverCard
 from usage_monitor.ui.viewmodel import build_widget_vm
 from usage_monitor.ui.widget import painter, rings
+from usage_monitor.ui.widget.widget import UsageWidget
 
 pytestmark = pytest.mark.qt
 
@@ -325,3 +327,101 @@ def test_stale_ring_does_not_turn() -> None:
         return image
 
     assert image(0) == image(180)
+
+
+@pytest.mark.usefixtures("qapp")
+@pytest.mark.parametrize("locked", [True, False])
+def test_upright_rings_fit_and_look_the_same(locked: bool) -> None:
+    vm = build_widget_vm(CATALOG, {"claude": state(60, 30)}, NOW, locked=locked)
+    lay = rings.layout(vm, upright=True)
+    assert lay.width < lay.height
+    first, second = lay.columns
+    assert first.bottom() < second.y()
+    assert QRect(0, 0, lay.width, lay.height).contains(second)
+
+    def ring(upright: bool) -> QImage:
+        size = rings.layout(vm, upright=upright)
+        image = QImage(size.width, size.height, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(QColor(0, 0, 0, 0))
+        p = QPainter(image)
+        rings.paint(p, vm, theme.DARK, upright=upright)
+        p.end()
+        column = size.columns[0]
+        x = column.x() + (column.width() - M.size) // 2
+        return image.copy(x, column.y() + M.pad_t, M.size, M.size + M.text_gap + M.text_h)
+
+    assert ring(True) == ring(False)
+
+
+def drag_to(controller: Controller, x: int, y: int) -> None:
+    controller.widget.move(x, y)
+    controller.widget.drag_finished.emit()
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_rings_stand_up_at_the_side_and_lie_down_elsewhere(setup, side: str) -> None:
+    controller, store, _ = setup
+    switch(store, "rings")
+    widget = controller.widget
+    screen = widget.screen().availableGeometry()
+    wide = widget.size()
+
+    def edge() -> int:
+        return screen.x() if side == "left" else screen.right() + 1 - widget.width()
+
+    drag_to(controller, edge(), 300)
+    assert widget.width() < widget.height()
+    assert store.current.widget.upright
+    gap = widget.x() - screen.x() if side == "left" else screen.right() - widget.geometry().right()
+    assert gap == theme.SNAP_MARGIN
+
+    drag_to(controller, edge(), 0)  # 角落：維持直向
+    assert widget.width() < widget.height()
+    drag_to(controller, 350, 300)
+    assert widget.size() == wide
+    assert not store.current.widget.upright
+    drag_to(controller, edge(), 0)  # 角落：維持橫向
+    assert widget.size() == wide
+
+    drag_to(controller, edge(), 300)
+    controller.reset_position()  # 回到預設：右下角、橫向
+    assert widget.size() == wide
+    assert not store.current.widget.upright
+
+
+def test_bars_never_stand_up_but_rings_do_when_switched_at_the_side(setup) -> None:
+    controller, store, _ = setup
+    widget = controller.widget
+    wide = widget.size()
+    drag_to(controller, 0, 300)
+    assert widget.size() == wide
+    switch(store, "rings")
+    assert widget.width() < widget.height()
+    assert widget.x() == widget.screen().availableGeometry().x() + theme.SNAP_MARGIN
+    switch(store, "bars")
+    assert widget.size() == wide
+
+
+def test_direction_is_restored_after_a_restart(setup) -> None:
+    controller, store, _ = setup
+    switch(store, "rings")
+    drag_to(controller, 0, 300)
+    saved = store.current.widget
+    widget = UsageWidget(controller.widget.vm, theme.DARK, 1.0, saved.layout, saved.upright)
+    assert widget.size() == controller.widget.size()
+    widget.deleteLater()
+
+
+@pytest.mark.usefixtures("qapp")
+@pytest.mark.parametrize("x", [8, 1872])
+@pytest.mark.parametrize("y", [8, 500, 1000])
+def test_card_is_beside_an_upright_widget(x: int, y: int) -> None:
+    area = QRect(0, 0, 1920, 1040)
+    anchor = QRect(x, y, 40, 40)
+    card = HoverCard(theme.DARK)
+    card.show_for(build_widget_vm(CATALOG, {}, NOW).columns[0].hover, anchor, area, beside=True)
+    assert area.contains(card.geometry())
+    assert not card.geometry().intersects(anchor)
+    assert (card.x() > x) == (x == 8)  # 朝螢幕中間
+    card.hide()
+    card.deleteLater()

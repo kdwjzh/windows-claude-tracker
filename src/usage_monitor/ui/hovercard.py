@@ -60,8 +60,13 @@ class HoverCard(QWidget):
         super().moveEvent(event)
         self._glass.moved()
 
-    def show_for(self, vm: HoverVM, anchor: QRect, screen_area: QRect) -> None:
-        """在 anchor（小工具上的那一欄，全域座標）上方顯示；上方放不下就放下方。"""
+    def show_for(
+        self, vm: HoverVM, anchor: QRect, screen_area: QRect, beside: bool = False
+    ) -> None:
+        """在 anchor（小工具上的那一欄，全域座標）上方顯示；上方放不下就放下方。
+
+        `beside`：小工具是直向的，改放在旁邊、朝螢幕中間的那一側。
+        """
         self._vm = vm
         size = self._measure(vm)
         self.setFixedSize(size[0], size[1])
@@ -69,6 +74,11 @@ class HoverCard(QWidget):
         y = anchor.y() - size[1] - GAP
         if y < screen_area.top():
             y = anchor.bottom() + GAP
+        if beside:
+            left_half = anchor.center().x() < screen_area.center().x()
+            x = anchor.right() + GAP if left_half else anchor.x() - size[0] - GAP
+            y = anchor.center().y() - size[1] // 2
+            y = max(screen_area.top(), min(y, screen_area.bottom() - size[1]))
         self.move(QPoint(x, y))
         self.show()
         self.update()

@@ -41,8 +41,17 @@ def logo(provider_id: str, dark: bool, px: int) -> QImage | None:
     return None
 
 
-def layout(vm: WidgetVM, m: RingMetrics = RING_METRICS) -> Layout:
+def layout(vm: WidgetVM, *, upright: bool = False, m: RingMetrics = RING_METRICS) -> Layout:
+    """`upright`：直向，由上往下排；每一欄跟橫向一樣高，圓環置中。"""
     height = m.pad_t + m.size + m.text_gap + m.text_h + m.pad_b
+    if upright:
+        top = m.upright_grip_t + m.grip_w + m.upright_grip_b
+        step = height + m.upright_gap
+        columns = tuple(
+            QRect(0, top + i * step, m.upright_w, height) for i in range(len(vm.columns))
+        )
+        bottom = columns[-1].y() + height if columns else top
+        return Layout(m.upright_w, bottom + m.upright_end, columns, radius=m.upright_w / 2)
     x = m.grip_pad_l + m.grip_w + m.grip_pad_r
     rects: list[QRect] = []
     for i in range(len(vm.columns)):
@@ -64,10 +73,11 @@ def paint(
     blurred: bool = False,
     glow: float = 0.0,
     spin: Mapping[str, tuple[float, float]] | None = None,
+    upright: bool = False,
     m: RingMetrics = RING_METRICS,
 ) -> None:
     """`spin`：provider id → 外圈、內圈轉到幾度（剛拿到新資料時會轉）。"""
-    lay = layout(vm, m)
+    lay = layout(vm, upright=upright, m=m)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
     paint_panel(
@@ -83,13 +93,21 @@ def paint(
         radius=lay.radius,
         glow_size=m.glow_size,
     )
-    _paint_grip(p, vm.locked, palette, lay.height, m)
+    half = m.grip_w / 2
+    grip = (
+        QPointF(lay.width / 2, m.upright_grip_t + half)
+        if upright
+        else QPointF(m.grip_pad_l + half, lay.height / 2)
+    )
+    _paint_grip(p, vm.locked, palette, grip, m)
     for column, rect in zip(vm.columns, lay.columns, strict=True):
         _paint_ring(p, column, rect, palette, (spin or {}).get(column.provider_id, (0.0, 0.0)), m)
 
 
-def _paint_grip(p: QPainter, locked: bool, palette: Palette, height: int, m: RingMetrics) -> None:
-    cx, cy = m.grip_pad_l + m.grip_w / 2, height / 2
+def _paint_grip(
+    p: QPainter, locked: bool, palette: Palette, center: QPointF, m: RingMetrics
+) -> None:
+    cx, cy = center.x(), center.y()
     if locked:
         paint_lock(p, cx, cy + 3, palette)
         return
@@ -126,7 +144,8 @@ def _paint_ring(
     p.setBrush(Qt.BrushStyle.NoBrush)
 
     half = m.ring_w / 2
-    outer = QRectF(rect.x(), m.pad_t, m.size, m.size).adjusted(half, half, -half, -half)
+    x, y = rect.x() + (rect.width() - m.size) / 2, rect.y() + m.pad_t
+    outer = QRectF(x, y, m.size, m.size).adjusted(half, half, -half, -half)
     if failed:
         track = QColor(palette.seg_error)
     elif palette.seg_edge > 0:  # 玻璃：跟長條版的空格子一樣透出後面，不填深色
@@ -167,7 +186,7 @@ def _paint_ring(
         draw_text(p, outer, ring.letter, letter_color, palette, CENTER)
 
     p.setFont(font(m.text_px, bold=True))
-    text_rect = QRectF(rect.x() - 4, m.pad_t + m.size + m.text_gap, rect.width() + 8, m.text_h)
+    text_rect = QRectF(x - 4, y + m.size + m.text_gap, m.size + 8, m.text_h)
     text, color = (ring.text, palette.text_dim if dim else palette.text)
     if failed:
         text, color = "!", palette.error_mark

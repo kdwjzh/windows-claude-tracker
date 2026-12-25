@@ -177,7 +177,11 @@ class Controller(QObject):
 
         palette = self._palette()
         self.widget = UsageWidget(
-            self._widget_vm(), palette, self.opacity, self._settings.widget.layout
+            self._widget_vm(),
+            palette,
+            self.opacity,
+            self._settings.widget.layout,
+            self._settings.widget.upright,
         )
         self.card = HoverCard(palette)
         self._set_glass(self._settings.widget.glass)
@@ -299,8 +303,10 @@ class Controller(QObject):
         self._update_widget_settings(opacity=opacity)
 
     def reset_position(self) -> None:
-        self._update_widget_settings(screen=None, pos=None)
-        self._place()
+        self._update_widget_settings(screen=None, pos=None, upright=False)
+        with self.widget.switching():
+            self.widget.set_layout(self._settings.widget.layout, upright=False)
+            self._place()
 
     def set_widget_visible(self, visible: bool) -> None:
         if visible and self._fs_active:
@@ -605,14 +611,15 @@ class Controller(QObject):
         if new.layout != old.layout:
             # 先整個換好並畫出來，再做其他事；不然會看到縮小的視窗裡還是舊畫面
             home = self._home or self._widget_rect()
+            screen = placement.screen_for((home.x, home.y), (home.w, home.h), screen_infos())
+            upright = self.widget.upright
+            if new.layout == "rings":
+                upright = placement.is_upright(home, screen.work, upright)
             with self.widget.switching():
-                self.widget.set_layout(new.layout)
+                self.widget.set_layout(new.layout, upright)
                 if new.pos is None:
                     self._place()
                 else:
-                    screen = placement.screen_for(
-                        (home.x, home.y), (home.w, home.h), screen_infos()
-                    )
                     self.widget.move(QPoint(*placement.relayout(home, self._size(), screen.work)))
                     self._home = home
         if new.glass != old.glass:
@@ -736,12 +743,12 @@ class Controller(QObject):
         self.card.hide()
         self.widget_menu.popup(pos)
 
-    def _on_hover(self, column: ColumnVM | None, anchor: QRect) -> None:
+    def _on_hover(self, column: ColumnVM | None, anchor: QRect, beside: bool = False) -> None:
         if column is None:
             self.card.hide()
             return
         screen = QGuiApplication.screenAt(anchor.center()) or QGuiApplication.primaryScreen()
-        self.card.show_for(column.hover, anchor, screen.availableGeometry())
+        self.card.show_for(column.hover, anchor, screen.availableGeometry(), beside)
 
     # ---------------------------------------------------------------- 位置
 
@@ -761,13 +768,19 @@ class Controller(QObject):
         pos = (self.widget.x(), self.widget.y())
         screen = placement.screen_for(pos, self._size(), screen_infos())
         self.widget.move(QPoint(*placement.snap(pos, self._size(), screen.work)))
+        rect, layout = self._widget_rect(), self._settings.widget.layout
+        upright = placement.is_upright(rect, screen.work, self.widget.upright)
+        if layout == "rings" and upright != self.widget.upright:
+            with self.widget.switching():
+                self.widget.set_layout(layout, upright)
+                self.widget.move(QPoint(*placement.turn(rect, self._size(), screen.work)))
         self._home = self._widget_rect()
         self._save_position()
 
     def _save_position(self) -> None:
         pos = (self.widget.x(), self.widget.y())
         name, rel = placement.to_saved(pos, self._size(), screen_infos())
-        self._update_widget_settings(screen=name, pos=rel)
+        self._update_widget_settings(screen=name, pos=rel, upright=self.widget.upright)
 
     def _watch_screen(self, screen: QScreen) -> None:
         screen.availableGeometryChanged.connect(lambda _g: self._on_screens_changed())
