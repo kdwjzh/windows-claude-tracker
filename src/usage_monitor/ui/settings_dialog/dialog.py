@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QHBoxLayout,
     QLabel,
-    QListWidget,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -46,6 +45,7 @@ from usage_monitor.ui.settings_dialog.widgets import (
     ComboBox,
     HotkeyButton,
     LabeledSwitch,
+    NavList,
     SettingCard,
     section_label,
 )
@@ -143,7 +143,7 @@ class SettingsDialog(QWidget):
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self._switches: list[LabeledSwitch] = []
 
-        self.nav = QListWidget()
+        self.nav = NavList(self._palette)
         self.nav.setObjectName("nav")
         self.nav.setFixedWidth(190)
         self.nav.addItems(
@@ -641,6 +641,7 @@ class SettingsDialog(QWidget):
             )
         self._palette = palette
         self.setStyleSheet(stylesheet(palette, self._lang) + sheet)
+        self.nav.set_palette(palette)
         for s in self._switches:
             s.set_palette(palette)
         for sample in self.layout_samples.values():

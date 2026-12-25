@@ -32,7 +32,8 @@ from usage_monitor.ui.controller import Controller
 from usage_monitor.ui.settings_dialog import dialog as dialog_module
 from usage_monitor.ui.settings_dialog.dialog import THEME_CHOICES, SettingsDialog
 from usage_monitor.ui.settings_dialog.layout_sample import LayoutSample
-from usage_monitor.ui.settings_dialog.widgets import hotkey_text
+from usage_monitor.ui.settings_dialog.style import stylesheet
+from usage_monitor.ui.settings_dialog.widgets import NavList, hotkey_text
 from usage_monitor.ui.widget.menu import build_tray_menu
 
 pytestmark = pytest.mark.qt
@@ -307,6 +308,53 @@ def test_glass_dashboard_text_is_readable_on_white() -> None:
         for text in texts:
             ratio = (luminance(QColor(text)) + 0.05) / (luminance(back) + 0.05)
             assert ratio >= 4.5, (back.name(), text, round(ratio, 2))
+
+
+@pytest.mark.usefixtures("qapp")
+def test_glass_nav_text_is_readable_and_pill_slides(qtbot, monkeypatch) -> None:
+    glass = theme.DIALOG_GLASS
+    back = over(glass.window, QColor("#929292"))  # 最亮的情況，見上一個測試
+    window = QWidget()
+    window.setObjectName("settingsRoot")
+    window.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+    sheet = stylesheet(glass, Lang.ZH_TW).replace(glass.window, back.name())
+    window.setStyleSheet(sheet)
+    nav = NavList(glass)
+    nav.setParent(window)
+    nav.setObjectName("nav")
+    nav.addItems(["", "", ""])  # 不寫字，只看背景；沒有字型時連空白都會畫成方框
+    qtbot.addWidget(window)
+    window.setGeometry(300, 300, 190, 300)  # 離開虛擬滑鼠的位置 (0, 0)，不然第一項是滑鼠停著的樣子
+    nav.resize(190, 300)
+    nav.setCurrentRow(0)
+    window.show()
+
+    def brightest(row: int) -> float:
+        rect = nav.visualItemRect(nav.item(row)).adjusted(14, 14, -14, -14)
+        image = window.grab().toImage()
+        return max(
+            luminance(image.pixelColor(x, y))
+            for x in range(rect.left(), rect.right())
+            for y in range(rect.top(), rect.bottom())
+        )
+
+    plain = luminance(back)
+    selected = brightest(0)
+    assert selected > plain + 0.005
+    assert brightest(1) == pytest.approx(plain, abs=0.002)
+    assert (luminance(QColor(glass.text)) + 0.05) / (selected + 0.05) >= 4.5
+
+    nav.setCurrentRow(2)
+    first, last = nav._pill(0).top(), nav._pill(2).top()  # pyright: ignore[reportPrivateUsage]
+    qtbot.waitUntil(lambda: first < nav._top < last)  # pyright: ignore[reportPrivateUsage]
+    qtbot.waitUntil(lambda: nav._top == last)  # pyright: ignore[reportPrivateUsage]
+    assert brightest(0) == pytest.approx(plain, abs=0.002)
+    assert brightest(2) > plain + 0.005
+
+    nav.set_palette(theme.DIALOG_DARK)  # 一般樣式照舊由樣式表畫
+    window.setStyleSheet(stylesheet(theme.DIALOG_DARK, Lang.ZH_TW))
+    middle = nav.visualItemRect(nav.item(2)).center()
+    assert window.grab().toImage().pixelColor(middle).name() == theme.DIALOG_DARK.nav_selected
 
 
 def test_theme_change_restyles(setup) -> None:

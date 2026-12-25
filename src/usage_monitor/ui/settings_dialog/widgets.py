@@ -2,19 +2,31 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QKeyEvent, QPainter, QPaintEvent, QWheelEvent
+from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QVariantAnimation, Signal
+from PySide6.QtGui import (
+    QColor,
+    QCursor,
+    QKeyEvent,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QPen,
+    QWheelEvent,
+)
 from PySide6.QtWidgets import (
     QAbstractButton,
     QComboBox,
     QHBoxLayout,
     QLabel,
+    QListWidget,
     QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
 from usage_monitor.core.i18n import Lang, t
+from usage_monitor.ui import theme
 from usage_monitor.ui.theme import DialogPalette
 
 
@@ -27,6 +39,86 @@ class ComboBox(QComboBox):
 
     def wheelEvent(self, e: QWheelEvent) -> None:  # noqa: N802 - Qt 的介面
         e.ignore()
+
+
+def _white(alpha: float) -> QColor:
+    return QColor.fromRgbF(1, 1, 1, min(1.0, alpha))
+
+
+def _paint_glass_pill(p: QPainter, r: QRectF, strength: float) -> None:
+    """一塊玻璃：中間透、上下緣反光、左邊的亮邊往右淡掉。"""
+    radius = theme.NAV_GLASS_RADIUS
+    path = QPainterPath()
+    path.addRoundedRect(r, radius, radius)
+    fill = QLinearGradient(r.topLeft(), r.bottomLeft())
+    for at, alpha in theme.NAV_GLASS_FILL:
+        fill.setColorAt(at, _white(alpha * strength))
+    p.fillPath(path, fill)
+
+    def rim(alpha: float) -> QLinearGradient:
+        g = QLinearGradient(r.topLeft(), r.topRight())
+        g.setColorAt(0, _white(alpha * strength))
+        g.setColorAt(0.45, _white(alpha * strength * 0.55))
+        g.setColorAt(1, _white(alpha * strength * 0.25))
+        return g
+
+    p.save()
+    p.setClipPath(path)
+    for width in (8, 5, 3):  # 亮邊往內暈開；線有一半在外面，被裁掉
+        p.strokePath(path, QPen(rim(0.10), width))
+    p.restore()
+    p.strokePath(path, QPen(rim(theme.NAV_GLASS_RIM), 1.2))
+
+
+class NavList(QListWidget):
+    """側邊欄；玻璃樣式時，選取的那一項是一塊會滑過去的玻璃，其他時候照樣式表畫。"""
+
+    def __init__(self, palette: DialogPalette) -> None:
+        super().__init__()
+        self._glass = palette == theme.DIALOG_GLASS
+        self._top = 0.0
+        self._slide = QVariantAnimation(self)
+        self._slide.setDuration(theme.NAV_SLIDE_MS)
+        self._slide.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._slide.valueChanged.connect(self._move_to)
+        self.currentRowChanged.connect(self._select)
+        self.setMouseTracking(True)
+
+    def set_palette(self, palette: DialogPalette) -> None:
+        self._glass = palette == theme.DIALOG_GLASS
+        self.viewport().update()
+
+    def _pill(self, row: int) -> QRectF:
+        # 樣式表的 margin 是上下 2px；左右留 1px 給亮邊
+        return QRectF(self.visualItemRect(self.item(row))).adjusted(1, 3, -1, -3)
+
+    def _move_to(self, top: float) -> None:
+        self._top = top
+        self.viewport().update()
+
+    def _select(self, row: int) -> None:
+        self._slide.stop()
+        if row < 0 or not self._glass or not self.isVisible():
+            return  # 沒有動畫時，畫的時候直接用選取那一項的位置
+        self._slide.setStartValue(self._top)
+        self._slide.setEndValue(self._pill(row).top())
+        self._slide.start()
+
+    def paintEvent(self, e: QPaintEvent) -> None:  # noqa: N802 - Qt 的介面
+        row = self.currentRow()
+        if self._glass and row >= 0:
+            p = QPainter(self.viewport())
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            selected = self._pill(row)
+            if self._slide.state() is not QVariantAnimation.State.Running:
+                self._top = selected.top()
+            selected.moveTop(self._top)
+            hovered = self.indexAt(self.viewport().mapFromGlobal(QCursor.pos())).row()
+            if self.viewport().underMouse() and hovered not in (-1, row):
+                _paint_glass_pill(p, self._pill(hovered), theme.NAV_GLASS_HOVER)
+            _paint_glass_pill(p, selected, 1.0)
+            p.end()
+        super().paintEvent(e)
 
 
 class ToggleSwitch(QAbstractButton):

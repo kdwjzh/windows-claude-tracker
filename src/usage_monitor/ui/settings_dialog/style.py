@@ -6,6 +6,7 @@ from usage_monitor.core.i18n import Lang
 from usage_monitor.ui.theme import (
     DIALOG_FONT_FAMILIES_ZH,
     DIALOG_FONT_WEIGHT,
+    DIALOG_GLASS,
     FONT_FAMILIES,
     DialogPalette,
 )
@@ -18,6 +19,9 @@ def font_families(lang: Lang) -> list[str]:
 def stylesheet(p: DialogPalette, lang: Lang) -> str:
     families = ", ".join(f'"{f}"' for f in font_families(lang))
     bold = DIALOG_FONT_WEIGHT
+    # 玻璃樣式的選取由 widgets.NavList 畫
+    nav = "transparent" if p == DIALOG_GLASS else p.nav_selected
+    nav_bar = "transparent" if p == DIALOG_GLASS else p.accent
     return f"""
     QWidget#settingsRoot {{ background: {p.window}; }}
     QWidget {{
@@ -36,9 +40,9 @@ def stylesheet(p: DialogPalette, lang: Lang) -> str:
         border-left: 3px solid transparent;
     }}
     QListWidget#nav::item:selected {{
-        background: {p.nav_selected}; color: {p.text}; border-left: 3px solid {p.accent};
+        background: {nav}; color: {p.text}; border-left: 3px solid {nav_bar};
     }}
-    QListWidget#nav::item:hover:!selected {{ background: {p.nav_selected}; }}
+    QListWidget#nav::item:hover:!selected {{ background: {nav}; }}
 
     QScrollArea {{ background: transparent; border: none; }}
     QWidget#page {{ background: transparent; }}
