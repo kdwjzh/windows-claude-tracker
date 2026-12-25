@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- A new refresh interval takes effect at once, counted from the last update; before, the app first waited for the old interval to pass, so changing 5 minutes to 1 minute seemed to do nothing
 - The hover card has one fixed place and width: centered above the widget (pushed inward at a screen edge), instead of moving right with the service under the mouse
 
 ## [2.5.0] - 2026-12-25

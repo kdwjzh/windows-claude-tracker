@@ -344,6 +344,40 @@ def test_set_interval_applies_to_next_schedule() -> None:
     assert h.tick() == 600
 
 
+def test_new_interval_replaces_the_one_already_waiting() -> None:
+    """2026-12-25 bug：5 分鐘改成 1 分鐘，還是要等舊的 5 分鐘到了才更新。"""
+    p = FakeProvider("claude", [usage()])
+    h = Harness(p)
+    h.tick()
+    h.clock.advance(20)
+    h.scheduler.set_interval(1)
+    assert h.tick() == 40  # 從上一次更新算起 1 分鐘
+    assert p.poll_count == 1
+    h.clock.advance(40)
+    h.tick()
+    assert p.poll_count == 2
+
+    h.scheduler.set_interval(5)
+    assert h.tick() == 300
+    h.clock.advance(120)
+    h.scheduler.set_interval(1)
+    assert h.tick() == 10  # 早就超過了：馬上更新
+    h.scheduler.set_interval(1)  # 改別的設定也會呼叫，不能一直往後延
+    h.clock.advance(10)
+    h.tick()
+    assert p.poll_count == 3
+
+
+def test_new_interval_keeps_backoff_and_auth_pause() -> None:
+    broken = FakeProvider("claude", [PollError(ErrKind.TRANSIENT, "x")])
+    signed_out = FakeProvider("codex", [PollError(ErrKind.AUTH, "x")])
+    h = Harness(broken, signed_out)
+    assert h.tick() == 30
+    h.scheduler.set_interval(1)
+    assert h.tick() == 30
+    assert (broken.poll_count, signed_out.poll_count) == (1, 1)
+
+
 # ---------------------------------------------------------------- 執行緒
 
 

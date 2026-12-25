@@ -40,6 +40,8 @@ class _Slot:
     paused_until: datetime | None = None
     """認證錯誤帶 retry_after 時（例如 Claude Free 方案）：到這個時間也會再試一次。"""
     last_usage: Usage | None = field(default=None)
+    started: datetime | None = None
+    """上一次更新成功的那一輪什麼時候開始；失敗或暫停時是 None。"""
 
 
 def backoff_seconds(retries: int, interval: float, retry_after: float | None) -> float:
@@ -84,6 +86,7 @@ class Scheduler:
         self._interval = interval_minutes * 60
         self._lock = threading.Lock()
         self._force = False
+        self._interval_changed = False
         self._pending: list[Provider] | None = None
         """set_providers 傳進來、還沒套用的服務清單（下一次 tick 開頭套用）。"""
         self._wake = threading.Event()
@@ -97,9 +100,11 @@ class Scheduler:
         return self._interval
 
     def set_interval(self, minutes: float) -> None:
-        """改輪詢間隔；已排好的下一次不變，之後的輪詢套用新值。"""
-        self._interval = minutes * 60
-        self._wake.set()
+        """改輪詢間隔；已排好的下一次也從上一次更新重新算（下一次 tick 開頭套用）。"""
+        if minutes * 60 != self._interval:
+            self._interval = minutes * 60
+            self._interval_changed = True
+            self._wake.set()
 
     def set_providers(self, providers: Sequence[Provider]) -> None:
         """更換要輪詢的服務（設定視窗開關服務時呼叫）。
@@ -118,6 +123,17 @@ class Scheduler:
         now = self._clock.now()
         self._slots = [existing.get(p.id) or _Slot(p, next_due=now) for p in pending]
         log.info("輪詢的服務：%s", [p.id for p in pending] or "（無）")
+
+    def _apply_interval(self) -> None:
+        changed, self._interval_changed = self._interval_changed, False
+        if not changed:
+            return
+        now = self._clock.now()
+        for slot in self._slots:
+            if slot.last_usage is not None and slot.started is not None:
+                slot.next_due = next_after_success(
+                    slot.last_usage, now, self._interval, slot.started
+                )
 
     def refresh_now(self) -> None:
         """立即更新所有服務（包括因認證錯誤暫停的服務）。"""
@@ -142,6 +158,7 @@ class Scheduler:
         """輪詢所有到期的服務，回傳下一次需要醒來的時間。"""
         with self._lock:
             self._apply_pending()
+            self._apply_interval()
             force, self._force = self._force, False
             started = self._clock.now()
             for slot in self._slots:
@@ -184,6 +201,7 @@ class Scheduler:
         now = self._clock.now()
         slot.retries = 0
         slot.last_usage = usage
+        slot.started = started
         slot.next_due = next_after_success(usage, now, self._interval, started)
         self._publish(slot, error=None)
         log.debug("%s 更新成功，下次 %s", slot.provider.id, slot.next_due.isoformat())
@@ -191,6 +209,7 @@ class Scheduler:
     def _on_error(self, slot: _Slot, error: PollError) -> None:
         now = self._clock.now()
         provider = slot.provider
+        slot.started = None
         if error.kind is ErrKind.AUTH:
             slot.retries = 0
             slot.paused_signature = self._signature(provider)

@@ -154,6 +154,7 @@ Other rules:
 - Auth errors raise a system notification **once**; the flag resets when the error clears
 - On failure, keep the last data and mark it `stale`
 - The next poll is counted from the start of the round, not from when each service answered: otherwise the services drift apart, and the rings turn once for each of them instead of together (added 2026-12-25)
+- A changed interval also moves the poll that is already scheduled, counted from the start of the last successful round (retries after an error and auth pauses keep their own times); waiting for the old one first looked as if automatic updates didn't work (found in real testing, 2026-12-25)
 - When the short or long window's `resets_at` is near (`Usage.scoped` windows don't count), schedule another poll at `resets_at + 10 seconds`
 - Countdown text is redrawn every 60 seconds without calling the API
 - **Sleep and resume** (added 2026-11-04): on `WM_POWERBROADCAST` / `PBT_APMRESUMEAUTOMATIC` (`platform/power.py`) the UI redraws and polls immediately; as a fallback that doesn't depend on Windows messages (Modern Standby may not send one), the polling thread never waits longer than 60 seconds before comparing wall-clock time with each service's next due time
