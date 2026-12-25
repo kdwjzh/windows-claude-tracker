@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-25
+
+Adds two optional looks for the widget: a small ring layout with one ring per service, lying down or standing upright at the side of the screen, and a glass style. Bars and the normal style stay the default. The widget no longer covers other menus. From v2.0.0, use Settings → About → "Update now".
+
 ### Added
 
 - Ring layout for the widget: click its sample under Settings → Appearance → "Widget layout"; "Bars" stays the default. Each service is a ring with its logo in a small pill-shaped panel: the outer ring and the percentage are the 5-hour usage, the thin arc inside is the 7-day usage. The rings turn yellow at 70% and red at 90%; hover a ring for the reset times. The rings turn twice together when new data arrives. The panel can also stand upright: drag it past the left or right edge of the screen and hold it there for a moment (past the top or bottom edge lays it down again), or pick "Ring direction" in its right-click menu or under Settings → Appearance. Works with both interface styles and both themes (ADR 0014)
@@ -394,7 +398,8 @@ First public release. The app works the same as 0.11.2; this version marks the m
 - `pre-commit`: ruff, gitleaks
 - ADRs 0001–0003
 
-[Unreleased]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.4.0...HEAD
+[Unreleased]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.2.0...v2.3.0
