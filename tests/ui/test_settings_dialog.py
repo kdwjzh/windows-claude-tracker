@@ -9,6 +9,7 @@ import gc
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from itertools import combinations
 from pathlib import Path
 
 import pytest
@@ -22,7 +23,6 @@ from PySide6.QtCore import (
     QPointF,
     QRect,
     QRectF,
-    QSizeF,
     Qt,
     QTimer,
     Signal,
@@ -1451,10 +1451,8 @@ def flowing(dialog: SettingsDialog) -> CardFlow | None:
 @pytest.mark.parametrize("width", [400, 800])
 @pytest.mark.parametrize("scroll", [0, 700])
 @pytest.mark.parametrize("order", ["bacd", "dabc", "bcda", "acbd"])
-def test_cards_slide_sideways_to_their_new_order(
-    qtbot, order: str, scroll: int, width: int
-) -> None:
-    """2026-12-26：縮小、鼓起來的卡片像一顆球；改成大小不變、只左右滑動。"""
+def test_cards_pass_each_other_in_sight(qtbot, order: str, scroll: int, width: int) -> None:
+    """2026-12-26：卡片比視窗高。錯身要在看得到的地方，內容不能疊在一起，畫面不能空掉。"""
     area = QScrollArea()
     qtbot.addWidget(area)
     area.setWidgetResizable(True)
@@ -1478,25 +1476,34 @@ def test_cards_slide_sideways_to_their_new_order(
     assert flow is not None
     flow._timer.stop()  # pyright: ignore[reportPrivateUsage]
     view = QRectF(0, scroll, width, 500)
-    start = {(pid, r.toRect().topLeft().toTuple()) for pid, r in flow.drawn()}
-    for pid, place in before.items():  # 從原本的位置開始
-        assert (pid, place.topLeft().toTuple()) in start or not view.intersects(place)
-    rows = {place.y() for place in before.values()}
-    last, frames = grid.places(), 0
+    for pid, drop in flow.drops.items():  # 看得到的部分從原本的位置、原本的大小開始
+        seen = QRectF(before[pid]).intersected(view)
+        assert drop.rect().intersected(view) == seen
+    last = {pid: drop.rect().center() for pid, drop in flow.drops.items()}
+    frames = 0
     while not flow.finished:
-        seen = [r.intersected(view) for _, r in flow.drawn()]
-        assert sum(r.width() * r.height() for r in seen) > 0.25 * width * 500, frames  # 不會空掉
-        for pid, r in flow.drawn():
-            assert r.size() == QSizeF(cards[pid].size())  # 不變形
-            assert round(r.y()) in rows  # 只左右移動
+        rects = {pid: drop.rect() for pid, drop in flow.drops.items()}
+        shown = flow.shown()
+        for p, q in combinations(rects, 2):
+            both = rects[p].intersected(rects[q])
+            if both.width() * both.height() > 0.35 * rects[p].width() * rects[p].height():
+                assert shown[p] + shown[q] < 1.11, (frames, p, q)  # 一張淡出、另一張才淡入
+        if len(rects) == 2 and not flow._still:  # pyright: ignore  # 只有兩張：完全不用淡掉
+            assert min(shown.values()) > 0.7, frames
+        assert any(
+            r.intersected(view).height() > 60 and r.intersected(view).width() > 60
+            for r in rects.values()
+        ) or not rects, frames  # fmt: skip
         flow.grab()
         flow.advance(1 / 60)
         frames += 1
-        assert frames < 120
-        for pid, place in grid.places().items():
-            assert abs(place.x() - last[pid].x()) < 90, (frames, pid)  # 不會瞬間跳過去
-        last = grid.places()
-    assert frames > 20
+        assert frames < 200
+        for pid, drop in flow.drops.items():
+            now = drop.rect().center()
+            assert (now - last[pid]).manhattanLength() < 110, (frames, pid)  # 不會瞬間跳過去
+            last[pid] = now
+    if any(before[pid] != cards[pid].geometry() for pid in flow.drops):
+        assert frames > 20
     assert grid.places() == {pid: cards[pid].geometry() for pid in order}
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
     assert screen.geometry().isValid()  # 刪掉動畫元件不能連 QScreen 一起失效
@@ -1550,10 +1557,16 @@ def test_cards_that_stay_look_the_same_while_others_move(
             break
         for pid in stay:
             now = look(cards[pid])
+            # 被經過的卡片蓋住的地方不算
+            passing = [
+                d.rect().adjusted(-3, -3, 3, 3).translated(-cards[pid].pos())
+                for d in flow.drops.values()
+            ]
             spots = [
                 (now.pixelColor(x, y), looks[pid].pixelColor(x, y))
                 for x in range(4, now.width() - 4, 9)
                 for y in range(4, now.height() - 4, 9)
+                if not any(r.contains(QPointF(x, y) / ratio) for r in passing)
             ]
             off = max(
                 abs(getattr(a, part)() - getattr(b, part)())

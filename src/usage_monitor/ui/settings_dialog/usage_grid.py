@@ -59,13 +59,15 @@ class UsageGrid(QWidget):
             self.laid_out.emit()
 
     def places(self) -> dict[str, QRect]:
-        """每張卡片現在看起來在哪裡（正在滑動的話，是滑到一半的位置），依順序。"""
-        if self._flow is not None and not self._flow.finished:
-            return self._flow.places()
-        return {pid: card.geometry() for pid, card in self._cards}
+        """每張卡片現在看起來在哪裡（正在流動的話，是流到一半的位置），依順序。"""
+        flow = self._flow if self._flow is not None and not self._flow.finished else None
+        return {
+            pid: flow.drops[pid].rect().toRect() if flow and pid in flow.drops else card.geometry()
+            for pid, card in self._cards
+        }
 
     def flow_from(self, before: dict[str, QRect], background: QColor) -> None:
-        """換了順序、卡片也已經就位：從 `before`（換之前的 places）滑過來。"""
+        """換了順序、卡片也已經就位：從 `before`（換之前的 places）流過來。"""
         cards = dict(self._cards)
         if self.isVisible() and list(before) != list(cards) and before.keys() == cards.keys():
             going, self._going = self._going, None
@@ -74,10 +76,7 @@ class UsageGrid(QWidget):
                 port = area.viewport()
                 view &= QRect(self.mapFrom(port.window(), port.mapTo(port.window(), QPoint())),
                               port.size())  # fmt: skip
-            host = (area.widget() if area else None) or self  # 整頁寬，卡片才能滑到邊緣
-            self._flow = CardFlow(
-                host, self, self.columns, self._cards, before, background, view, going
-            )
+            self._flow = CardFlow(self, self._cards, before, background, view, going)
             if area is not None:  # 只演看得到的部分：捲動了就直接就位
                 area.verticalScrollBar().valueChanged.connect(self._flow.stop)
 
