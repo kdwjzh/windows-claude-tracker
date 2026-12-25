@@ -112,14 +112,14 @@ def test_switching_layout_keeps_the_default_corner(setup, qtbot) -> None:
     qtbot.waitUntil(lambda: widget.geometry() == before)
 
 
-def test_new_data_turns_the_arc_once(setup, qtbot) -> None:
+def test_new_data_turns_the_arc_twice(setup, qtbot) -> None:
     controller, store, states = setup
     switch(store, "rings")
     qtbot.waitUntil(lambda: controller.widget.height() == rings.layout(controller.widget.vm).height)
     spin = controller.widget._spin  # pyright: ignore[reportPrivateUsage]
     states.update(state(36, 18))
-    qtbot.waitUntil(lambda: 0 < spin.get("claude", 0) < 360)
-    qtbot.waitUntil(lambda: spin["claude"] == 360)
+    qtbot.waitUntil(lambda: 0 < spin.get("claude", 0) < 720)
+    qtbot.waitUntil(lambda: spin["claude"] == 720)
 
 
 def test_arc_follows_the_screen_refresh_rate(setup, qtbot, monkeypatch) -> None:

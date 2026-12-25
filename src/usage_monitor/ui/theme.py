@@ -203,8 +203,9 @@ class RingMetrics:
 
 
 RING_METRICS = RingMetrics()
-RING_SPIN_MS = 1400
-"""拿到新資料時，內圈弧線轉一圈的時間；不一直轉，才不會分心又耗電。"""
+RING_TURNS = 2
+RING_SPIN_MS = 2400
+"""拿到新資料時，內圈弧線轉完 RING_TURNS 圈的時間；不一直轉，才不會分心又耗電。"""
 
 
 @dataclass(frozen=True)

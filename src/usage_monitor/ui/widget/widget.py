@@ -103,7 +103,7 @@ class UsageWidget(QWidget):
         self.set_vm(self._vm)
 
     def spin(self, provider_id: str) -> None:
-        """圓環版：這個服務剛拿到新資料，內圈弧線轉一圈。
+        """圓環版：這個服務剛拿到新資料，內圈弧線轉兩圈。
 
         不用 QVariantAnimation：它固定約 60 格／秒，在 120 Hz 的螢幕上看起來一頓一頓。
         計時用 perf_counter：monotonic 在 Windows 約 16 毫秒才跳一次，角度會跟著跳。
@@ -118,7 +118,7 @@ class UsageWidget(QWidget):
         curve, now = QEasingCurve(QEasingCurve.Type.InOutSine), time.perf_counter()
         for provider_id, started in tuple(self._spin_started.items()):
             part = min(1.0, (now - started) * 1000 / theme.RING_SPIN_MS)
-            self._spin[provider_id] = 360 * curve.valueForProgress(part)
+            self._spin[provider_id] = 360 * theme.RING_TURNS * curve.valueForProgress(part)
             if part >= 1:
                 del self._spin_started[provider_id]
         if not self._spin_started:

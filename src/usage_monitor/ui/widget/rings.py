@@ -45,7 +45,7 @@ def paint(
     spin: Mapping[str, float] | None = None,
     m: RingMetrics = RING_METRICS,
 ) -> None:
-    """`spin`：provider id → 內圈弧線轉到幾度（剛拿到新資料時轉一圈）。"""
+    """`spin`：provider id → 內圈弧線轉到幾度（剛拿到新資料時會轉）。"""
     lay = layout(vm, m)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
