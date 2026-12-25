@@ -119,8 +119,10 @@ def test_new_data_turns_the_arc_twice(setup, qtbot) -> None:
     qtbot.waitUntil(lambda: controller.widget.height() == rings.layout(controller.widget.vm).height)
     spin = controller.widget._spin  # pyright: ignore[reportPrivateUsage]
     states.update(state(36, 18))
-    qtbot.waitUntil(lambda: 0 < spin.get("claude", 0) < 720)
-    qtbot.waitUntil(lambda: spin["claude"] == 720)
+    qtbot.waitUntil(lambda: 0 < spin.get("claude", (0, 0))[0] < 720)
+    outer, inner = spin["claude"]
+    assert outer < inner  # 內圈快一點
+    qtbot.waitUntil(lambda: spin["claude"] == (720, 720))
 
 
 def test_arc_follows_the_screen_refresh_rate(setup, qtbot, monkeypatch) -> None:
@@ -274,7 +276,7 @@ def test_outer_ring_turns_with_the_inner_arc() -> None:
         """（右上, 左下）的外圈有沒有亮。"""
         image = QImage(lay.width, lay.height, QImage.Format.Format_ARGB32_Premultiplied)
         p = QPainter(image)
-        rings.paint(p, vm, theme.DARK, spin={"claude": spin})
+        rings.paint(p, vm, theme.DARK, spin={"claude": (spin, 0)})
         p.end()
         cx, cy = lay.columns[0].center().x() + 0.5, M.pad_t + M.size / 2
         off = (M.size - M.ring_w) / 2 * 0.7071
@@ -296,14 +298,14 @@ def test_all_rings_start_together_at_different_speeds(setup, qtbot) -> None:
     switch(store, "rings")
     spin = widget._spin  # pyright: ignore[reportPrivateUsage]
     states.update(state(36, 18))
-    qtbot.waitUntil(lambda: spin.get("claude", 0) > 90)
-    assert 0 < spin["codex"] < spin["claude"]  # 第一筆資料到就一起開始，後面的欄慢一點
+    qtbot.waitUntil(lambda: spin.get("claude", (0, 0))[0] > 90)
+    assert (0, 0) < spin["codex"] < spin["claude"]  # 第一筆資料到就一起開始，後面的欄慢一點
     before = dict(spin)
     states.update(replace(state(50, 20), provider_id="codex"))  # 轉到一半才到：不重來
     qtbot.wait(50)
     assert spin["codex"] > before["codex"]
     qtbot.waitUntil(lambda: not widget.spinning)
-    assert set(spin.values()) == {720}
+    assert set(spin.values()) == {(720, 720)}
 
 
 @pytest.mark.usefixtures("qapp")
@@ -318,7 +320,7 @@ def test_stale_ring_does_not_turn() -> None:
         image = QImage(lay.width, lay.height, QImage.Format.Format_ARGB32_Premultiplied)
         image.fill(QColor(0, 0, 0, 0))
         p = QPainter(image)
-        rings.paint(p, vm, theme.DARK, spin={"claude": angle})
+        rings.paint(p, vm, theme.DARK, spin={"claude": (angle, angle)})
         p.end()
         return image
 

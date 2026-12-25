@@ -63,10 +63,10 @@ def paint(
     glass: QImage | None = None,
     blurred: bool = False,
     glow: float = 0.0,
-    spin: Mapping[str, float] | None = None,
+    spin: Mapping[str, tuple[float, float]] | None = None,
     m: RingMetrics = RING_METRICS,
 ) -> None:
-    """`spin`：provider id → 內外圈轉到幾度（剛拿到新資料時會轉）。"""
+    """`spin`：provider id → 外圈、內圈轉到幾度（剛拿到新資料時會轉）。"""
     lay = layout(vm, m)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
@@ -85,7 +85,7 @@ def paint(
     )
     _paint_grip(p, vm.locked, palette, lay.height, m)
     for column, rect in zip(vm.columns, lay.columns, strict=True):
-        _paint_ring(p, column, rect, palette, (spin or {}).get(column.provider_id, 0.0), m)
+        _paint_ring(p, column, rect, palette, (spin or {}).get(column.provider_id, (0.0, 0.0)), m)
 
 
 def _paint_grip(p: QPainter, locked: bool, palette: Palette, height: int, m: RingMetrics) -> None:
@@ -112,11 +112,16 @@ def _arc(p: QPainter, box: QRectF, width: float, color: QColor, part: float, tur
 
 
 def _paint_ring(
-    p: QPainter, c: ColumnVM, rect: QRect, palette: Palette, turn: float, m: RingMetrics
+    p: QPainter,
+    c: ColumnVM,
+    rect: QRect,
+    palette: Palette,
+    turn: tuple[float, float],
+    m: RingMetrics,
 ) -> None:
     ring = c.ring
     stale = ring.style is RowStyle.STALE
-    turn = 0 if stale else turn  # 沒拿到新資料的不轉
+    outer_turn, inner_turn = (0, 0) if stale else turn  # 沒拿到新資料的不轉
     failed = ring.style is RowStyle.ERROR
     p.setBrush(Qt.BrushStyle.NoBrush)
 
@@ -138,7 +143,7 @@ def _paint_ring(
             if normal
             else palette.level_color(ring.level, stale=stale)
         )
-        _arc(p, outer, m.ring_w, QColor(color), ring.filled / 10, turn)
+        _arc(p, outer, m.ring_w, QColor(color), ring.filled / 10, outer_turn)
     if ring.inner_level is not None:
         if ring.inner_level is not Level.OK:
             color = palette.level_color(ring.inner_level, stale=stale)
@@ -146,7 +151,7 @@ def _paint_ring(
             color = palette.text_dim if stale else palette.text
         inset = m.ring_w + m.inner_gap
         inner = outer.adjusted(inset, inset, -inset, -inset)
-        _arc(p, inner, m.inner_w, QColor(color), ring.inner_filled / 10, turn)
+        _arc(p, inner, m.inner_w, QColor(color), ring.inner_filled / 10, inner_turn)
 
     dim = ring.style in (RowStyle.STALE, RowStyle.EMPTY)
     dark = QColor(palette.text).lightness() > 127

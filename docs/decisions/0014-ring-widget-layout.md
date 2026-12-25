@@ -13,7 +13,7 @@ The maintainer wants a smaller, more visual widget that users can choose instead
 - One ring per service in a pill-shaped panel, in the shared service order (ADR 0011). The outer ring and the percentage below are the 5-hour window; the thin arc inside is the long window. A service without a 5-hour window shows its long window on the outer ring and has no inner arc
 - The outer ring has the service's title color, then yellow from 70% and red from 90% (the same thresholds as the bars). The inner arc is white (dark in the light theme) with the same yellow and red
 - The service's logo in the middle, see "Logos" below
-- The outer ring and the inner arc turn twice together (2.4 seconds, 0.3 more for each ring further right; at first only the inner arc) when new data arrives, all rings starting at the first service's data, redrawn at the screen's refresh rate: Qt's own animations run at about 60 frames a second, which looked jerky on a 120 Hz screen. It doesn't spin all the time: that would distract and keep redrawing the widget
+- The outer ring and the inner arc turn twice together (2.4 seconds, 0.3 more for each ring further right, and the inner arc in four fifths of its ring's time; at first only the inner arc) when new data arrives, all rings starting at the first service's data, redrawn at the screen's refresh rate: Qt's own animations run at about 60 frames a second, which looked jerky on a 120 Hz screen. It doesn't spin all the time: that would distract and keep redrawing the widget
 - Reset times and error reasons are in the hover card only
 
 ## Reasons and alternatives

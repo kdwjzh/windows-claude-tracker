@@ -59,7 +59,8 @@ class UsageWidget(QWidget):
         self._glow_fade.setDuration(theme.GLOW_FADE_MS)
         self._glow_fade.valueChanged.connect(self._set_glow)
         self._rings = layout == "rings"
-        self._spin: dict[str, float] = {}
+        self._spin: dict[str, tuple[float, float]] = {}
+        """provider id → 外圈、內圈轉到幾度。"""
         self._spin_started: float | None = None
         self._spin_timer = QTimer(self)
         self._spin_timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -113,7 +114,7 @@ class UsageWidget(QWidget):
         return self._spin_started is not None
 
     def spin(self) -> None:
-        """圓環版：剛拿到新資料，所有圓環同時開始轉兩圈，越右邊轉得越慢。
+        """圓環版：剛拿到新資料，所有圓環同時開始轉兩圈，越右邊轉得越慢，內圈比外圈快。
 
         各服務的資料差 0.3–1.4 秒到，所以第一筆到就一起轉，轉到一半才到的不重來。
         不用 QVariantAnimation：它固定約 60 格／秒，在 120 Hz 的螢幕上看起來一頓一頓。
@@ -131,8 +132,12 @@ class UsageWidget(QWidget):
         passed = (time.perf_counter() - self._spin_started) * 1000
         done = True
         for i, column in enumerate(self._vm.columns):
-            part = min(1.0, passed / (theme.RING_SPIN_MS + i * theme.RING_SPIN_STEP_MS))
-            self._spin[column.provider_id] = 360 * theme.RING_TURNS * curve.valueForProgress(part)
+            part = passed / (theme.RING_SPIN_MS + i * theme.RING_SPIN_STEP_MS)
+            outer, inner = (
+                360 * theme.RING_TURNS * curve.valueForProgress(min(1.0, p))
+                for p in (part, part / theme.RING_INNER_SPIN)
+            )
+            self._spin[column.provider_id] = (outer, inner)
             done = done and part >= 1
         if done:
             self._spin_started = None
