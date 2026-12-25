@@ -17,6 +17,8 @@ NO_OPENGL = 77
 SCRIPT = r"""
 import itertools, math, sys
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QOffscreenSurface, QPainter
+from usage_monitor.ui import theme
+from usage_monitor.ui.widget.painter import paint_panel
 from usage_monitor.platform.backdrop import Frame
 from usage_monitor.ui.theme import GLASS, GLASS_METRICS
 from usage_monitor.ui.widget.glass import GlassRenderer, surface_format
@@ -43,7 +45,7 @@ common = [GLASS.text, GLASS.text_secondary, GLASS.text_dim, GLASS.error_text, GL
 # 視窗、大小、有文字的範圍（左、上、右、下留多少）、文字顏色、圓角；懸停卡的百分比用綠色和黃色寫
 CASES = (("widget", 400, 59, (20, 8, 10, 9), common, None),
          ("card", 320, 140, (13, 15, 13, 12), [*common, GLASS.ok, GLASS.warn], None),
-         ("rings", 159, 54, (30, 15, 17, 8), common, 27))
+         ("rings", 163, 40, (34, 10, 21, 4), common, 20))
 BACKS = ("white", "black", "#ffb400", "#fff3c4", "#5b9cff", "#f1d9d3", "stripes")
 bad = 0
 for case, name in itertools.product(CASES, BACKS):
@@ -59,6 +61,16 @@ for case, name in itertools.product(CASES, BACKS):
         p.end()
     frame = Frame(bytes(back.constBits()), w, h, back.bytesPerLine())
     glass = renderer.render(frame, W * SCALE, H * SCALE, SCALE, radius)
+    if radius:  # 圓環版的字離邊緣很近，連滑鼠移上去的光暈一起算
+        lit = QImage(glass.size(), QImage.Format.Format_ARGB32_Premultiplied)
+        lit.fill(0)
+        lit.setDevicePixelRatio(SCALE)
+        p = QPainter(lit)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        paint_panel(p, W, H, GLASS, glass=glass, glow=theme.GLOW_HOVER, radius=radius,
+                    glow_size=theme.RING_METRICS.glow_size)
+        p.end()
+        glass = lit
     brightest = max(luminance(glass.pixelColor(x, y))
                     for x in range(left * SCALE, (W - right) * SCALE, 5)
                     for y in range(top * SCALE, (H - bottom) * SCALE, 2))

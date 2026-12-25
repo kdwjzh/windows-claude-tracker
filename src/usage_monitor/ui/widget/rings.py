@@ -60,6 +60,7 @@ def paint(
         blurred=blurred,
         glow=glow,
         radius=lay.radius,
+        glow_size=m.glow_size,
     )
     _paint_grip(p, vm.locked, palette, lay.height, m)
     for column, rect in zip(vm.columns, lay.columns, strict=True):

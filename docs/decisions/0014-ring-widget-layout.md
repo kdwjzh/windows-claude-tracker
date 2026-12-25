@@ -26,7 +26,7 @@ The maintainer wants a smaller, more visual widget that users can choose instead
 
 ## Size
 
-The panel is 54 px tall, less than the bars (59 px). The first version was 69 px, which the maintainer found too tall.
+The panel is 40 px tall and 121 px wide with two services (the bars are 59 px tall). The maintainer picked this size by dragging a preview; the first versions were 69 and 54 px tall. At this height the text is 4 px from the edge, so the glass edge gets thinner on short windows (`GlassMetrics.bezel_part`) and the hover glow is 3 px instead of 6. The bars and the hover card look the same as before.
 
 ## Costs
 

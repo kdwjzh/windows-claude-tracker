@@ -145,6 +145,8 @@ class GlassRenderer:
             QOpenGLTexture.Filter.LinearMipMapLinear, QOpenGLTexture.Filter.Linear
         )
         texture.setWrapMode(QOpenGLTexture.WrapMode.ClampToEdge)
+        # 矮的視窗（圓環版）邊緣要薄一點，不然亮邊會碰到字
+        thin = min(1.0, m.bezel_part * height / scale / m.bezel)
         gl, program = self._context.functions(), self._program
         self._target.bind()
         gl.glViewport(0, 0, width, height)
@@ -155,7 +157,7 @@ class GlassRenderer:
         program.setUniformValue1i(program.uniformLocation("back"), 0)
         for name, value in (
             ("pad", m.pad), ("radius", m.radius if radius is None else radius),
-            ("bezel", m.bezel), ("bend", m.bend),
+            ("bezel", m.bezel * thin), ("bend", m.bend * thin),
             ("blur", m.blur), ("tint", m.tint_alpha), ("maxBright", m.max_bright), ("scale", scale),
         ):  # fmt: skip
             program.setUniformValue1f(program.uniformLocation(name), float(value))

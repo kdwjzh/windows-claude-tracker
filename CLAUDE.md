@@ -276,7 +276,7 @@ The UI text examples below are in Traditional Chinese because the designs are; e
 - Letter in the middle: the first letter of the name, X for Codex (`viewmodel.RING_LETTERS`; a new service must not repeat a letter). No official logos until their brand rules are checked
 - Error: gray ring and a red `!` instead of the percentage; stale: the dark stale colors; loading, Claude Free, Antigravity not running: empty ring and `—`. Reasons, reset times and the plan are in the hover card only
 - The inner arc turns twice (`RING_TURNS`, `RING_SPIN_MS`; maintainer's choice) when new data arrives, never continuously. It uses its own timer at the screen's refresh rate and `time.perf_counter()`: `QVariantAnimation` runs at about 60 frames a second and `time.monotonic()` only advances every 16 ms on Windows, and both looked jerky at 120 Hz (found in real testing, 2026-12-25)
-- 54 px tall, less than the bars' 59 (the first version's 69 was too tall, maintainer's choice)
+- 40 px tall, 121 px wide with two services (the maintainer dragged a preview to this size, 2026-12-25). The percentage is only 4 px from the edge, so on glass the bent edge is thinner on short windows (`GlassMetrics.bezel_part`) and the glow is `RING_METRICS.glow_size`; the contrast test covers the glow too
 - When the size changes, `placement.keep_anchor` keeps the edges nearest the screen's edge in place; after switching layouts the widget snaps again, or goes back to the default position when it was never moved
 - With the blur fallback the panel keeps small corners, because Windows can't blur a pill shape
 

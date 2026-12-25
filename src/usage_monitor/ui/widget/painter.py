@@ -128,6 +128,7 @@ def paint_panel(
     blurred: bool = False,
     glow: float = 0.0,
     radius: float | None = None,
+    glow_size: int = theme.GLOW_SIZE,
     m: Metrics = METRICS,
 ) -> None:
     """小工具和懸停卡的背景；只有背景套用不透明度，文字與進度條維持清楚。
@@ -141,12 +142,12 @@ def paint_panel(
     p.setPen(QPen(border, 1.5 if dragging else m.border))
     if glass is not None:
         p.drawImage(QRectF(0, 0, width, height), glass)
-        _paint_glow(p, panel, GLASS_METRICS.radius if radius is None else radius, glow)
+        _paint_glow(p, panel, GLASS_METRICS.radius if radius is None else radius, glow, glow_size)
     elif blurred:
         p.setPen(QPen(_color("#ffffff", theme.BLUR_EDGE), m.border))
         p.setBrush(_color(palette.bg, theme.BLUR_TINT))
         p.drawRoundedRect(panel, m.radius, m.radius)
-        _paint_glow(p, panel, m.radius, glow)
+        _paint_glow(p, panel, m.radius, glow, glow_size)
     else:
         p.setBrush(_color(palette.bg, opacity))
         corner = m.radius if radius is None else radius
@@ -190,7 +191,7 @@ def paint(
         _paint_column(p, column, rect, palette, m)
 
 
-def _paint_glow(p: QPainter, panel: QRectF, radius: float, glow: float) -> None:
+def _paint_glow(p: QPainter, panel: QRectF, radius: float, glow: float, size: int) -> None:
     """邊框亮起來，再往內漸漸變淡；只畫裡面，視窗大小和吸邊都不用變。"""
     if glow <= 0:
         return
@@ -198,7 +199,7 @@ def _paint_glow(p: QPainter, panel: QRectF, radius: float, glow: float) -> None:
     path.addRoundedRect(panel, radius, radius)
     p.save()
     p.setClipPath(path)
-    for reach in range(1, theme.GLOW_SIZE + 1):  # 線有一半在外面，所以寬度是兩倍
+    for reach in range(1, size + 1):  # 線有一半在外面，所以寬度是兩倍
         p.strokePath(path, QPen(_color("#ffffff", theme.GLOW_LAYER * glow), 2 * reach))
     p.restore()
     p.strokePath(path, QPen(_color("#ffffff", theme.GLOW_RING * glow), 1.25))

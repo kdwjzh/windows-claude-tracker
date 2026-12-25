@@ -181,25 +181,27 @@ METRICS = Metrics()
 class RingMetrics:
     """圓環版的尺寸（ADR 0014）。"""
 
-    size: int = 30
-    ring_w: float = 3.5
-    inner_gap: float = 1
-    inner_w: float = 1.5
+    size: int = 24
+    ring_w: float = 2.8
+    inner_gap: float = 0.8
+    inner_w: float = 1.2
     glass_track: float = 0.28
     """玻璃上圓環還沒填到的部分：白色的濃度。"""
-    letter_px: int = 11
-    text_px: int = 11
-    text_h: int = 12
+    glow_size: int = 3
+    """比 GLOW_SIZE 小：百分比離底邊只有 4px，光暈蓋到就看不清楚。"""
+    letter_px: int = 9
+    text_px: int = 9
+    text_h: int = 9
     text_gap: int = 1
-    pad_t: int = 5
-    pad_b: int = 6
-    """再小的話，百分比會碰到玻璃底部的亮邊，亮背景上對比不到 4.5。"""
-    pad_r: int = 16
-    col_gap: int = 12
-    grip_pad_l: int = 12
-    grip_w: int = 8
-    grip_dot: int = 3
-    grip_pad_r: int = 9
+    pad_t: int = 3
+    pad_b: int = 3
+    """再小的話，百分比會碰到玻璃底部的亮邊，亮背景上對比不到 4.5。大小是維護者拉出來的。"""
+    pad_r: int = 21
+    col_gap: int = 18
+    grip_pad_l: int = 16
+    grip_w: int = 6
+    grip_dot: float = 2.4
+    grip_pad_r: int = 12
 
 
 RING_METRICS = RingMetrics()
@@ -215,6 +217,8 @@ class GlassMetrics:
     radius: float = 16
     bezel: float = 13
     """邊緣會彎曲的寬度。"""
+    bezel_part: float = 0.225
+    """邊緣最多佔高度的多少；長條版剛好用滿 bezel。"""
     bend: float = 30
     """最外緣彎多少。"""
     pad: float = 20
