@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- With the glass style, the hover card grows out of the widget like a drop of liquid: it rises from the service under the mouse, stretches a thin neck, breaks off and spreads into the card (0.6 seconds). The normal style shows the card at once, as before
+
 ### Fixed
 
 - The hover card has one fixed place and width: centered above the widget (pushed inward at a screen edge), instead of moving right with the service under the mouse

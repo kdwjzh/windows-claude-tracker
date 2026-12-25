@@ -261,6 +261,11 @@ GLOW_SIZE = 6
 """光暈從邊框往內多遠；再大會蓋到欄名，亮背景上對比就不到 4.5。"""
 GLOW_FADE_MS = 160
 
+LIQUID_MS = 600
+"""懸停卡從小工具長出來的時間（只有玻璃樣式）。"""
+LIQUID_WOBBLE = 4.0
+"""攤開後往兩邊多晃出去多少；要比懸停卡和小工具的間隔小，不然會被視窗切掉。"""
+
 FONT_FAMILIES = ["Microsoft JhengHei UI", "Segoe UI"]
 
 DIALOG_FONT_FAMILIES_ZH = ["Microsoft JhengHei", "Segoe UI"]

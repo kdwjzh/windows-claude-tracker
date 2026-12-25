@@ -746,14 +746,22 @@ class Controller(QObject):
         self.card.hide()
         self.widget_menu.popup(pos)
 
-    def _on_hover(self, column: ColumnVM | None, beside: bool = False) -> None:
+    def _on_hover(self, column: ColumnVM | None, source: QPoint, beside: bool = False) -> None:
         if column is None:
             self.card.hide()
             return
         anchor = self.widget.geometry()
         screen = QGuiApplication.screenAt(anchor.center()) or QGuiApplication.primaryScreen()
         peers = [c.hover for c in self.widget.vm.columns]
-        self.card.show_for(column.hover, anchor, screen.availableGeometry(), beside, peers)
+        self.card.show_for(
+            column.hover,
+            anchor,
+            screen.availableGeometry(),
+            beside,
+            peers,
+            source,
+            self.widget.radius,
+        )
 
     # ---------------------------------------------------------------- 位置
 

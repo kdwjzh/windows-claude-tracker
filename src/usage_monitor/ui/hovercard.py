@@ -9,13 +9,17 @@ from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QWidget
 
 from usage_monitor.core.i18n import Lang, t
-from usage_monitor.ui.theme import GLASS, Level, Palette
+from usage_monitor.ui.theme import GLASS, GLASS_METRICS, Level, Palette
 from usage_monitor.ui.viewmodel import HoverVM
 from usage_monitor.ui.widget.glass import GlassBackdrop, WindowGlass
+from usage_monitor.ui.widget.liquid import DROP, Box, Growth
 from usage_monitor.ui.widget.painter import draw_text, font, paint_panel
 
 PAD = 14
 GAP = 6
+"""離小工具多遠；玻璃樣式的視窗每邊也多這麼寬，細頸才碰得到小工具。"""
+TEXT_FROM = 0.55
+"""長到這裡文字才開始淡入。"""
 LINE_H = 22
 LABEL_W = 70
 PERCENT_W = 52
@@ -38,6 +42,8 @@ class HoverCard(QWidget):
         self._lang = Lang.ZH_TW
         self._vm: HoverVM | None = None
         self._glass = WindowGlass(self, main=False)
+        self._glass.fell_back.connect(self._drop_margin)
+        self._margin = 0
 
     def set_lang(self, lang: Lang) -> None:
         self._lang = lang
@@ -48,6 +54,7 @@ class HoverCard(QWidget):
 
     def set_glass(self, backdrop: GlassBackdrop | None) -> None:
         """小工具的玻璃（None＝一般背景）。"""
+        self._drop_margin()
         self._glass.attach(backdrop)
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt 的命名
@@ -69,16 +76,18 @@ class HoverCard(QWidget):
         screen_area: QRect,
         beside: bool = False,
         peers: Sequence[HoverVM] = (),
+        source: QPoint | None = None,
+        radius: float = 0,
     ) -> None:
         """在 anchor（整個小工具，全域座標）上方置中顯示；上方放不下就放下方。
 
         `beside`：小工具是直向的，改放在旁邊、朝螢幕中間的那一側。
         `peers`：每個服務的內容。寬度和放哪一側用最大的那張決定，換服務時卡片才不會跑來跑去。
+        `source`、`radius`：玻璃樣式從小工具的這一點長出來（全域座標）、小工具的圓角。
         """
         self._vm = vm
         sizes = [self._measure(v) for v in (vm, *peers)]
         size = max(w for w, _ in sizes), sizes[0][1]
-        self.setFixedSize(size[0], size[1])
         x = anchor.center().x() - size[0] // 2
         x = min(max(x, screen_area.left()), screen_area.right() - size[0])
         y = anchor.y() - size[1] - GAP
@@ -89,9 +98,55 @@ class HoverCard(QWidget):
             x = anchor.right() + GAP if left_half else anchor.x() - size[0] - GAP
             y = anchor.center().y() - size[1] // 2
             y = max(screen_area.top(), min(y, screen_area.bottom() - size[1]))
-        self.move(QPoint(x, y))
+        rect = QRect(x, y, *size)
+        # 換方向或還沒藏好就再顯示時，視窗上次可能還有邊
+        self._margin = GAP if self._glass.waiting else 0
+        self._glass.growth = (
+            self._growth(rect, anchor, source or anchor.center(), radius) if self._margin else None
+        )
+        self._set_rect(rect)
         self.show()
         self.update()
+
+    @property
+    def card_rect(self) -> QRect:
+        """卡片本身在螢幕上的範圍，不含玻璃樣式留的邊。"""
+        m = self._margin
+        return self.geometry().adjusted(m, m, -m, -m)
+
+    def _set_rect(self, card: QRect) -> None:
+        m = self._margin
+        window = card.adjusted(-m, -m, m, m)
+        self.setFixedSize(window.size())
+        self.move(window.topLeft())
+
+    def _drop_margin(self) -> None:
+        """模糊是整個視窗一起的，留著邊會比卡片大一圈。"""
+        card = self.card_rect
+        self._glass.growth = None
+        if self._margin:
+            self._margin = 0
+            self._set_rect(card)
+
+    @staticmethod
+    def _growth(card: QRect, anchor: QRect, source: QPoint, radius: float) -> Growth:
+        origin = card.topLeft() - QPoint(GAP, GAP)
+
+        def box(r: QRect) -> Box:
+            r = r.translated(-origin)
+            return r.x(), r.y(), r.x() + r.width(), r.y() + r.height()
+
+        inset = GLASS_METRICS.radius + DROP
+        left, top, right, bottom = box(card)
+        widget = box(anchor)
+        x, y = source.x() - origin.x(), source.y() - origin.y()
+        if widget[1] >= bottom or widget[3] <= top:  # 長條版可能比卡片寬，水滴要在卡片的範圍裡
+            x = min(max(x, left + inset), right - inset)
+            y = widget[1] if widget[1] >= bottom else widget[3]
+        else:
+            y = min(max(y, top + inset), bottom - inset)
+            x = widget[0] if widget[0] >= right else widget[2]
+        return Growth((left, top, right, bottom), widget, radius, (x, y))
 
     def _measure(self, vm: HoverVM) -> tuple[int, int]:
         body = QFontMetrics(font(13))
@@ -108,8 +163,13 @@ class HoverCard(QWidget):
         pal = GLASS if glass.active else self._palette
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w, h = self.width(), self.height()
-        paint_panel(p, w, h, pal, glass=glass.image, blurred=glass.blurred)
+        w, h = self.card_rect.size().toTuple()
+        if glass.image is not None:
+            p.drawImage(self.rect(), glass.image)
+            p.setOpacity(min(1.0, max(0.0, (glass.progress - TEXT_FROM) / (0.95 - TEXT_FROM))))
+        else:
+            paint_panel(p, w, h, pal, blurred=glass.blurred)
+        p.translate(self._margin, self._margin)
 
         def text(x: int, y: int, width: int, height: int, value: str, color: str, align) -> None:
             draw_text(p, QRectF(x, y, width, height), value, color, pal, align)

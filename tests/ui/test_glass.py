@@ -23,6 +23,7 @@ from usage_monitor.ui.viewmodel import build_widget_vm
 from usage_monitor.ui.widget import glass as glass_module
 from usage_monitor.ui.widget import painter
 from usage_monitor.ui.widget import widget as widget_module
+from usage_monitor.ui.widget.liquid import Growth
 from usage_monitor.ui.widget.widget import UsageWidget
 
 pytestmark = pytest.mark.qt
@@ -37,10 +38,14 @@ class FakeBackdrop(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.calls: list[str] = []
+        self.growths: dict[int, object] = {}
 
-    def start(self, hwnd: int, *, retry: bool = True, radius: float | None = None) -> None:
+    def start(
+        self, hwnd: int, *, retry: bool = True, radius: float | None = None, growth: object = None
+    ) -> None:
         self.calls.append("start")
         self.radius = radius
+        self.growths[hwnd] = growth
 
     def pause(self, hwnd: int) -> None:
         self.calls.append("pause")
@@ -258,7 +263,7 @@ class FakeRenderer:
     def __init__(self, surface: object) -> None: ...
 
     def render(
-        self, frame: Frame, width: int, height: int, scale: float, radius: float | None = None
+        self, frame: Frame, width: int, height: int, scale: float, *_shape: object
     ) -> QImage:
         image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
         image.fill(QColor("#ff00ff"))
@@ -369,6 +374,77 @@ def test_hover_card_falls_back_when_glass_fails(widget: UsageWidget, card: Hover
     card.hide()
     show_card(card)
     assert card_corner(card).name() == theme.DARK.bg  # 之後不用再等
+
+
+def test_hover_card_grows_out_of_the_widget(
+    widget: UsageWidget, card: HoverCard, qtbot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """玻璃樣式的視窗比卡片大一圈（細頸要碰到小工具）；卡片本身的位置跟一般樣式一樣。"""
+    backdrop = backdrop_of(widget)
+    anchor, area = QRect(300, 500, 204, 40), QRect(0, 0, 1920, 1040)
+
+    def show() -> None:
+        card.show_for(card_vm(), anchor, area, source=QPoint(320, 520), radius=20)
+
+    def text_pixels() -> int:
+        image = card_pixels(card)
+        return sum(
+            image.pixelColor(x, y).name() != "#ff00ff"
+            for x in range(20, 200)
+            for y in range(20, 60)
+        )
+
+    show()
+    rect = card.card_rect
+    assert card.geometry() == rect.adjusted(-6, -6, 6, 6)
+    assert card.geometry().bottom() + 1 == anchor.y()  # 剛好碰到、不蓋住小工具
+    qtbot.waitUntil(lambda: int(card.winId()) in backdrop.growths)
+    growth = backdrop.growths[int(card.winId())]
+    assert isinstance(growth, Growth)
+    assert growth.source[1] == card.height()
+    assert growth.widget_radius == 20
+
+    image = QImage(card.size(), QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(QColor("#ff00ff"))
+    card._glass._on_ready(int(card.winId()), image, 0.3)
+    assert text_pixels() == 0  # 還是水滴，先不寫字
+    card._glass._on_ready(int(card.winId()), image, 1.0)
+    assert text_pixels() > 0
+
+    backdrop.failed.emit()  # 改用模糊：整個視窗都會被模糊，不能留邊
+    assert card.geometry() == card.card_rect == rect
+    card.hide()
+    show()
+    assert card.geometry() == rect
+    card.hide()
+    card.set_glass(None)
+    show()
+    assert card.geometry() == rect
+
+
+def test_growing_stops_when_the_card_hides(qtbot, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(glass_module, "BackdropCapture", FakeCapture)
+    monkeypatch.setattr(glass_module, "GlassRenderer", FakeRenderer)
+    monkeypatch.setattr(FakeCapture, "overlapped", False)
+    backdrop = glass_module.GlassBackdrop()
+    seen: list[float] = []
+    backdrop.ready.connect(lambda _hwnd, _image, progress: seen.append(progress))
+    growth = Growth((6, 6, 106, 56), (0, 62, 100, 100), 20, (50, 62))
+    backdrop.start(1, growth=growth)
+    qtbot.waitUntil(lambda: len(seen) > 3)
+    backdrop.pause(1)
+    qtbot.wait(50)
+    count = len(seen)
+    qtbot.wait(100)
+    assert len(seen) == count
+    assert seen[-1] < 1
+    seen.clear()
+    backdrop.start(1, growth=growth)
+    qtbot.waitUntil(lambda: 1.0 in seen, timeout=2000)
+    assert seen == sorted(seen)
+    assert seen[0] < 0.2  # 從頭開始
+    backdrop.stop(wait=1)
+    assert FakeCapture.alive == 0
 
 
 def test_widget_and_hover_card_share_captures_until_glass_is_off(qtbot, monkeypatch) -> None:

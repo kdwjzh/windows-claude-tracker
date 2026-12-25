@@ -29,8 +29,9 @@ class UsageWidget(QWidget):
     menu_requested = Signal(QPoint)
     drag_finished = Signal()
     spin_finished = Signal()
-    hover_column = Signal(object, bool)
-    """(ColumnVM | None, 懸停卡要不要放旁邊)：滑鼠停留 0.5 秒後送出；離開時送出 None。"""
+    hover_column = Signal(object, QPoint, bool)
+    """(ColumnVM | None, 那一欄的中心（全域座標）, 懸停卡要不要放旁邊)：滑鼠停留 0.5 秒後送出；
+    離開時送出 None。"""
 
     def __init__(
         self,
@@ -206,6 +207,11 @@ class UsageWidget(QWidget):
         self._glow_fade.start()
 
     @property
+    def radius(self) -> float:
+        """玻璃的圓角。"""
+        return theme.GLASS_METRICS.radius if self._layout.radius is None else self._layout.radius
+
+    @property
     def hwnd(self) -> int:
         return int(self.winId())
 
@@ -347,10 +353,11 @@ class UsageWidget(QWidget):
         if self._hover_index is None or self._hover_index >= len(self._vm.columns):
             return
         column: ColumnVM = self._vm.columns[self._hover_index]
-        self.hover_column.emit(column, self._rings and self._upright)
+        center = self.mapToGlobal(self._layout.columns[self._hover_index].center())
+        self.hover_column.emit(column, center, self._rings and self._upright)
 
     def _cancel_hover(self) -> None:
         self._hover_timer.stop()
         if self._hover_index is not None:
             self._hover_index = None
-            self.hover_column.emit(None, False)
+            self.hover_column.emit(None, QPoint(), False)

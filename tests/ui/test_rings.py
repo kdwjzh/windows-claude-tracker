@@ -507,9 +507,9 @@ def test_card_stays_put_for_every_service(setup, pos: tuple[int, int], beside: b
     controller.widget.move(*pos)
     cards = []
     for column in vm.columns:
-        controller._on_hover(column, beside)
+        controller._on_hover(column, QPoint(*pos), beside)
         cards.append(controller.card.geometry())
-        controller._on_hover(None)
+        controller._on_hover(None, QPoint())
     assert len({c.height() for c in cards}) > 1  # 內容不一樣高
     assert len({(c.x(), c.width()) for c in cards}) == 1
     if beside:

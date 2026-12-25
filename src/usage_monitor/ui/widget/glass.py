@@ -23,11 +23,12 @@ from PySide6.QtOpenGL import (
     QOpenGLTexture,
     QOpenGLVertexArrayObject,
 )
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QApplication, QWidget
 
 from usage_monitor.platform import blur
 from usage_monitor.platform.backdrop import BackdropCapture, Frame
-from usage_monitor.ui.theme import GLASS_METRICS, GlassMetrics
+from usage_monitor.ui.theme import GLASS_METRICS, LIQUID_MS, GlassMetrics
+from usage_monitor.ui.widget.liquid import Growth, Shape, shape_at
 
 log = logging.getLogger(__name__)
 
@@ -59,13 +60,27 @@ FRAGMENT = """#version 330 core
 in vec2 uv;
 out vec4 color;
 uniform sampler2D back;
-uniform vec2 size;      // 玻璃大小（邏輯像素）
+uniform vec2 size;      // 視窗大小（邏輯像素）
+uniform vec4 card, neck, widget;   // 左上右下，從視窗中心算；neck 是線段的兩端
+uniform float neckWidth, merge, widgetRadius;   // merge 0＝只有卡片（見 liquid.py）
 uniform float pad, radius, bezel, bend, blur, tint, scale, maxBright;
 uniform vec3 tintColor;
 
-float sdf(vec2 p) {     // 圓角矩形的距離：負的在裡面
-    vec2 q = abs(p) - size * 0.5 + radius;
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+float box(vec2 p, vec4 b, float r) {     // 圓角矩形的距離：負的在裡面
+    vec2 q = abs(p - (b.xy + b.zw) * 0.5) - (b.zw - b.xy) * 0.5 + r;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+float melt(float a, float b) {     // 兩個形狀靠近時像水滴一樣融在一起
+    float h = max(merge - abs(a - b), 0.0) / merge;
+    return min(a, b) - h * h * merge * 0.25;
+}
+float sdf(vec2 p) {
+    float d = box(p, card, radius);
+    if (merge <= 0.0) return d;
+    vec2 along = neck.zw - neck.xy;
+    float t = clamp(dot(p - neck.xy, along) / max(dot(along, along), 1e-4), 0.0, 1.0);
+    d = melt(d, length(p - neck.xy - along * t) - neckWidth);
+    return melt(d, box(p, widget, widgetRadius));
 }
 vec3 take(vec2 p, float lod) {     // p 是離中心的位置；九個點的 mipmap 平均，便宜又夠平滑
     vec2 full = size + 2.0 * pad;
@@ -135,9 +150,19 @@ class GlassRenderer:
         self._target: QOpenGLFramebufferObject | None = None
 
     def render(
-        self, frame: Frame, width: int, height: int, scale: float, radius: float | None = None
+        self,
+        frame: Frame,
+        width: int,
+        height: int,
+        scale: float,
+        radius: float | None = None,
+        growth: Growth | None = None,
+        progress: float = 1.0,
     ) -> QImage:
-        """`frame` 比玻璃每邊多 pad；width、height 是玻璃的實體像素；`radius` 是邏輯像素。"""
+        """`frame` 比視窗每邊多 pad；width、height 是視窗的實體像素；`radius` 是邏輯像素。
+
+        `growth`：玻璃不是整個視窗，而是長到 `progress`（0–1）的懸停卡。
+        """
         m = self._m
         size = QSize(width, height)
         if self._target is None or self._target.size() != size:
@@ -151,7 +176,13 @@ class GlassRenderer:
         )
         texture.setWrapMode(QOpenGLTexture.WrapMode.ClampToEdge)
         # 矮或窄的視窗（圓環版）邊緣要薄一點，不然亮邊會碰到字
-        thin = min(1.0, m.bezel_part * min(width, height) / scale / m.bezel)
+        full = (0.0, 0.0, width / scale, height / scale)
+        shape = shape_at(growth, progress) if growth else Shape(full)
+        left, top, right, bottom = shape.card
+        short = max(min(right - left, bottom - top), 4.0)  # 剛冒出來時很扁
+        thin = min(1.0, m.bezel_part * short / m.bezel)
+        corner = min(m.radius if radius is None else radius, short / 2)
+        corner += (short / 2 - corner) * shape.roundness
         gl, program = self._context.functions(), self._program
         self._target.bind()
         gl.glViewport(0, 0, width, height)
@@ -161,12 +192,22 @@ class GlassRenderer:
         texture.bind(0)
         program.setUniformValue1i(program.uniformLocation("back"), 0)
         for name, value in (
-            ("pad", m.pad), ("radius", m.radius if radius is None else radius),
+            ("pad", m.pad), ("radius", corner),
             ("bezel", m.bezel * thin), ("bend", m.bend * thin),
             ("blur", m.blur), ("tint", m.tint_alpha), ("maxBright", m.max_bright), ("scale", scale),
+            ("neckWidth", shape.neck_width), ("merge", shape.merge),
+            ("widgetRadius", growth.widget_radius if growth else 0),
         ):  # fmt: skip
             program.setUniformValue1f(program.uniformLocation(name), float(value))
-        program.setUniformValue(program.uniformLocation("size"), width / scale, height / scale)
+        program.setUniformValue(program.uniformLocation("size"), full[2], full[3])
+        cx, cy = full[2] / 2, full[3] / 2
+        for name, box in (
+            ("card", shape.card), ("neck", shape.neck),
+            ("widget", growth.widget if growth else full),
+        ):  # fmt: skip
+            program.setUniformValue(
+                program.uniformLocation(name), box[0] - cx, box[1] - cy, box[2] - cx, box[3] - cy
+            )
         tint = QColor(m.tint)
         program.setUniformValue(
             program.uniformLocation("tintColor"), tint.redF(), tint.greenF(), tint.blueF()
@@ -196,6 +237,9 @@ class _Pane:
     last: tuple[Frame, tuple[int, int, int, int]] | None = None
     changed_at: float = 0.0
     misses: int = 0
+    growth: Growth | None = None
+    grow_from: float | None = None
+    """正在長出來：開始的時間（perf_counter）。"""
 
 
 class GlassBackdrop(QObject):
@@ -205,8 +249,8 @@ class GlassBackdrop(QObject):
     而且只要關掉其中一個，同時還在用的另一個也會跟著失敗。
     """
 
-    ready = Signal(object, QImage)
-    """(視窗的 hwnd, 玻璃圖)"""
+    ready = Signal(object, QImage, float)
+    """(視窗的 hwnd, 玻璃圖, 長到哪 0–1)"""
     failed = Signal()
     """這台電腦做不到：請改用模糊或一般背景。"""
 
@@ -219,18 +263,28 @@ class GlassBackdrop(QObject):
         self._wake = threading.Event()
         self._shown: set[int] = set()
         self._radius: dict[int, float | None] = {}
+        self._growth: dict[int, Growth | None] = {}
+        self._frame_time = 1 / max(QApplication.primaryScreen().refreshRate(), 30)
         self._fresh: set[int] = set()
         """剛顯示的視窗：後面的畫面就算沒變也一定重畫一張。"""
         self._broken = False
         self._thread: threading.Thread | None = None
 
-    def start(self, hwnd: int, *, retry: bool = True, radius: float | None = None) -> None:
+    def start(
+        self,
+        hwnd: int,
+        *,
+        retry: bool = True,
+        radius: float | None = None,
+        growth: Growth | None = None,
+    ) -> None:
         """`hwnd` 要已經顯示在畫面上（見 BackdropCapture）。`retry`：之前失敗過也再試一次。
-        `radius`：圓角，None＝GLASS_METRICS 的。"""
+        `radius`：圓角，None＝GLASS_METRICS 的。`growth`：從小工具長出來。"""
         if self._broken and not retry:
             self.failed.emit()
             return
         self._radius[hwnd] = radius
+        self._growth[hwnd] = growth
         self._fresh.add(hwnd)
         self._shown.add(hwnd)
         running = self._thread is not None and self._thread.is_alive()
@@ -295,11 +349,49 @@ class GlassBackdrop(QObject):
                 if hwnd in self._fresh:
                     self._fresh.discard(hwnd)
                     pane.last, pane.misses = None, 0
+                    pane.growth, pane.grow_from = self._growth.get(hwnd), None
                 self._refresh(hwnd, pane, renderer, stop)
+                self._grow(hwnd, pane, renderer, stop)
                 active |= time.monotonic() - pane.changed_at < IDLE_AFTER_SECONDS
             for pane in panes.values():
                 pane.capture.pump()
             wake.wait(ACTIVE_SECONDS if active else IDLE_SECONDS)
+
+    def _grow(self, hwnd: int, pane: _Pane, renderer: GlassRenderer, stop: threading.Event) -> None:
+        """把長出來的動畫播完。中間不抓畫面：每抓一次要 10 ms，再加上小工具的就不順了。"""
+        while pane.last is not None and pane.grow_from is not None:
+            if stop.is_set() or hwnd not in self._shown or hwnd in self._fresh:
+                return
+            began = time.perf_counter()
+            progress = min(1.0, (began - pane.grow_from) * 1000 / LIQUID_MS)
+            self._render(hwnd, pane, renderer, stop, progress)
+            if progress >= 1:
+                pane.grow_from = None
+            # Event.wait 在 Windows 約 16 毫秒才醒一次，sleep 才夠準
+            time.sleep(max(0.0, self._frame_time - (time.perf_counter() - began)))
+
+    def _render(
+        self,
+        hwnd: int,
+        pane: _Pane,
+        renderer: GlassRenderer,
+        stop: threading.Event,
+        progress: float = 1.0,
+    ) -> None:
+        if pane.last is None:
+            return
+        frame, (_, _, width, height) = pane.last
+        image = renderer.render(
+            frame,
+            width,
+            height,
+            pane.capture.scale(),
+            self._radius.get(hwnd),
+            pane.growth,
+            progress,
+        )
+        if not stop.is_set():
+            self.ready.emit(hwnd, image, progress)
 
     def _refresh(
         self, hwnd: int, pane: _Pane, renderer: GlassRenderer, stop: threading.Event
@@ -318,13 +410,14 @@ class GlassBackdrop(QObject):
             if pane.last is None and pane.misses >= GIVE_UP_AFTER:
                 raise OSError("抓不到視窗後面的畫面")
             return
-        if pane.last is None or frame != pane.last[0]:  # 沒變就不重算
-            image = renderer.render(frame, width, height, scale, self._radius.get(hwnd))
-            if not stop.is_set():
-                self.ready.emit(hwnd, image)
-        elif rect == pane.last[1]:
+        old = pane.last
+        if old is not None and frame == old[0] and rect == old[1]:
             return
         pane.last, pane.changed_at = (frame, rect), time.monotonic()
+        if old is None and pane.growth is not None:
+            pane.grow_from = time.perf_counter()  # 交給 _grow 畫
+        elif old is None or frame != old[0]:  # 沒變就不重算
+            self._render(hwnd, pane, renderer, stop)
 
 
 class WindowGlass(QObject):
@@ -333,6 +426,9 @@ class WindowGlass(QObject):
     視窗在 showEvent／hideEvent／moveEvent 呼叫 shown()／hidden()／moved()，依狀態畫背景。
     """
 
+    fell_back = Signal()
+    """折射做不到，要改用模糊或一般背景了。"""
+
     def __init__(self, window: QWidget, *, main: bool) -> None:
         """`main`：小工具。隱藏時留著圖，再顯示才不會閃一下；失敗後每次顯示都再試折射。"""
         super().__init__(window)
@@ -340,6 +436,10 @@ class WindowGlass(QObject):
         self._main = main
         self._backdrop: GlassBackdrop | None = None
         self.image: QImage | None = None
+        self.growth: Growth | None = None
+        """視窗出現時從小工具長出來；顯示之前設定。"""
+        self.progress = 1.0
+        """長到哪（0–1）。"""
         self.blurred = False
         """折射做不到，改由 Windows 模糊後面的畫面。"""
         self._failed = False
@@ -437,22 +537,25 @@ class WindowGlass(QObject):
 
     def _start(self) -> None:
         if self._backdrop is not None and self._window.isVisible():
-            self._backdrop.start(self._hwnd, retry=self._main, radius=self._radius)
+            self._backdrop.start(
+                self._hwnd, retry=self._main, radius=self._radius, growth=self.growth
+            )
 
-    def _on_ready(self, hwnd: int, image: QImage) -> None:
+    def _on_ready(self, hwnd: int, image: QImage, progress: float = 1.0) -> None:
         # 停掉或隱藏之後，可能還有一張在路上
         if self._switching and not self._fits(image):
             return
         if self._backdrop is not None and hwnd == self._hwnd and self._window.isVisible():
             self._stop_blur()
             self._failed = False
-            self.image = image
+            self.image, self.progress = image, progress
             self._redraw()
 
     def _on_failed(self) -> None:
         if self._backdrop is not None and self._window.isVisible():
             self.image = None
             self._failed = True
+            self.fell_back.emit()
             self.blurred = blur.enable(self._hwnd)
             self._redraw()
 
