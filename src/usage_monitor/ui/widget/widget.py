@@ -10,7 +10,7 @@ import time
 from contextlib import AbstractContextManager
 from functools import partial
 
-from PySide6.QtCore import QEasingCurve, QPoint, QRect, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtCore import QEasingCurve, QPoint, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QContextMenuEvent, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QWidget
 
@@ -29,9 +29,8 @@ class UsageWidget(QWidget):
     menu_requested = Signal(QPoint)
     drag_finished = Signal()
     spin_finished = Signal()
-    hover_column = Signal(object, QRect, bool)
-    """(ColumnVM | None, 該欄的全域範圍, 懸停卡要不要放旁邊)：滑鼠停留 0.5 秒後送出；
-    離開時送出 None。"""
+    hover_column = Signal(object, bool)
+    """(ColumnVM | None, 懸停卡要不要放旁邊)：滑鼠停留 0.5 秒後送出；離開時送出 None。"""
 
     def __init__(
         self,
@@ -348,17 +347,10 @@ class UsageWidget(QWidget):
         if self._hover_index is None or self._hover_index >= len(self._vm.columns):
             return
         column: ColumnVM = self._vm.columns[self._hover_index]
-        rect = self._layout.columns[self._hover_index]
-        if self._rings and self._upright:
-            self.hover_column.emit(
-                column, QRect(self.mapToGlobal(rect.topLeft()), rect.size()), True
-            )
-            return
-        top_left = self.mapToGlobal(QPoint(rect.x() - 12, 0))
-        self.hover_column.emit(column, QRect(top_left, self.size()), False)
+        self.hover_column.emit(column, self._rings and self._upright)
 
     def _cancel_hover(self) -> None:
         self._hover_timer.stop()
         if self._hover_index is not None:
             self._hover_index = None
-            self.hover_column.emit(None, QRect(), False)
+            self.hover_column.emit(None, False)

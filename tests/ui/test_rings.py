@@ -492,6 +492,37 @@ def test_card_is_beside_an_upright_widget(x: int, y: int) -> None:
     card.deleteLater()
 
 
+@pytest.mark.parametrize("beside", [False, True])
+@pytest.mark.parametrize("pos", [(8, 8), (800, 150), (800, 600), (1750, 990)])
+def test_card_stays_put_for_every_service(setup, pos: tuple[int, int], beside: bool) -> None:
+    """2026-12-25 bug：卡片跟著滑鼠停的那一欄往右跑，寬度也每個服務不同。"""
+    controller, store, _ = setup
+    switch(store, "rings")
+    controller.widget.move(*pos)
+    far = NOW + timedelta(days=10)
+    usage = Usage(Window(True, 42, far, "5h"), Window(True, 95, far, "7d"), NOW)
+    states = {"claude": ProviderState("claude", usage, None, False, "desktop")}
+    vm = build_widget_vm(CATALOG, states, NOW)
+    controller.widget.set_vm(vm)
+    controller.widget.move(*pos)
+    cards = []
+    for column in vm.columns:
+        controller._on_hover(column, beside)
+        cards.append(controller.card.geometry())
+        controller._on_hover(None)
+    assert len({c.height() for c in cards}) > 1  # 內容不一樣高
+    assert len({(c.x(), c.width()) for c in cards}) == 1
+    if beside:
+        near = [c.center().y() for c in cards]
+        if pos[1] in (8, 990):
+            return  # 貼著螢幕上下緣，高的卡片只能往裡面移
+    elif cards[0].y() > controller.widget.y():
+        near = [c.y() for c in cards]
+    else:
+        near = [c.bottom() for c in cards]
+    assert max(near) - min(near) <= 1
+
+
 @pytest.mark.parametrize("x", [8, 300, 671])
 @pytest.mark.parametrize("y", [8, 300, 752])
 def test_direction_set_by_hand_stays_in_place(setup, x: int, y: int) -> None:

@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- The hover card has one fixed place and width: centered above the widget (pushed inward at a screen edge), instead of moving right with the service under the mouse
+
 ## [2.5.0] - 2026-12-25
 
 Adds two optional looks for the widget: a small ring layout with one ring per service, lying down or standing upright at the side of the screen, and a glass style. Bars and the normal style stay the default. The widget no longer covers other menus. From v2.0.0, use Settings → About → "Update now".

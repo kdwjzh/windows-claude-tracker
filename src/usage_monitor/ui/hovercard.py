@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QWidget
@@ -61,18 +63,26 @@ class HoverCard(QWidget):
         self._glass.moved()
 
     def show_for(
-        self, vm: HoverVM, anchor: QRect, screen_area: QRect, beside: bool = False
+        self,
+        vm: HoverVM,
+        anchor: QRect,
+        screen_area: QRect,
+        beside: bool = False,
+        peers: Sequence[HoverVM] = (),
     ) -> None:
-        """在 anchor（小工具上的那一欄，全域座標）上方顯示；上方放不下就放下方。
+        """在 anchor（整個小工具，全域座標）上方置中顯示；上方放不下就放下方。
 
         `beside`：小工具是直向的，改放在旁邊、朝螢幕中間的那一側。
+        `peers`：每個服務的內容。寬度和放哪一側用最大的那張決定，換服務時卡片才不會跑來跑去。
         """
         self._vm = vm
-        size = self._measure(vm)
+        sizes = [self._measure(v) for v in (vm, *peers)]
+        size = max(w for w, _ in sizes), sizes[0][1]
         self.setFixedSize(size[0], size[1])
-        x = min(max(anchor.x(), screen_area.left()), screen_area.right() - size[0])
+        x = anchor.center().x() - size[0] // 2
+        x = min(max(x, screen_area.left()), screen_area.right() - size[0])
         y = anchor.y() - size[1] - GAP
-        if y < screen_area.top():
+        if anchor.y() - max(h for _, h in sizes) - GAP < screen_area.top():
             y = anchor.bottom() + GAP
         if beside:
             left_half = anchor.center().x() < screen_area.center().x()
