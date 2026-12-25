@@ -18,6 +18,8 @@ _GLASS = """
     }
     QComboBox[glassPane="true"]::drop-down { background: transparent; border: none; width: 24px; }
     QMenu[glassPane="true"] { background: transparent; border-color: transparent; }
+    QMenu[glassPane="true"]::item:selected { background: transparent; }
+    QMessageBox[glassPane="true"] { background: transparent; }
     QComboBox QAbstractItemView { background: transparent; border: none; padding: 3px; }
 """
 """只給有玻璃底的元件；訊息視窗的按鈕照舊。"""
@@ -37,7 +39,7 @@ def stylesheet(p: DialogPalette, lang: Lang) -> str:
     card, card_border = (clear, clear) if glass else (p.card, p.card_border)
     kpi = clear if glass else p.control
     control, control_border = (clear, clear) if glass else (p.control, p.control_border)
-    checked = clear if glass else p.accent
+    checked, checked_text = (clear, p.text) if glass else (p.accent, p.accent_text)
     return f"""
     QWidget#settingsRoot {{ background: {p.window}; }}
     QWidget {{
@@ -80,7 +82,7 @@ def stylesheet(p: DialogPalette, lang: Lang) -> str:
         background: {control}; border: 1px solid {control_border}; border-radius: 4px;
     }}
     QToolButton#segment:checked {{
-        background: {checked}; color: {p.accent_text}; border-color: {checked};
+        background: {checked}; color: {checked_text}; border-color: {checked};
     }}
     QLabel#statusOk {{ font-size: 12px; color: {p.ok_text}; }}
     QLabel#statusError {{ font-size: 12px; color: {p.error_text}; }}

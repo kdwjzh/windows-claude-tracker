@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QAbstractButton
 from usage_monitor.core.i18n import Lang
 from usage_monitor.core.models import ProviderState, Usage, Window
 from usage_monitor.ui import theme
+from usage_monitor.ui.settings_dialog.flow import Flow
 from usage_monitor.ui.settings_dialog.glass_panes import paint_glass
 from usage_monitor.ui.theme import DialogPalette
 from usage_monitor.ui.viewmodel import WidgetVM, build_widget_vm
@@ -47,6 +48,7 @@ class LayoutSample(QAbstractButton):
         self._vm = sample_vm(lang)
         self._draw = rings if layout == "rings" else painter
         self._palette = palette
+        self._flow = Flow(self)
 
     def set_palette(self, palette: DialogPalette) -> None:
         self._palette = palette
@@ -84,8 +86,10 @@ class LayoutSample(QAbstractButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         strong = on or self.underMouse() or self.hasFocus()
         if pal == theme.DIALOG_GLASS:  # 跟側邊欄一樣：選了的亮，其他的淡
-            strength = 1.0 if on else theme.PANE_CONTROL if strong else theme.NAV_HOVER
-            paint_glass(p, QRectF(self.rect()).adjusted(1, 1, -1, -1), strength)
+            self._flow.light(["near"] if strong else [])
+            if not on:  # 選了的那塊由 glass_selection 畫，會流過去
+                more = (theme.PANE_CONTROL - theme.NAV_HOVER) * self._flow.glow("near")
+                paint_glass(p, QRectF(self.rect()).adjusted(1, 1, -1, -1), theme.NAV_HOVER + more)
             p.setPen(QColor(pal.text if on else pal.text_secondary))
         else:
             width = 2 if on else 1

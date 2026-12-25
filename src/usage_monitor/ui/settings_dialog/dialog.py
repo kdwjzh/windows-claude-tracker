@@ -38,7 +38,13 @@ from usage_monitor.services.self_update import InstallStatus
 from usage_monitor.services.settings.schema import MIN_OPACITY, Settings, WidgetSettings
 from usage_monitor.services.update_check import UpdateState, UpdateStatus
 from usage_monitor.ui import theme
-from usage_monitor.ui.settings_dialog.glass_panes import WINDOW_FLAG, glass_pane, glass_popup
+from usage_monitor.ui.settings_dialog.glass_panes import (
+    WINDOW_FLAG,
+    glass_box,
+    glass_pane,
+    glass_popup,
+    glass_selection,
+)
 from usage_monitor.ui.settings_dialog.layout_sample import LayoutSample
 from usage_monitor.ui.settings_dialog.style import stylesheet
 from usage_monitor.ui.settings_dialog.usage_grid import UsageGrid
@@ -248,14 +254,6 @@ class SettingsDialog(QWidget):
         self.hotkey_card = SettingCard(t(lang, "hotkey"), hotkey_box)
         lay.addWidget(self.hotkey_card)
 
-        self.theme = ComboBox()
-        for _, key in THEME_CHOICES:
-            self.theme.addItem(t(lang, key))
-        self.theme.currentIndexChanged.connect(
-            lambda i: self._widget(theme=THEME_CHOICES[i][0]) if i >= 0 else None
-        )
-        lay.addWidget(SettingCard(t(lang, "theme"), self.theme))
-
         self.language = ComboBox()
         for value in LANGUAGE_CHOICES:
             label = t(lang, "language_system") if value == "system" else LANGUAGE_NAMES[Lang(value)]
@@ -283,6 +281,7 @@ class SettingsDialog(QWidget):
         lang = self._lang
         page, lay = _page(t(lang, "nav_appearance"))
         samples = QWidget()
+        glass_selection(samples, theme.PANE_RADIUS)
         sl = QHBoxLayout(samples)
         sl.setContentsMargins(0, 0, 0, 0)
         sl.setSpacing(12)
@@ -322,6 +321,14 @@ class SettingsDialog(QWidget):
         )
         lay.addWidget(SettingCard(t(lang, "style"), self.style_choice, t(lang, "style_hint")))
 
+        self.theme = ComboBox()
+        for _, key in THEME_CHOICES:
+            self.theme.addItem(t(lang, key))
+        self.theme.currentIndexChanged.connect(
+            lambda i: self._widget(theme=THEME_CHOICES[i][0]) if i >= 0 else None
+        )
+        self.theme_card = SettingCard(t(lang, "theme"), self.theme, sub=True)
+
         opacity_box = QWidget()
         ol = QHBoxLayout(opacity_box)
         ol.setContentsMargins(0, 0, 0, 0)
@@ -338,8 +345,10 @@ class SettingsDialog(QWidget):
         ol.addWidget(self.opacity_value)
         self.opacity.valueChanged.connect(self._on_opacity)
         self.opacity_card = SettingCard(t(lang, "opacity"), opacity_box, sub=True)
-        below_style = QHBoxLayout()  # 縮排：只屬於上面的「一般」樣式
+        below_style = QVBoxLayout()  # 縮排：只屬於上面的「一般」樣式
         below_style.setContentsMargins(28, 0, 0, 0)
+        below_style.setSpacing(6)
+        below_style.addWidget(self.theme_card)
         below_style.addWidget(self.opacity_card)
         lay.addLayout(below_style)
         lay.addStretch(1)
@@ -502,13 +511,20 @@ class SettingsDialog(QWidget):
 
     def _on_clear_history(self) -> None:
         """刪除無法復原：先確認。"""
-        answer = QMessageBox.question(
-            self, t(self._lang, "history_clear"), t(self._lang, "history_clear_confirm")
-        )
-        if answer == QMessageBox.StandardButton.Yes:
+        if self._confirm(t(self._lang, "history_clear"), t(self._lang, "history_clear_confirm")):
             self._host.clear_history()
             self.history_clear.setText(t(self._lang, "history_cleared"))
             self.history_clear.setEnabled(False)
+
+    def _confirm(self, title: str, text: str) -> bool:
+        yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+        if not self.property(WINDOW_FLAG):
+            return QMessageBox.question(self, title, text) == yes
+        box = QMessageBox(QMessageBox.Icon.Question, title, text, yes | no, self)
+        glass_box(box)
+        answer = box.exec()
+        box.deleteLater()
+        return answer == yes.value
 
     def _set_service(self, provider_id: str, enabled: bool) -> None:
         self._host.set_provider_enabled(provider_id, enabled)
@@ -545,7 +561,8 @@ class SettingsDialog(QWidget):
         self.style_choice.blockSignals(True)
         self.style_choice.setCurrentIndex([v for v, _ in STYLE_CHOICES].index(w.glass))
         self.style_choice.blockSignals(False)
-        self.opacity_card.setVisible(not w.glass)  # 玻璃有自己的深淺，用不到不透明度
+        for card in (self.theme_card, self.opacity_card):
+            card.setVisible(not w.glass)  # 玻璃有自己的顏色和深淺，用不到主題和不透明度
         self.cli_refresh.set_checked_silently(s.allow_cli_refresh)
 
         if not self._opacity_timer.isActive():

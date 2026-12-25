@@ -78,8 +78,11 @@ class HoverCard(QWidget):
         peers: Sequence[HoverVM] = (),
         source: QPoint | None = None,
         radius: float = 0,
+        follow: bool = False,
     ) -> None:
         """在 anchor（整個小工具，全域座標）上方置中顯示；上方放不下就放下方。
+
+        `follow`：改在 `source`（滑鼠停的那個服務）的正上方。
 
         `beside`：小工具是直向的，改放在旁邊、朝螢幕中間的那一側。
         `peers`：每個服務的內容。寬度和放哪一側用最大的那張決定，換服務時卡片才不會跑來跑去。
@@ -88,7 +91,8 @@ class HoverCard(QWidget):
         self._vm = vm
         sizes = [self._measure(v) for v in (vm, *peers)]
         size = max(w for w, _ in sizes), sizes[0][1]
-        x = anchor.center().x() - size[0] // 2
+        source = source or anchor.center()
+        x = (source if follow else anchor.center()).x() - size[0] // 2
         x = min(max(x, screen_area.left()), screen_area.right() - size[0])
         y = anchor.y() - size[1] - GAP
         if anchor.y() - max(h for _, h in sizes) - GAP < screen_area.top():
@@ -101,9 +105,7 @@ class HoverCard(QWidget):
         rect = QRect(x, y, *size)
         # 換方向或還沒藏好就再顯示時，視窗上次可能還有邊
         self._margin = GAP if self._glass.waiting else 0
-        self._glass.growth = (
-            self._growth(rect, anchor, source or anchor.center(), radius) if self._margin else None
-        )
+        self._glass.growth = self._growth(rect, anchor, source, radius) if self._margin else None
         self._set_rect(rect)
         self.show()
         self.update()

@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import time
-
-from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QKeyEvent,
@@ -26,9 +24,9 @@ from PySide6.QtWidgets import (
 
 from usage_monitor.core.i18n import Lang, t
 from usage_monitor.ui import theme
-from usage_monitor.ui.settings_dialog.glass_panes import glass_pane, paint_glass
+from usage_monitor.ui.settings_dialog.flow import Flow
+from usage_monitor.ui.settings_dialog.glass_panes import glass_pane, paint_glass, paint_switch
 from usage_monitor.ui.theme import DialogPalette
-from usage_monitor.ui.widget.liquid import Edges, slide_at
 
 
 class ComboBox(QComboBox):
@@ -48,19 +46,7 @@ class NavList(QListWidget):
     def __init__(self, palette: DialogPalette) -> None:
         super().__init__()
         self._glass = palette == theme.DIALOG_GLASS
-        self._from: Edges | None = None
-        """正在滑：從哪裡開始；None＝停在選取的那一項。"""
-        self._now: Edges = (0, 0)
-        self._squeeze = 0.0
-        self._progress = 0.0
-        self._hover = -1
-        self._glow: dict[int, float] = {}
-        """滑鼠停過的那幾項現在多亮（0–1），淡入淡出用。"""
-        self._ticked = 0.0
-        self._timer = QTimer(self)
-        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
-        self._timer.timeout.connect(self._tick)
-        self.currentRowChanged.connect(self._select)
+        self._flow = Flow(self, view=self.viewport())
         self.setMouseTracking(True)
 
     def set_palette(self, palette: DialogPalette) -> None:
@@ -71,50 +57,9 @@ class NavList(QListWidget):
         # 樣式表的 margin 是上下 2px；左右留 1px 給亮邊
         return QRectF(self.visualItemRect(self.item(row))).adjusted(1, 3, -1, -3)
 
-    def _start(self) -> None:
-        if self._glass and self.isVisible() and not self._timer.isActive():
-            self._ticked = time.perf_counter()
-            self._timer.start(max(4, int(1000 / max(self.screen().refreshRate(), 30))))
-
-    def _select(self, row: int) -> None:
-        self._from = None
-        if row >= 0 and self._glass and self.isVisible():
-            self._from, self._progress = self._now, 0.0
-            self._start()
-
-    def _tick(self) -> None:
-        now = time.perf_counter()
-        # 換頁時新的一頁第一次畫要 0.1 秒以上；照實際時間算的話，動畫會在卡住時就播完
-        passed = min(now - self._ticked, theme.NAV_MAX_STEP) * 1000
-        self._ticked = now
-        row = self.currentRow()
-        if self._from is not None and row >= 0:
-            self._progress = min(1.0, self._progress + passed / theme.NAV_SLIDE_MS)
-            pill = self._pill(row)
-            *edges, self._squeeze = slide_at(
-                self._from, (pill.top(), pill.bottom()), self._progress
-            )
-            self._now = edges[0], edges[1]
-            if self._progress >= 1:
-                self._from = None
-        step = passed / theme.NAV_FADE_MS
-        if self._hover >= 0:
-            self._glow.setdefault(self._hover, 0.0)
-        for i, glow in list(self._glow.items()):
-            glow = glow + step if i == self._hover else glow - step
-            self._glow[i] = min(1.0, glow)
-            if glow <= 0:
-                del self._glow[i]
-        if self._from is None and all(
-            i == self._hover and glow >= 1 for i, glow in self._glow.items()
-        ):
-            self._timer.stop()
-        self.viewport().update()
-
     def _set_hover(self, row: int) -> None:
-        if row != self._hover:
-            self._hover = row
-            self._start()
+        if self._glass:
+            self._flow.light({row} if row >= 0 else ())
 
     def mouseMoveEvent(self, e: QMouseEvent) -> None:  # noqa: N802 - Qt 的介面
         self._set_hover(self.indexAt(e.position().toPoint()).row())
@@ -127,29 +72,29 @@ class NavList(QListWidget):
     def paintEvent(self, e: QPaintEvent) -> None:  # noqa: N802
         row = self.currentRow()
         if self._glass and row >= 0:
-            pill = self._pill(row)
-            if self._from is None:
-                self._now, self._squeeze = (pill.top(), pill.bottom()), 0.0
             p = QPainter(self.viewport())
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            for i, glow in self._glow.items():
-                if i != row and i < self.count():
+            for i in range(self.count()):
+                glow = self._flow.glow(i)
+                if glow and i != row:
                     paint_glass(p, self._pill(i), theme.NAV_HOVER * glow)
-            top, bottom = self._now
-            pill.setCoords(pill.left() + self._squeeze, top, pill.right() - self._squeeze, bottom)
-            paint_glass(p, pill, radius=theme.PANE_RADIUS + self._squeeze)
+            paint_glass(p, self._flow.place(row, self._pill(row)))
             p.end()
         super().paintEvent(e)
 
 
 class ToggleSwitch(QAbstractButton):
-    """圓角開關：開＝填滿強調色、圓點在右；關＝外框、圓點在左。"""
+    """圓角開關：開＝填滿強調色、圓點在右；關＝外框、圓點在左。
+
+    玻璃樣式時是一條玻璃軌道，圓點是一滴會流過去的亮玻璃。
+    """
 
     def __init__(self, palette: DialogPalette, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._palette = palette
+        self._flow = Flow(self, theme.SWITCH_SLIDE_MS, 1.0, sideways=True)
 
     def set_palette(self, palette: DialogPalette) -> None:
         self._palette = palette
@@ -165,14 +110,7 @@ class ToggleSwitch(QAbstractButton):
         r = QRectF(1, 1, self.width() - 2, self.height() - 2)
         radius = r.height() / 2
         if pal == theme.DIALOG_GLASS:
-            on = self.isChecked()
-            paint_glass(p, r, 1.0, radius, pal.accent if on else None)
-            knob = QRectF(0, 0, r.height() - 6, r.height() - 6)
-            knob.moveCenter(r.center())
-            knob.moveLeft(r.right() - knob.width() - 3 if on else r.left() + 3)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(pal.text if on else pal.switch_off_border))
-            p.drawEllipse(knob)
+            paint_switch(p, r, self.isChecked(), self._flow)
         elif self.isChecked():
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(pal.accent))

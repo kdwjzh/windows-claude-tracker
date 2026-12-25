@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import gc
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -15,7 +16,7 @@ import pytest
 pytest.importorskip("pytestqt")
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPaintEvent, QWheelEvent
+from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent, QWheelEvent
 from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QWidget
 from shiboken6 import isValid
 
@@ -146,6 +147,7 @@ def test_style_and_opacity_are_on_the_appearance_page(setup) -> None:
     assert page is not None
     assert page.isAncestorOf(dialog.style_choice)
     assert page.isAncestorOf(dialog.opacity_card)
+    assert page.isAncestorOf(dialog.theme_card)
 
 
 def test_widget_menu_switches_layout(setup) -> None:
@@ -205,12 +207,14 @@ def test_glass_style_hides_opacity(setup) -> None:
     assert store.current.widget.glass is True
     dialog = dialog_of(controller)  # 換樣式會重建視窗
     assert dialog.opacity_card.isHidden()
+    assert dialog.theme_card.isHidden()
     controller.widget_menu.aboutToShow.emit()
     assert not opacity_menu.isVisible()
     dialog.style_choice.setCurrentIndex(0)
     assert store.current.widget.glass is False
     dialog = dialog_of(controller)
     assert not dialog.opacity_card.isHidden()
+    assert not dialog.theme_card.isHidden()
     controller.widget_menu.aboutToShow.emit()
     assert opacity_menu.isVisible()
 
@@ -348,8 +352,8 @@ def test_glass_nav_text_is_readable_and_pill_slides(qtbot, monkeypatch) -> None:
 
     nav.setCurrentRow(2)
     first, last = nav._pill(0).top(), nav._pill(2).top()  # pyright: ignore[reportPrivateUsage]
-    qtbot.waitUntil(lambda: first < nav._now[0] < last)  # pyright: ignore[reportPrivateUsage]
-    qtbot.waitUntil(lambda: nav._now[0] == last)  # pyright: ignore[reportPrivateUsage]
+    qtbot.waitUntil(lambda: first < nav._flow.now[0] < last)  # pyright: ignore[reportPrivateUsage]
+    qtbot.waitUntil(lambda: nav._flow.now[0] == last)  # pyright: ignore[reportPrivateUsage]
     assert brightest(0) == pytest.approx(plain, abs=0.002)
     assert brightest(2) > plain + 0.005
 
@@ -384,13 +388,116 @@ def test_glass_panes_keep_text_readable() -> None:
         (brightest(card, theme.PANE_CARD), muted),
         (brightest(card, control * theme.PANE_HOVER), [p.text]),
         (brightest(card, 1.0), [p.text]),
-        (brightest(card, control * theme.PANE_HOVER, p.accent), [p.accent_text]),
-        (brightest(brightest(popup, theme.PANE_POPUP), control), [p.text]),
+        (brightest(card, theme.NAV_HOVER), muted),
+        (brightest(brightest(popup, theme.PANE_POPUP), 1.0), [p.text]),
     ]  # fmt: skip
     for i, (back, texts) in enumerate(cases):
         for text in texts:
             a, b = luminance(QColor(text)) + 0.05, luminance(back) + 0.05
             assert max(a, b) / min(a, b) >= 4.5, (i, back.name(), text)
+
+
+def glass_dialog(setup, monkeypatch: pytest.MonkeyPatch) -> SettingsDialog:
+    controller, store, _ = setup
+    monkeypatch.setattr(dialog_module.blur, "enable_titled", lambda hwnd: True)
+    monkeypatch.setattr(glass_panes.blur, "enable", lambda hwnd: True)
+    store.update(lambda s: replace(s, widget=replace(s.widget, glass=True)))
+    dialog = dialog_of(controller)
+    dialog.move(300, 300)  # 離開虛擬滑鼠的位置 (0, 0)
+    return dialog
+
+
+def test_glass_list_shows_the_item_under_the_mouse(setup, qtbot, monkeypatch) -> None:
+    """2026-12-25：滑鼠停在還沒選的項目上，看不出來停在哪裡。"""
+    dialog = glass_dialog(setup, monkeypatch)
+    dialog.nav.setCurrentRow(1)
+    combo = dialog.interval
+    drawn: list[tuple[int, float]] = []
+    real = glass_panes.paint_glass
+
+    def spy(p, r, strength=1.0, radius=0.0, base=None) -> None:
+        if p.device() is combo.view().viewport():
+            row = combo.view().indexAt(r.center().toPoint()).row()
+            drawn.append((row, strength))
+        real(p, r, strength, radius, base)
+
+    monkeypatch.setattr(glass_panes, "paint_glass", spy)
+    combo.showPopup()
+    view = combo.view()
+    chosen, other = combo.currentIndex(), combo.count() - 1
+
+    def last() -> dict[int, float]:
+        drawn.clear()
+        view.viewport().repaint()
+        return dict(drawn)
+
+    qtbot.waitUntil(lambda: last() == {chosen: 1.0})
+    spot = QPointF(view.visualRect(combo.model().index(other, 0)).center())
+    move = QMouseEvent(
+        QEvent.Type.MouseMove,
+        spot,
+        view.viewport().mapToGlobal(spot),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(view.viewport(), move)
+    qtbot.waitUntil(lambda: last() == {chosen: 1.0, other: theme.PANE_LIST_HOVER})
+    assert combo.currentIndex() == chosen  # 只是停著，還沒選
+    QApplication.sendEvent(view.viewport(), QEvent(QEvent.Type.Leave))
+    qtbot.waitUntil(lambda: last() == {chosen: 1.0})
+    combo.hidePopup()
+
+
+def test_glass_switch_and_buttons_flow(setup, qtbot, monkeypatch) -> None:
+    dialog = glass_dialog(setup, monkeypatch)
+    dialog.nav.setCurrentRow(1)
+    switch = dialog.locked.switch
+    flow = switch._flow  # pyright: ignore[reportPrivateUsage]
+    qtbot.waitUntil(lambda: flow.now[1] > 0)  # 畫過第一次
+    off = flow.now[0]
+    switch.click()
+    seen: list[float] = []
+
+    on = switch.width() - 1 - 2.5 - (flow.now[1] - flow.now[0])
+    while not seen or seen[-1] != pytest.approx(on):
+        assert len(seen) < 400
+        qtbot.wait(5)
+        seen.append(flow.now[0])
+    assert any(off + 2 < x < on - 2 for x in seen)  # 流過去，不是直接跳
+    dialog.locked.set_checked_silently(False)  # 別的地方改的（右鍵選單），也要流回去
+    qtbot.waitUntil(lambda: flow.now[0] == off)
+
+    dialog.nav.setCurrentRow(2)
+    samples = dialog.layout_samples
+    row = samples["bars"].parentWidget()
+    assert row is not None
+    selection = row.findChild(glass_panes._Selection)  # pyright: ignore[reportPrivateUsage]
+    assert selection is not None
+    slide = selection._flow  # pyright: ignore[reportPrivateUsage]
+    qtbot.waitUntil(lambda: slide.now[1] > 0)
+    samples["rings"].click()
+    qtbot.waitUntil(lambda: slide.now[0] == samples["rings"].x() + 1)
+
+
+@pytest.mark.parametrize("acrylic", [True, False])
+@pytest.mark.parametrize("answer", ["Yes", "No"])
+def test_glass_confirmation(setup, monkeypatch, answer: str, acrylic: bool) -> None:
+    dialog = glass_dialog(setup, monkeypatch)
+    cleared: list[int] = []
+    monkeypatch.setattr(setup[0], "clear_history", lambda: cleared.append(1))
+    monkeypatch.setattr(glass_panes.blur, "enable_titled", lambda hwnd: acrylic)
+    corners: list[int] = []
+
+    def answer_it(box: QMessageBox) -> int:
+        gc.collect()  # Qt 建立的按鈕，Python 物件會被回收；玻璃不能跟著壞掉
+        corners.append(box.grab().toImage().pixelColor(2, 2).alpha())
+        return getattr(QMessageBox.StandardButton, answer).value
+
+    monkeypatch.setattr(QMessageBox, "exec", answer_it)
+    dialog.history_clear.click()
+    assert cleared == ([1] if answer == "Yes" else [])
+    assert (corners[0] < 255) is acrylic  # 做不到壓克力時要不透明，不然是全黑
 
 
 def test_glass_popup_blurs_or_stays_opaque(setup, monkeypatch) -> None:

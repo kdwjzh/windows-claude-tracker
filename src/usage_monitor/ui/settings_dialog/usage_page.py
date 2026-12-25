@@ -26,7 +26,7 @@ from usage_monitor.ui.settings_dialog.charts import (
     PaceChart,
     WindowCalendarChart,
 )
-from usage_monitor.ui.settings_dialog.glass_panes import glass_pane
+from usage_monitor.ui.settings_dialog.glass_panes import glass_pane, glass_selection
 from usage_monitor.ui.theme import (
     HEADER_ROW_HEIGHT,
     KPI_HEIGHT,
@@ -173,6 +173,7 @@ class UsagePanel(QWidget):
         self.title.setWordWrap(False)
         self.badge = QLabel()
         self.groups_box = QWidget()
+        glass_selection(self.groups_box)
         self._groups_lay = QHBoxLayout(self.groups_box)
         self._groups_lay.setContentsMargins(0, 0, 0, 0)
         self._groups_lay.setSpacing(4)
@@ -232,6 +233,7 @@ class UsagePanel(QWidget):
         views.buttonToggled.connect(lambda *_: self._apply_view())
         self.hours_header = _row(self.hours_title, self.view_heat, self.view_windows)
         self.hours_header.setFixedHeight(HEADER_ROW_HEIGHT)
+        glass_selection(self.hours_header)
         self.heat = HeatChart(palette, empty, lang)
         self.calendar = WindowCalendarChart(palette, empty, lang)
         self.overlay_title = _label("", "cardSubtitle")

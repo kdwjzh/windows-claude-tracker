@@ -546,6 +546,38 @@ def test_card_stays_put_for_every_service(setup, pos: tuple[int, int], beside: b
     assert max(near) - min(near) <= 1
 
 
+def test_card_is_above_the_service_on_bars(setup) -> None:
+    """長條很寬，卡片要在滑鼠停的那個服務正上方；每張一樣寬，碰到螢幕邊緣往裡面移。"""
+    controller, _, _ = setup
+    far = NOW + timedelta(days=10)
+    usage = Usage(Window(True, 42, far, "5h"), Window(True, 95, far, "7d"), NOW)
+    states = {"claude": ProviderState("claude", usage, None, False, "desktop")}
+    vm = build_widget_vm(CATALOG, states, NOW)
+    widget = controller.widget
+    widget.set_vm(vm)
+    area = controller.widget.screen().availableGeometry()
+
+    def cards(x: int) -> tuple[list[QRect], list[int]]:
+        widget.move(x, area.bottom() - 80)
+        found, middles = [], []
+        for i, column in enumerate(vm.columns):
+            middle = widget.mapToGlobal(widget._layout.columns[i].center())
+            controller._on_hover(column, middle)
+            found.append(controller.card.card_rect)
+            middles.append(middle.x())
+            controller._on_hover(None, QPoint())
+        return found, middles
+
+    found, middles = cards(area.center().x() - widget.width() // 2)
+    assert len({c.width() for c in found}) == 1
+    assert middles[-1] - middles[0] > 100
+    for card, middle in zip(found, middles, strict=True):
+        assert abs(card.center().x() - middle) <= 1
+        assert card.bottom() < widget.y()
+    found, _ = cards(area.left() + 8)
+    assert found[0].left() == area.left()
+
+
 @pytest.mark.parametrize("x", [8, 300, 671])
 @pytest.mark.parametrize("y", [8, 300, 752])
 def test_direction_set_by_hand_stays_in_place(setup, x: int, y: int) -> None:

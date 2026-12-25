@@ -761,6 +761,7 @@ class Controller(QObject):
             peers,
             source,
             self.widget.radius,
+            follow=self._settings.widget.layout == "bars",  # 長條很寬，圓環擠在一起
         )
 
     # ---------------------------------------------------------------- 位置
