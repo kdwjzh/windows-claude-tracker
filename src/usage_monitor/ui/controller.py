@@ -195,6 +195,7 @@ class Controller(QObject):
         self.widget.refresh_requested.connect(self.refresh)
         self.widget.menu_requested.connect(self._show_widget_menu)
         self.widget.drag_finished.connect(self._on_drag_finished)
+        self.widget.spin_finished.connect(self._refresh_dialog_services)
         self.widget.hover_column.connect(self._on_hover)
         self.tray.toggle_requested.connect(self.toggle_widget)
         self.tray.notification_clicked.connect(lambda: self._on_notification_click())
@@ -662,6 +663,10 @@ class Controller(QObject):
         for n in self._notifier.update(self._providers, self._states.all(), self._lang):
             self._on_notification_click = self.run_diagnose
             self.tray.notify(n.title, f"{n.body}\n{t(self._lang, 'notify_click')}")
+        if not self.widget.spinning:  # 重算用量頁很慢，轉圈會停住：等轉完再更新
+            self._refresh_dialog_services()
+
+    def _refresh_dialog_services(self) -> None:
         if self._dialog is not None and self._dialog.isVisible():
             self._dialog.refresh_services()
 

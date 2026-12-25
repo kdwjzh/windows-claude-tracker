@@ -234,3 +234,31 @@ def test_letter_is_drawn_without_a_logo_file(monkeypatch, tmp_path: Path) -> Non
     rings.logo.cache_clear()
     draw(state(50), theme.DARK)
     assert "C" in letters
+
+
+def test_open_dashboard_waits_for_the_spin(setup, qtbot, monkeypatch) -> None:
+    """2026-12-25 bug：開著儀表板時，每筆新資料都重算用量頁，轉圈停住 0.12 秒以上。"""
+    controller, store, states = setup
+    switch(store, "rings")
+    controller.open_settings()
+    dialog = controller._dialog  # pyright: ignore[reportPrivateUsage]
+    assert dialog is not None
+    seen: list[bool] = []
+    refresh = dialog.refresh_services
+
+    def record() -> None:
+        seen.append(controller.widget.spinning)
+        refresh()
+
+    monkeypatch.setattr(dialog, "refresh_services", record)
+    monkeypatch.setattr(theme, "RING_SPIN_MS", 200)
+    states.update(state(42, 18))
+    qtbot.waitUntil(lambda: controller.widget.spinning)
+    states.update(replace(state(50, 20), provider_id="codex"))
+    qtbot.waitUntil(lambda: bool(seen))
+    assert seen == [False]  # 全部轉完才更新，而且只更新一次
+
+    switch(store, "bars")  # 長條版不會轉，立刻更新
+    seen.clear()
+    states.update(state(60, 30))
+    qtbot.waitUntil(lambda: bool(seen), timeout=150)

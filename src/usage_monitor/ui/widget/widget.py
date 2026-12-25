@@ -28,6 +28,7 @@ class UsageWidget(QWidget):
     refresh_requested = Signal()
     menu_requested = Signal(QPoint)
     drag_finished = Signal()
+    spin_finished = Signal()
     hover_column = Signal(object, QRect)
     """(ColumnVM | None, 該欄的全域範圍)：滑鼠停留 0.5 秒後送出；離開時送出 None。"""
 
@@ -107,6 +108,10 @@ class UsageWidget(QWidget):
         self._cancel_hover()
         self.set_vm(self._vm)
 
+    @property
+    def spinning(self) -> bool:
+        return bool(self._spin_started)
+
     def spin(self, provider_id: str) -> None:
         """圓環版：這個服務剛拿到新資料，內圈弧線轉兩圈。
 
@@ -128,6 +133,7 @@ class UsageWidget(QWidget):
                 del self._spin_started[provider_id]
         if not self._spin_started:
             self._spin_timer.stop()
+            self.spin_finished.emit()
         self.update()
 
     def set_palette(self, palette: Palette) -> None:
