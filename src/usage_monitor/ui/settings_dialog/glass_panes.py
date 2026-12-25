@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from usage_monitor.platform import blur
 from usage_monitor.ui import theme
 from usage_monitor.ui.settings_dialog.flow import Flow
+from usage_monitor.ui.widget.liquid import pour_outline
 
 WINDOW_FLAG = "glass"
 """儀表板視窗的屬性：現在是不是玻璃樣式。"""
@@ -41,11 +42,14 @@ def paint_glass(
     strength: float = 1.0,
     radius: float = theme.PANE_RADIUS,
     base: str | QColor | None = None,
+    path: QPainterPath | None = None,
 ) -> None:
-    """一塊玻璃：中間透、上下緣反光、左邊的亮邊往右淡掉。`base`：先墊的底色。"""
-    radius = min(radius, r.height() / 2)
-    path = QPainterPath()
-    path.addRoundedRect(r, radius, radius)
+    """一塊玻璃：中間透、上下緣反光、左邊的亮邊往右淡掉。`base`：先墊的底色。
+    `path`：在 `r` 裡面的其他形狀，代替圓角矩形。"""
+    if path is None:
+        radius = min(radius, r.height() / 2)
+        path = QPainterPath()
+        path.addRoundedRect(r, radius, radius)
     if base is not None:
         p.fillPath(path, QColor(base))
     fill = QLinearGradient(r.topLeft(), r.bottomLeft())
@@ -66,6 +70,17 @@ def paint_glass(
         p.strokePath(path, QPen(rim(0.10), width))
     p.restore()
     p.strokePath(path, QPen(rim(theme.PANE_RIM), 1.2))
+
+
+def pour_path(now: QRectF, width: float, neck: float, radius: float) -> QPainterPath:
+    """倒到一半的玻璃：兩頭圓、中間有細頸。"""
+    points = pour_outline((now.left(), now.right()), width, neck, now.height(), radius)
+    y = now.center().y()
+    path = QPainterPath()
+    top = [QPointF(x, y - h) for x, h in points]
+    path.addPolygon(top + [QPointF(x, y + h) for x, h in reversed(points)])
+    path.closeSubpath()
+    return path
 
 
 def paint_switch(p: QPainter, r: QRectF, on: bool, flow: Flow) -> None:
@@ -118,12 +133,14 @@ class _Pane(QObject):
         elif isinstance(w, (QAbstractButton, QComboBox)):
             pressed = isinstance(w, QAbstractButton) and w.isDown()
             near = w.underMouse() or w.hasFocus()
-            self._flow.light([k for k, on in (("near", near), ("pressed", pressed)) if on])
+            chosen = isinstance(w, QAbstractButton) and w.isCheckable() and w.isChecked()
+            states = (("near", near), ("pressed", pressed), ("chosen", chosen))
+            self._flow.light([k for k, on in states if on])
             bright = theme.PANE_HOVER
             if isinstance(w, QAbstractButton) and w.isCheckable():
-                if w.isChecked():
-                    return  # 選取的那塊由 glass_selection 畫，才能流到別的按鈕
-                strength, bright = theme.NAV_HOVER, theme.PANE_CONTROL / theme.NAV_HOVER
+                # 選取的那塊由 glass_selection 畫，才能流到別的按鈕；自己的底慢慢讓開
+                strength = theme.NAV_HOVER * (1 - self._flow.glow("chosen"))
+                bright = theme.PANE_CONTROL / theme.NAV_HOVER
             press = self._flow.glow("pressed")
             strength *= (1 + (bright - 1) * self._flow.glow("near")) * (1 - 0.3 * press)
             r = r.adjusted(1.5 * press, press, -1.5 * press, -press)  # 按下去微微凹陷
@@ -147,7 +164,7 @@ class _Selection(QObject):
     def __init__(self, row: QWidget, radius: float) -> None:
         super().__init__(row)
         self._radius = radius
-        self._flow = Flow(row, theme.SEGMENT_SLIDE_MS, sideways=True)
+        self._flow = Flow(row, pour=True)
 
     def eventFilter(self, o: QObject, e: QEvent) -> bool:  # noqa: N802 - Qt 的介面
         if not isinstance(o, QWidget) or e.type() != QEvent.Type.Paint:
@@ -160,7 +177,14 @@ class _Selection(QObject):
                 target = QRectF(button.geometry()).adjusted(1, 1, -1, -1)
                 p = QPainter(o)
                 p.setRenderHint(QPainter.RenderHint.Antialiasing)
-                paint_glass(p, self._flow.place(button.text(), target), radius=self._radius)
+                flow = self._flow
+                now = flow.place(button.text(), target)
+                path = (
+                    pour_path(now, target.width(), flow.neck, self._radius)
+                    if flow.flowing
+                    else None
+                )
+                paint_glass(p, now, radius=self._radius, path=path)
                 p.end()
                 break
         return False

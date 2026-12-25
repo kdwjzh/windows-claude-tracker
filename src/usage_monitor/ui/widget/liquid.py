@@ -92,6 +92,61 @@ def shape_at(g: Growth, progress: float) -> Shape:
     return Shape(card, neck, thin, merge, 1 - _smooth(_part(progress, 0.2, 0.75)))
 
 
+def pour_step(now: Edges, speed: Edges, end: Edges, seconds: float) -> tuple[Edges, Edges]:
+    """儀表板選取的玻璃倒進旁邊那一格：過了 `seconds` 之後的 (左右緣, 速度)。
+
+    兩緣各用一條彈簧追 `end`，前緣緊、後緣鬆，中間自然拉長；每一刻只看現在的位置和速度，
+    所以流到一半又點回來也接得起來。到了就停在 `end`、速度 0。
+    """
+    right = sum(end) >= sum(now)
+    edges: list[float] = []
+    speeds: list[float] = []
+    for i in (0, 1):
+        front = (i == 1) == right
+        pull = theme.POUR_FRONT if front else theme.POUR_BACK
+        damp = 2 * pull * (1.0 if front else theme.POUR_BOUNCE)
+        x, v = now[i], speed[i]
+        for _ in range(8):  # 一格可能長達 20 毫秒，分小步才穩定
+            v += (pull * pull * (end[i] - x) - damp * v) * seconds / 8
+            x += v * seconds / 8
+        edges.append(x)
+        speeds.append(v)
+    if all(abs(x - e) < 0.15 and abs(v) < 6 for x, v, e in zip(edges, speeds, end, strict=True)):
+        return end, (0.0, 0.0)
+    return (edges[0], edges[1]), (speeds[0], speeds[1])
+
+
+def pour_outline(
+    now: Edges, width: float, neck: float, height: float, radius: float
+) -> list[tuple[float, float]]:
+    """倒到一半的上緣：從左到右的 (x, 離中線多高)；下緣對稱。
+
+    `width`：停著時多寬，比它長多少就有多細的頸；`neck`：細頸的位置（兩格中間）。
+    """
+    first, last = now
+    pinch = _smooth(_part((last - first) / width, 1.0, 1.27))
+    half = height / 2 * (1 - 0.08 * pinch)
+
+    def body(x: float) -> float:
+        near = math.exp(-(((x - neck) / (0.2 * width)) ** 2))
+        return half * (1 - theme.POUR_NECK * pinch * near)
+
+    round_ = radius + (half - radius) * pinch  # 流動時兩頭更圓，像水滴
+    left, right = min(round_, body(first)), min(round_, body(last))
+    points: list[tuple[float, float]] = []
+    turns = [math.pi / 2 * i / 12 for i in range(13)]
+    for a in turns:
+        x = first + left * (1 - math.cos(a))
+        points.append((x, body(x) - left * (1 - math.sin(a))))
+    start, stop = first + left, last - right
+    steps = max(1, round((stop - start) / 4))
+    points += [(x, body(x)) for x in (start + (stop - start) * i / steps for i in range(1, steps))]
+    for a in reversed(turns):
+        x = last - right * (1 - math.cos(a))
+        points.append((x, body(x) - right * (1 - math.sin(a))))
+    return points
+
+
 def slide_at(
     start: Edges, end: Edges, progress: float, settle: float = SETTLE
 ) -> tuple[float, float, float]:

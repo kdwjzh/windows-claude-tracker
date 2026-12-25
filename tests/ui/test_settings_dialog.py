@@ -476,8 +476,12 @@ def test_glass_switch_and_buttons_flow(setup, qtbot, monkeypatch) -> None:
     assert selection is not None
     slide = selection._flow  # pyright: ignore[reportPrivateUsage]
     qtbot.waitUntil(lambda: slide.now[1] > 0)
+    width = samples["rings"].width() - 2
     samples["rings"].click()
+    qtbot.waitUntil(lambda: slide.now[1] - slide.now[0] > width * 1.2)  # 倒過去時拉長
+    assert slide.flowing
     qtbot.waitUntil(lambda: slide.now[0] == samples["rings"].x() + 1)
+    qtbot.waitUntil(lambda: not slide.flowing)
 
 
 @pytest.mark.parametrize("acrylic", [True, False])

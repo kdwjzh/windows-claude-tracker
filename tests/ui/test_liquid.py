@@ -2,9 +2,20 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
+
 import pytest
 
-from usage_monitor.ui.widget.liquid import STRETCH, Growth, shape_at, slide_at
+from usage_monitor.ui import theme
+from usage_monitor.ui.widget.liquid import (
+    STRETCH,
+    Edges,
+    Growth,
+    pour_outline,
+    pour_step,
+    shape_at,
+    slide_at,
+)
 
 GAP = 6
 CARD = (6.0, 6.0, 346.0, 152.0)
@@ -71,3 +82,46 @@ def test_side_bar_glass_flows_to_the_new_row(rows: int) -> None:
         before = top, bottom
     assert 60 < tallest < 50 + STRETCH + 4  # 會拉長，但不會變成一大塊
     assert thinnest > 1
+
+
+LEFT, RIGHT = (1.0, 391.0), (405.0, 795.0)
+NECK = 398.0
+
+
+def waist(now: Edges) -> float | None:
+    """細頸那裡離中線多高；玻璃沒有橫跨兩格時是 None。"""
+    points = pour_outline(now, 390, NECK, 108, theme.PANE_RADIUS)
+    assert (points[0][0], points[-1][0]) == pytest.approx(now)
+    assert all(b[0] >= a[0] - 1e-6 for a, b in pairwise(points))
+    assert all(-0.01 <= h <= 54.01 for _, h in points)
+    if not now[0] < NECK - 60 < NECK + 60 < now[1]:
+        return None
+    return min(h for x, h in points if abs(x - NECK) < 5)
+
+
+@pytest.mark.parametrize(("start", "end"), [(LEFT, RIGHT), (RIGHT, LEFT)])
+@pytest.mark.parametrize("step", [0.004, 0.02])
+def test_glass_pours_into_the_other_box(start: Edges, end: Edges, step: float) -> None:
+    now, speed, seconds, thinnest, widest = start, (0.0, 0.0), 0.0, 54.0, 0.0
+    while now != end:
+        now, speed = pour_step(now, speed, end, step)
+        seconds += step
+        assert seconds < 1
+        assert now[0] >= LEFT[0] - 0.5 and now[1] <= RIGHT[1] + 0.5  # 超出 1 px 會被切掉
+        thinnest = min(thinnest, waist(now) or thinnest)
+        widest = max(widest, now[1] - now[0])
+    assert speed == (0, 0)
+    assert 390 * 1.2 < widest < 390 * 1.5  # 真的拉長，又不會同時蓋滿兩格
+    assert thinnest < 25
+
+
+def test_pouring_back_halfway_never_jumps() -> None:
+    now, speed = LEFT, (0.0, 0.0)
+    for i in range(400):
+        before = now, waist(now)
+        now, speed = pour_step(now, speed, RIGHT if i < 30 else LEFT, 0.004)
+        assert max(abs(a - b) for a, b in zip(now, before[0], strict=True)) < 16
+        thick = waist(now)
+        if thick is not None and before[1] is not None:
+            assert abs(thick - before[1]) < 4
+    assert now == LEFT

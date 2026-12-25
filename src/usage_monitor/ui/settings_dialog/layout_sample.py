@@ -86,10 +86,11 @@ class LayoutSample(QAbstractButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         strong = on or self.underMouse() or self.hasFocus()
         if pal == theme.DIALOG_GLASS:  # 跟側邊欄一樣：選了的亮，其他的淡
-            self._flow.light(["near"] if strong else [])
-            if not on:  # 選了的那塊由 glass_selection 畫，會流過去
-                more = (theme.PANE_CONTROL - theme.NAV_HOVER) * self._flow.glow("near")
-                paint_glass(p, QRectF(self.rect()).adjusted(1, 1, -1, -1), theme.NAV_HOVER + more)
+            self._flow.light([k for k, lit in (("near", strong), ("chosen", on)) if lit])
+            # 選了的那塊由 glass_selection 畫，會流過去；自己的底慢慢讓開，不會突然不見
+            more = (theme.PANE_CONTROL - theme.NAV_HOVER) * self._flow.glow("near")
+            strength = (theme.NAV_HOVER + more) * (1 - self._flow.glow("chosen"))
+            paint_glass(p, QRectF(self.rect()).adjusted(1, 1, -1, -1), strength)
             p.setPen(QColor(pal.text if on else pal.text_secondary))
         else:
             width = 2 if on else 1

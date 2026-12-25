@@ -13,7 +13,7 @@ from PySide6.QtCore import QObject, QRectF, Qt, QTimer
 from PySide6.QtWidgets import QWidget
 
 from usage_monitor.ui import theme
-from usage_monitor.ui.widget.liquid import SETTLE, Edges, slide_at
+from usage_monitor.ui.widget.liquid import SETTLE, Edges, pour_step, slide_at
 
 
 class Flow(QObject):
@@ -24,9 +24,11 @@ class Flow(QObject):
         settle: float = SETTLE,
         *,
         sideways: bool = False,
+        pour: bool = False,
         view: QWidget | None = None,
     ) -> None:
         """`view`：動的時候要重畫的元件（預設 `owner`）；`sideways`：左右流動，不然就是上下。
+        `pour`：左右流動時像水一樣倒過去（liquid.pour_step），不看 `ms`、`settle`。
 
         `owner` 要是我們自己建立的元件：Qt 自己建立的（下拉清單的視窗、viewport），Python 這邊的
         物件會被回收，掛在它下面的東西屬性會全部不見（2026-12-25 實測）。
@@ -35,7 +37,11 @@ class Flow(QObject):
         self._view = view or owner
         self._ms = ms
         self._settle = settle
-        self._sideways = sideways
+        self._sideways = sideways or pour
+        self._pour = pour
+        self._speed: Edges = (0, 0)
+        self.neck = 0.0
+        """倒過去時細頸在哪裡：兩格的中間。"""
         self.now: Edges = (0, 0)
         """玻璃現在的前後兩緣。"""
         self._squeeze = 0.0
@@ -64,6 +70,8 @@ class Flow(QObject):
             moving = self._key is not None and self._view.isVisible()
             self._key, self._from, self._progress = key, self.now if moving else None, 0.0
             if moving:
+                left, right = sorted((self._end, end))
+                self.neck = (left[1] + right[0]) / 2
                 self._start()
         self._end = end
         if self._from is None:
@@ -74,6 +82,10 @@ class Flow(QObject):
             return QRectF(first, target.top() + thin, last - first, target.height() - 2 * thin)
         thin = self._squeeze
         return QRectF(target.left() + thin, first, target.width() - 2 * thin, last - first)
+
+    @property
+    def flowing(self) -> bool:
+        return self._from is not None
 
     def light(self, keys: Iterable[Hashable]) -> None:
         """這幾個現在要亮；其他的慢慢暗掉。"""
@@ -98,7 +110,11 @@ class Flow(QObject):
         # 換頁時新的一頁第一次畫要 0.1 秒以上；照實際時間算的話，動畫會在卡住時就播完
         passed = min(now - self._ticked, theme.NAV_MAX_STEP) * 1000
         self._ticked = now
-        if self._from is not None:
+        if self._from is not None and self._pour:
+            self.now, self._speed = pour_step(self.now, self._speed, self._end, passed / 1000)
+            if self.now == self._end:
+                self._from = None
+        elif self._from is not None:
             self._progress = min(1.0, self._progress + passed / self._ms)
             first, last, self._squeeze = slide_at(
                 self._from, self._end, self._progress, self._settle
