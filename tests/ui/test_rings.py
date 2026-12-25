@@ -254,6 +254,8 @@ def test_rings_turn_on_every_automatic_update(setup, qtbot, monkeypatch) -> None
     """不只雙擊：排程自己更新也要轉，就算用量沒變。"""
     controller, store, states = setup
     switch(store, "rings")
+    # 跑測試的電腦正好在全螢幕看影片時，小工具會隱藏、不轉
+    monkeypatch.setattr("usage_monitor.platform.fullscreen.is_foreground_fullscreen", lambda: False)
     monkeypatch.setattr("usage_monitor.services.scheduler.MIN_DELAY_SECONDS", 0.5)
     usage = Usage(Window(True, 42, None, "5h"), Window(True, 60, None, "7d"), NOW)
     provider = FakeProvider("claude", [usage])
