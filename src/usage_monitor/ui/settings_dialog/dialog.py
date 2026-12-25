@@ -15,6 +15,7 @@ from typing import Protocol
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QColor, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -37,6 +38,7 @@ from usage_monitor.services.self_update import InstallStatus
 from usage_monitor.services.settings.schema import MIN_OPACITY, Settings, WidgetSettings
 from usage_monitor.services.update_check import UpdateState, UpdateStatus
 from usage_monitor.ui import theme
+from usage_monitor.ui.settings_dialog.layout_sample import LayoutSample
 from usage_monitor.ui.settings_dialog.style import stylesheet
 from usage_monitor.ui.settings_dialog.usage_grid import UsageGrid
 from usage_monitor.ui.settings_dialog.usage_page import UsagePanel
@@ -278,13 +280,23 @@ class SettingsDialog(QWidget):
     def _build_appearance(self) -> QWidget:
         lang = self._lang
         page, lay = _page(t(lang, "nav_appearance"))
-        self.layout_choice = ComboBox()
-        for _, key in LAYOUT_CHOICES:
-            self.layout_choice.addItem(t(lang, key))
-        self.layout_choice.currentIndexChanged.connect(
-            lambda i: self._widget(layout=LAYOUT_CHOICES[i][0]) if i >= 0 else None
+        samples = QWidget()
+        sl = QHBoxLayout(samples)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.setSpacing(12)
+        self.layout_choice = QButtonGroup(self)
+        self.layout_samples: dict[str, LayoutSample] = {}
+        for i, (value, key) in enumerate(LAYOUT_CHOICES):
+            sample = LayoutSample(value, t(lang, key), self._palette, lang)
+            self.layout_samples[value] = sample
+            self.layout_choice.addButton(sample, i)
+            sl.addWidget(sample, 1)
+        self.layout_choice.idToggled.connect(
+            lambda i, on: self._widget(layout=LAYOUT_CHOICES[i][0]) if on else None
         )
-        lay.addWidget(SettingCard(t(lang, "layout"), self.layout_choice, t(lang, "layout_hint")))
+        layout_card = SettingCard(t(lang, "layout"), subtitle=t(lang, "layout_hint"))
+        layout_card.add_below(samples)
+        lay.addWidget(layout_card)
 
         self.style_choice = ComboBox()
         for _, key in STYLE_CHOICES:
@@ -505,7 +517,7 @@ class SettingsDialog(QWidget):
         self.locked.set_checked_silently(w.locked)
         self.fullscreen.set_checked_silently(w.hide_on_fullscreen)
         self.layout_choice.blockSignals(True)
-        self.layout_choice.setCurrentIndex([v for v, _ in LAYOUT_CHOICES].index(w.layout))
+        self.layout_samples[w.layout].setChecked(True)
         self.layout_choice.blockSignals(False)
         self.style_choice.blockSignals(True)
         self.style_choice.setCurrentIndex([v for v, _ in STYLE_CHOICES].index(w.glass))
@@ -611,6 +623,8 @@ class SettingsDialog(QWidget):
         self.setStyleSheet(stylesheet(palette, self._lang) + sheet)
         for s in self._switches:
             s.set_palette(palette)
+        for sample in self.layout_samples.values():
+            sample.set_palette(palette)
         for panel in self.usage_panels.values():
             panel.set_palette(palette)
 

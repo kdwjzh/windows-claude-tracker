@@ -139,6 +139,7 @@ class SettingCard(QWidget):
         self.subtitle.setObjectName("cardSubtitle")
         self.subtitle.setWordWrap(True)
         texts.addWidget(self.subtitle)
+        self._texts = texts
         lay.addLayout(texts, 1)
         # 放進卡片之後才設定顯示：沒有父元件的 QLabel 一旦 setVisible(True)，
         # Qt 會把它當成獨立視窗開出來（開啟儀表板時會閃出一堆小視窗）
@@ -146,6 +147,11 @@ class SettingCard(QWidget):
         if control is not None:
             lay.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)
         self.setMinimumHeight(40 if sub else 64)
+
+    def add_below(self, control: QWidget) -> None:
+        """太寬、放不進右邊的控制項：放在說明下面。"""
+        self._texts.addSpacing(10)
+        self._texts.addWidget(control)
 
     def set_subtitle(self, text: str, object_name: str = "cardSubtitle") -> None:
         self.subtitle.setText(text)

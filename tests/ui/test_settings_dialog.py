@@ -31,6 +31,7 @@ from usage_monitor.ui import theme
 from usage_monitor.ui.controller import Controller
 from usage_monitor.ui.settings_dialog import dialog as dialog_module
 from usage_monitor.ui.settings_dialog.dialog import THEME_CHOICES, SettingsDialog
+from usage_monitor.ui.settings_dialog.layout_sample import LayoutSample
 from usage_monitor.ui.settings_dialog.widgets import hotkey_text
 
 pytestmark = pytest.mark.qt
@@ -1207,13 +1208,42 @@ def test_group_buttons_choose_the_group(qapp) -> None:
     panel.grab()
 
 
-def test_widget_layout_choice(setup) -> None:
+def test_widget_layout_is_picked_by_clicking_a_sample(setup, qtbot) -> None:
     controller, store, _ = setup
     dialog = dialog_of(controller)
-    choice = dialog.layout_choice
-    assert [choice.itemText(i) for i in range(choice.count())] == ["長條", "圓環"]
-    assert choice.currentIndex() == 0
-    choice.setCurrentIndex(1)
+    bars, rings = dialog.layout_samples["bars"], dialog.layout_samples["rings"]
+    assert (bars.text(), rings.text()) == ("長條", "圓環")
+    assert bars.isChecked()
+    dialog.nav.setCurrentRow(2)
+    qtbot.mouseClick(rings, Qt.MouseButton.LeftButton)
     assert store.current.widget.layout == "rings"
+    assert not bars.isChecked()
+    qtbot.keyClick(rings, Qt.Key.Key_Left)  # 只用鍵盤也能選
+    assert store.current.widget.layout == "bars"
+
+    store.update(lambda s: replace(s, widget=replace(s.widget, layout="rings")))
     dialog.refresh()
-    assert choice.currentIndex() == 1
+    assert rings.isChecked()
+
+
+@pytest.mark.usefixtures("qapp")
+@pytest.mark.parametrize("palette", [theme.DIALOG_DARK, theme.DIALOG_LIGHT, theme.DIALOG_GLASS])
+def test_layout_samples_draw_the_real_widget(palette: theme.DialogPalette) -> None:
+    def warned(layout: str, width: int) -> int:
+        """示範數字的 Codex 是 76%：樣本裡要看得到黃色。"""
+        sample = LayoutSample(layout, "x", palette, Lang.EN)
+        sample.resize(width, sample.sizeHint().height())
+        image = sample.grab().toImage()
+        warn = QColor(theme.dialog_levels(palette).warn)
+        xs = [
+            x
+            for x in range(image.width())
+            for y in range(image.height())
+            if image.pixelColor(x, y).rgb() == warn.rgb()
+        ]
+        assert max(xs) < image.width() - 10  # 窄的時候要縮小，不能被切掉
+        return len(xs)
+
+    for layout in ("bars", "rings"):
+        assert warned(layout, 420) > 0
+        assert warned(layout, 200) > 0

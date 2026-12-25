@@ -119,7 +119,7 @@ _ZH_TW: dict[str, str] = {
     "locked": "鎖定位置",
     "locked_hint": "避免不小心拖動",
     "layout": "小工具版面",
-    "layout_hint": "圓環：外圈和百分比是 5 小時用量，裡面的細弧線是 7 天；重置時間移到圓環上看",
+    "layout_hint": "圓環：外圈和百分比是 5 小時用量，裡面的細弧線是 7 天；滑鼠停在上面可看重置時間",
     "layout_bars": "長條",
     "layout_rings": "圓環",
     "style": "介面樣式",
