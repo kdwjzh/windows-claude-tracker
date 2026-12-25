@@ -35,3 +35,4 @@ def test_app_icon_file_in_repo() -> None:
 def test_app_icon_file_when_frozen(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr("sys._MEIPASS", str(tmp_path), raising=False)
     assert paths.app_icon_file() == tmp_path / "assets" / "app.ico"
+    assert paths.logos_dir() == tmp_path / "assets" / "logos"

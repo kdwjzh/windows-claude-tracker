@@ -21,7 +21,7 @@ A small always-on-top widget that sits just above the Windows taskbar and shows 
 - Green below 70%, yellow 70–89%, red 90% and above; hover over the widget to see the exact reset time and per-model weekly limits such as Fable
 - Dashboard "Usage" page: whether this period's quota will last (pace and a run-out estimate), when you used it and hit the 5-hour limit over the last 8 days, and how this period compares with earlier ones, counting early resets. Hover over a line chart to see the values at that moment. Drag a card's handle (or use its ⋯ menu) to change the order; the widget columns follow the same order
 - Tray icon (check it when the widget is hidden), auto-hide in full screen, `Ctrl+Alt+U` to show/hide
-- Optional ring layout (Settings → Appearance → "Widget layout"): one ring per service in a smaller widget. The outer ring and the percentage are the 5-hour usage (the long window for services without one), the thin arc inside is the 7-day usage; hover a ring for the reset times
+- Optional ring layout (Settings → Appearance → "Widget layout"): one ring per service, with its logo in the middle, in a smaller widget. The outer ring and the percentage are the 5-hour usage (the long window for services without one), the thin arc inside is the 7-day usage; hover a ring for the reset times
 - Optional glass style (Settings → Appearance → "Interface style"): the widget and its hover card blur and bend what is behind them, and the dashboard gets a blurred see-through background drawn by Windows. For the widget and hover card the app reads the part of the screen behind them; it stays in memory and is never saved or sent
 - Supports the **Microsoft Store version of Claude Desktop** (data in `%LOCALAPPDATA%\Claude-Data\`)
 - English and Traditional Chinese; follows your Windows display language by default and can be switched in Settings
@@ -144,6 +144,6 @@ To try a local build first: `scripts\build.ps1` produces `dist\ClaudeUsageTracke
 
 ## License
 
-Released under the [MIT](LICENSE) license. The licenses of the third-party components bundled in the exe (PySide6/Qt under LGPL-3.0, plus requests, cryptography, truststore and others) are listed in `THIRD_PARTY_LICENSES.txt` attached to every Release.
+Released under the [MIT](LICENSE) license. The licenses of the third-party components bundled in the exe (PySide6/Qt under LGPL-3.0, plus requests, cryptography, truststore, the Lobe Icons logo files and others) are listed in `THIRD_PARTY_LICENSES.txt` attached to every Release.
 
 This is an unofficial tool, not affiliated with Anthropic, OpenAI, Google or xAI. Claude, ChatGPT, Codex, Antigravity, Grok Build and Cursor are trademarks of their respective owners.

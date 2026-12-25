@@ -42,6 +42,19 @@ LGPL-3.0 與它引用的 GPL-3.0 全文附在本檔最後。
 """
 
 
+LOGO_NOTICE = """\
+assets/logos/ 的服務標誌圖檔取自 Lobe Icons（未修改），以下的 MIT 授權只涵蓋圖檔本身。
+標誌是各公司的商標，本程式只用來標示用量屬於哪個服務，跟這些公司沒有關係。
+
+The service logos come unmodified from Lobe Icons. The MIT license below covers the image
+files only. The logos are trademarks of their respective owners; this app uses them only to
+show which service a number belongs to and is not affiliated with these companies.
+
+https://github.com/lobehub/lobe-icons（commit c71762f85b4eb965f369de91a1063cd5cebbd623）
+
+"""
+
+
 def _normalize(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
@@ -120,7 +133,7 @@ def render(
     out.append(f"- Python {py_version}（PSF-2.0）\n")
     for dist in dists:
         out.append(f"- {dist.metadata['Name']} {dist.version}（{license_name(dist)}）\n")
-    out.append("\n")
+    out.append("- Lobe Icons（MIT）\n\n")
 
     if python_license is not None and python_license.is_file():
         out.append(_section(f"Python {py_version}", python_license.read_text(encoding="utf-8")))
@@ -132,6 +145,8 @@ def render(
             continue
         for file_name, text in license_texts(dist):
             out.append(_section(f"{dist.metadata['Name']} {dist.version} — {file_name}", text))
+    logo_license = (licenses_dir / "lobe-icons-MIT.txt").read_text(encoding="utf-8")
+    out.append(_section("Lobe Icons", LOGO_NOTICE + logo_license))
     if qt:
         for name in ("LGPL-3.0.txt", "GPL-3.0.txt"):
             out.append(

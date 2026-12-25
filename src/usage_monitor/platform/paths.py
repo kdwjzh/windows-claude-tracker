@@ -39,8 +39,17 @@ def history_file() -> Path:
     return app_dir() / "history.db"
 
 
-def app_icon_file() -> Path:
-    """assets/app.ico：打包版在 PyInstaller 解壓目錄，開發版在 repo 根目錄。"""
+def _assets_dir() -> Path:
+    """打包版在 PyInstaller 解壓目錄，開發版在 repo 根目錄。"""
     bundle = getattr(sys, "_MEIPASS", None)
     root = Path(bundle) if bundle else Path(__file__).resolve().parents[3]
-    return root / "assets" / "app.ico"
+    return root / "assets"
+
+
+def app_icon_file() -> Path:
+    return _assets_dir() / "app.ico"
+
+
+def logos_dir() -> Path:
+    """圓環中間的服務標誌。"""
+    return _assets_dir() / "logos"

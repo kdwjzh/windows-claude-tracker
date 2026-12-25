@@ -12,7 +12,7 @@ The maintainer wants a smaller, more visual widget that users can choose instead
 - `widget.layout` in `settings.json`: `"bars"` (default) or `"rings"`, chosen under Settings → Appearance → "Widget layout". It is separate from the interface style (Normal / Glass) and the theme, and every combination works. It isn't called "theme" because that name already means dark / light
 - One ring per service in a pill-shaped panel, in the shared service order (ADR 0011). The outer ring and the percentage below are the 5-hour window; the thin arc inside is the long window. A service without a 5-hour window shows its long window on the outer ring and has no inner arc
 - The outer ring has the service's title color, then yellow from 70% and red from 90% (the same thresholds as the bars). The inner arc is white (dark in the light theme) with the same yellow and red
-- A letter in the middle (C, X for Codex, A, G) instead of the official logos, whose brand rules haven't been checked
+- The service's logo in the middle, see "Logos" below
 - The inner arc turns twice (2.4 seconds) when new data arrives, redrawn at the screen's refresh rate: Qt's own animations run at about 60 frames a second, which looked jerky on a 120 Hz screen. It doesn't spin all the time: that would distract and keep redrawing the widget
 - Reset times and error reasons are in the hover card only
 
@@ -27,6 +27,16 @@ The maintainer wants a smaller, more visual widget that users can choose instead
 ## Size
 
 The panel is 40 px tall and 121 px wide with two services (the bars are 59 px tall). The maintainer picked this size by dragging a preview; the first versions were 69 and 54 px tall. At this height the text is 4 px from the edge, so the glass edge gets thinner on short windows (`GlassMetrics.bezel_part`) and the hover glow is 3 px instead of 6. The bars and the hover card look the same as before.
+
+## Logos
+
+The first version had a letter in the middle (C, X for Codex, A, G). The maintainer replaced the letters with the official logos the same day, after the brand rules were checked:
+
+- Anthropic and OpenAI allow their logos only with permission and forbid changes; Google wants a request for product icons; Cursor's page doesn't say, and xAI's couldn't be read
+- The files come from Lobe Icons (MIT). That license covers the image files, not the trademarks
+- Many similar tools show these logos to tell services apart, so the maintainer accepted the remaining risk: a company may ask for its logo to be removed
+
+So the logos are never recolored, dimmed, turned or redrawn, appear only inside the rings, and the "unofficial tool" notice stays. Deleting a file from `assets/logos/` brings the letter back. Self-drawn icons were the alternative without that risk; the maintainer preferred the logos because they are recognized at once. Codex shows the OpenAI logo, which more people know than Codex's own.
 
 ## Costs
 

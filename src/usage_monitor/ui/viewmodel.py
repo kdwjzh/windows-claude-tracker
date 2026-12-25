@@ -317,7 +317,7 @@ def _row(
 
 
 RING_LETTERS = {"codex": "X"}
-"""圓環中間的字母：預設用名稱的第一個字，Codex 會跟 Claude 一樣所以另外指定。"""
+"""沒有標誌時圓環中間的字母：預設用名稱的第一個字，Codex 會跟 Claude 一樣所以另外指定。"""
 
 
 def _ring(provider: ProviderInfo, usage: Usage | None, style: RowStyle, now: datetime) -> RingVM:

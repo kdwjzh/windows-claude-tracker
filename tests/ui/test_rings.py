@@ -194,3 +194,43 @@ def test_switching_back_returns_to_the_same_place(setup, x: int, y: int) -> None
         switch(store, "rings")
         assert widget.geometry() == home
     assert store.current.widget.pos == (home.x() - screen.x(), home.y() - screen.y())
+
+
+@pytest.fixture
+def fresh_logos() -> Iterator[None]:
+    rings.logo.cache_clear()
+    yield
+    rings.logo.cache_clear()
+
+
+@pytest.mark.parametrize("dark", [True, False])
+def test_every_service_has_a_logo(dark: bool) -> None:
+    for pid in ("claude", "codex", "antigravity", "grok_build"):
+        image = rings.logo(pid, dark, 18)
+        assert image is not None, pid
+        assert (image.width(), image.height()) == (18, 18)
+
+
+def test_single_colour_logos_follow_the_theme() -> None:
+    def brightest(dark: bool) -> int:
+        image = rings.logo("codex", dark, 18)
+        assert image is not None
+        pixels = [image.pixelColor(x, y) for x in range(18) for y in range(18)]
+        return max(c.lightness() for c in pixels if c.alpha() > 128)
+
+    assert brightest(dark=True) == 255
+    assert brightest(dark=False) == 0
+
+
+@pytest.mark.usefixtures("qapp", "fresh_logos")
+def test_letter_is_drawn_without_a_logo_file(monkeypatch, tmp_path: Path) -> None:
+    """新服務還沒有標誌、或圖檔讀不到時，要照樣畫得出來。"""
+    letters: list[str] = []
+    monkeypatch.setattr(rings, "draw_text", lambda p, r, text, *a: letters.append(text))
+    draw(state(50), theme.DARK)
+    assert "C" not in letters
+    (tmp_path / "claude.png").write_bytes(b"broken")
+    monkeypatch.setattr(rings.paths, "logos_dir", lambda: tmp_path)
+    rings.logo.cache_clear()
+    draw(state(50), theme.DARK)
+    assert "C" in letters

@@ -152,6 +152,8 @@ def test_third_party_licenses_cover_bundled_packages(tmp_path: Path) -> None:
     for name in ("PySide6", "shiboken6", "requests", "urllib3", "certifi", "cryptography"):
         assert f"- {name} " in text
     assert "- truststore " in text
+    assert "- Lobe Icons（MIT）" in text
+    assert "Copyright (c) 2023 LobeHub" in text
     assert "pyside6_addons" not in text.lower()  # build.ps1 排除的 Qt 模組不列
     assert "GNU LESSER GENERAL PUBLIC LICENSE" in text
     assert "GNU GENERAL PUBLIC LICENSE" in text

@@ -27,6 +27,7 @@ Write-Host "版本 $version" -ForegroundColor Green
 $build = Join-Path $root 'build'
 $dist = Join-Path $root 'dist'
 $icon = Join-Path $root 'assets\app.ico'
+$logos = Join-Path $root 'assets\logos'
 $src = Join-Path $root 'src'
 
 Invoke-Step '版本資訊' {
@@ -52,10 +53,10 @@ $devExcludes = @('tkinter', 'pytest', 'pytestqt', '_pytest', 'pyright', 'importl
 $common = @('--noconfirm', '--clean', '--onefile', '--paths', $src,
             '--specpath', $build, '--workpath', "$build\work", '--distpath', $dist)
 
-# --icon：exe 在檔案總管的圖示；--add-data：執行時 QApplication.setWindowIcon() 讀的 assets\app.ico
+# --icon：exe 在檔案總管的圖示；--add-data：執行時 QApplication.setWindowIcon() 讀的 assets\app.ico，和圓環中間的標誌
 Invoke-Step 'PyInstaller：ClaudeUsageTracker.exe' {
     pyinstaller @common --noconsole --name ClaudeUsageTracker --icon $icon `
-        --add-data "$icon;assets" `
+        --add-data "$icon;assets" --add-data "$logos;assets\logos" `
         --version-file "$build\version_app.txt" @qtExcludes @devExcludes `
         "$src\usage_monitor\__main__.py"
 }

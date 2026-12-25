@@ -21,7 +21,7 @@ Windows 工作列上方的浮動小工具，顯示 **Claude**（Pro／Max 訂閱
 - 綠色 < 70%、黃色 70–89%、紅色 ≥ 90%；滑鼠停在小工具上會顯示確切的重置時刻，以及 Fable 這類模型專屬的每週限制
 - 儀表板「用量」頁：這期的額度夠不夠用（配速與用完時間推估）、過去 8 天什麼時候在用、什麼時候被 5 小時上限擋住，以及這期和前幾期的比較（含提前重置）；滑鼠停在線圖上會顯示那個時間點的數值；拖拉卡片的把手（或用 ⋯ 選單）可調整順序，小工具的欄位也會照同一個順序
 - 系統匣圖示（小工具隱藏時看這裡）、全螢幕時自動隱藏、`Ctrl+Alt+U` 顯示／隱藏
-- 可選的圓環版面（在「設定 → 外觀 → 小工具版面」選）：每個服務一個圓環，小工具比較小。外圈和百分比是 5 小時用量（沒有 5 小時的服務用長週期），裡面的細弧線是 7 天用量；重置時間移到圓環上看
+- 可選的圓環版面（在「設定 → 外觀 → 小工具版面」選）：每個服務一個圓環，中間是它的標誌，小工具比較小。外圈和百分比是 5 小時用量（沒有 5 小時的服務用長週期），裡面的細弧線是 7 天用量；重置時間移到圓環上看
 - 可選的玻璃樣式（在「設定 → 外觀 → 介面樣式」選）：小工具和懸停卡會模糊並折射後面的畫面，儀表板則是由 Windows 畫的模糊半透明背景。為了小工具和懸停卡，程式會讀取它們後面那一塊螢幕，畫面只留在記憶體，不存檔、不上傳
 - 支援 **Microsoft Store 版 Claude 桌面版**（資料在 `%LOCALAPPDATA%\Claude-Data\`）
 - 繁體中文／English，預設跟隨 Windows
@@ -144,6 +144,6 @@ GitHub Actions 會自動跑完所有檢查、打包，並建立 Release（附 `C
 
 ## 授權
 
-本專案以 [MIT](LICENSE) 授權釋出。exe 內含的第三方元件（PySide6／Qt 採 LGPL-3.0，以及 requests、cryptography、truststore 等）的授權，列在每個 Release 附的 `THIRD_PARTY_LICENSES.txt`。
+本專案以 [MIT](LICENSE) 授權釋出。exe 內含的第三方元件（PySide6／Qt 採 LGPL-3.0，以及 requests、cryptography、truststore、Lobe Icons 的標誌圖檔等）的授權，列在每個 Release 附的 `THIRD_PARTY_LICENSES.txt`。
 
 本專案為非官方工具，與 Anthropic、OpenAI、Google、xAI 無關；Claude、ChatGPT、Codex、Antigravity、Grok Build、Cursor 為其各自擁有者的商標。

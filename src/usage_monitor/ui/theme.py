@@ -189,6 +189,8 @@ class RingMetrics:
     """玻璃上圓環還沒填到的部分：白色的濃度。"""
     glow_size: int = 3
     """比 GLOW_SIZE 小：百分比離底邊只有 4px，光暈蓋到就看不清楚。"""
+    logo_px: int = 9
+    """再大的話會碰到內圈弧線。大小是維護者看預覽選的。"""
     letter_px: int = 9
     text_px: int = 9
     text_h: int = 9

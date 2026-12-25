@@ -6,11 +6,13 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import lru_cache
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
 from usage_monitor.core.levels import Level
+from usage_monitor.platform import paths
 from usage_monitor.ui.theme import RING_METRICS, Palette, RingMetrics
 from usage_monitor.ui.viewmodel import ColumnVM, RowStyle, WidgetVM
 from usage_monitor.ui.widget.painter import Layout, draw_text, font, paint_lock, paint_panel
@@ -18,6 +20,25 @@ from usage_monitor.ui.widget.painter import Layout, draw_text, font, paint_lock,
 CENTER = Qt.AlignmentFlag.AlignCenter
 TOP = 90 * 16
 """QPainter 的角度：從 3 點鐘方向逆時針算，單位 1/16 度；圓環從 12 點鐘開始。"""
+
+
+@lru_cache(maxsize=64)
+def logo(provider_id: str, dark: bool, px: int) -> QImage | None:
+    """服務的官方標誌，縮到 px 像素；沒有圖檔時回傳 None。
+
+    單色標誌有兩個檔：深色背景用 -white，淺色背景用 -black。
+    """
+    folder = paths.logos_dir()
+    for name in (provider_id, f"{provider_id}-{'white' if dark else 'black'}"):
+        image = QImage(str(folder / f"{name}.png"))
+        if not image.isNull():
+            return image.scaled(
+                px,
+                px,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+    return None
 
 
 def layout(vm: WidgetVM, m: RingMetrics = RING_METRICS) -> Layout:
@@ -127,9 +148,17 @@ def _paint_ring(
         _arc(p, inner, m.inner_w, QColor(color), ring.inner_filled / 10, turn)
 
     dim = ring.style in (RowStyle.STALE, RowStyle.EMPTY)
-    p.setFont(font(m.letter_px, bold=True))
-    letter_color = palette.text_dim if dim or failed else palette.text
-    draw_text(p, outer, ring.letter, letter_color, palette, CENTER)
+    dark = QColor(palette.text).lightness() > 127
+    image = logo(c.provider_id, dark, round(m.logo_px * p.deviceTransform().m11()))
+    if image is not None:  # 品牌規定不能改標誌：任何狀態都用原本的顏色，也不跟著轉
+        box = QRectF(0, 0, m.logo_px, m.logo_px)
+        box.moveCenter(outer.center())
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        p.drawImage(box, image)
+    else:
+        p.setFont(font(m.letter_px, bold=True))
+        letter_color = palette.text_dim if dim or failed else palette.text
+        draw_text(p, outer, ring.letter, letter_color, palette, CENTER)
 
     p.setFont(font(m.text_px, bold=True))
     text_rect = QRectF(rect.x() - 4, m.pad_t + m.size + m.text_gap, rect.width() + 8, m.text_h)
