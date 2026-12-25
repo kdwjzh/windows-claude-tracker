@@ -666,7 +666,7 @@ class Controller(QObject):
         self._recent.update(state)
         self._render()
         if state.error is None:
-            self.widget.spin(state.provider_id)
+            self.widget.spin()
         for n in self._notifier.update(self._providers, self._states.all(), self._lang):
             self._on_notification_click = self.run_diagnose
             self.tray.notify(n.title, f"{n.body}\n{t(self._lang, 'notify_click')}")

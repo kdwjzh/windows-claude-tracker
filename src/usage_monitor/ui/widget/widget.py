@@ -60,7 +60,7 @@ class UsageWidget(QWidget):
         self._glow_fade.valueChanged.connect(self._set_glow)
         self._rings = layout == "rings"
         self._spin: dict[str, float] = {}
-        self._spin_started: dict[str, float] = {}
+        self._spin_started: float | None = None
         self._spin_timer = QTimer(self)
         self._spin_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._spin_timer.timeout.connect(self._turn)
@@ -110,28 +110,32 @@ class UsageWidget(QWidget):
 
     @property
     def spinning(self) -> bool:
-        return bool(self._spin_started)
+        return self._spin_started is not None
 
-    def spin(self, provider_id: str) -> None:
-        """圓環版：這個服務剛拿到新資料，內外圈一起轉兩圈。
+    def spin(self) -> None:
+        """圓環版：剛拿到新資料，所有圓環同時開始轉兩圈，越右邊轉得越慢。
 
+        各服務的資料差 0.3–1.4 秒到，所以第一筆到就一起轉，轉到一半才到的不重來。
         不用 QVariantAnimation：它固定約 60 格／秒，在 120 Hz 的螢幕上看起來一頓一頓。
         計時用 perf_counter：monotonic 在 Windows 約 16 毫秒才跳一次，角度會跟著跳。
         """
-        if not self._rings or not self.isVisible():
+        if not self._rings or not self.isVisible() or self.spinning:
             return
-        self._spin_started.setdefault(provider_id, time.perf_counter())
-        if not self._spin_timer.isActive():
-            self._spin_timer.start(max(4, int(1000 / max(self.screen().refreshRate(), 30))))
+        self._spin_started = time.perf_counter()
+        self._spin_timer.start(max(4, int(1000 / max(self.screen().refreshRate(), 30))))
 
     def _turn(self) -> None:
-        curve, now = QEasingCurve(QEasingCurve.Type.InOutSine), time.perf_counter()
-        for provider_id, started in tuple(self._spin_started.items()):
-            part = min(1.0, (now - started) * 1000 / theme.RING_SPIN_MS)
-            self._spin[provider_id] = 360 * theme.RING_TURNS * curve.valueForProgress(part)
-            if part >= 1:
-                del self._spin_started[provider_id]
-        if not self._spin_started:
+        if self._spin_started is None:
+            return
+        curve = QEasingCurve(QEasingCurve.Type.InOutSine)
+        passed = (time.perf_counter() - self._spin_started) * 1000
+        done = True
+        for i, column in enumerate(self._vm.columns):
+            part = min(1.0, passed / (theme.RING_SPIN_MS + i * theme.RING_SPIN_STEP_MS))
+            self._spin[column.provider_id] = 360 * theme.RING_TURNS * curve.valueForProgress(part)
+            done = done and part >= 1
+        if done:
+            self._spin_started = None
             self._spin_timer.stop()
             self.spin_finished.emit()
         self.update()

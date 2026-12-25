@@ -48,9 +48,15 @@ def backoff_seconds(retries: int, interval: float, retry_after: float | None) ->
     return max(delay, retry_after or 0.0)
 
 
-def next_after_success(usage: Usage, now: datetime, interval: float) -> datetime:
-    """一般是 now + 間隔；若任一視窗會在這之前重置，改排在重置後 10 秒，讓畫面馬上歸零。"""
-    due = now + timedelta(seconds=interval)
+def next_after_success(
+    usage: Usage, now: datetime, interval: float, started: datetime | None = None
+) -> datetime:
+    """一般是 started + 間隔；若任一視窗會在這之前重置，改排在重置後 10 秒，讓畫面馬上歸零。
+
+    started 是這一輪開始的時間：同一輪的服務用同一個起點，下一輪才會再一起更新，
+    不會因為每次連線花的時間不同越差越遠。
+    """
+    due = (started or now) + timedelta(seconds=interval)
     for window in (usage.session, usage.long):
         if window.resets_at is not None and window.resets_at > now:
             due = min(due, window.resets_at + timedelta(seconds=RESET_GRACE_SECONDS))
@@ -137,15 +143,16 @@ class Scheduler:
         with self._lock:
             self._apply_pending()
             force, self._force = self._force, False
+            started = self._clock.now()
             for slot in self._slots:
                 if force or slot.next_due <= self._clock.now():
-                    self._service(slot, force=force)
+                    self._service(slot, started, force=force)
             return min((s.next_due for s in self._slots), default=self._idle_until())
 
     def _idle_until(self) -> datetime:
         return self._clock.now() + timedelta(seconds=self._interval)
 
-    def _service(self, slot: _Slot, *, force: bool) -> None:
+    def _service(self, slot: _Slot, started: datetime, *, force: bool) -> None:
         provider = slot.provider
         if slot.paused_signature is not None and not force:
             timed_out = slot.paused_until is not None and self._clock.now() >= slot.paused_until
@@ -171,13 +178,13 @@ class Scheduler:
                 ),
             )
         else:
-            self._on_success(slot, usage)
+            self._on_success(slot, usage, started)
 
-    def _on_success(self, slot: _Slot, usage: Usage) -> None:
+    def _on_success(self, slot: _Slot, usage: Usage, started: datetime) -> None:
         now = self._clock.now()
         slot.retries = 0
         slot.last_usage = usage
-        slot.next_due = next_after_success(usage, now, self._interval)
+        slot.next_due = next_after_success(usage, now, self._interval, started)
         self._publish(slot, error=None)
         log.debug("%s 更新成功，下次 %s", slot.provider.id, slot.next_due.isoformat())
 

@@ -116,6 +116,7 @@ def _paint_ring(
 ) -> None:
     ring = c.ring
     stale = ring.style is RowStyle.STALE
+    turn = 0 if stale else turn  # 沒拿到新資料的不轉
     failed = ring.style is RowStyle.ERROR
     p.setBrush(Qt.BrushStyle.NoBrush)
 

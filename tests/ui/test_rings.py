@@ -16,6 +16,7 @@ from PySide6.QtCore import QRect
 from PySide6.QtGui import QColor, QImage, QPainter
 
 from fakes import FakeClock
+from usage_monitor.core.errors import ErrKind, PollError
 from usage_monitor.core.models import ProviderState, Usage, Window
 from usage_monitor.services.settings.store import SettingsStore
 from usage_monitor.services.state_store import StateStore
@@ -134,7 +135,7 @@ def test_arc_follows_the_screen_refresh_rate(setup, qtbot, monkeypatch) -> None:
             return 120.0
 
     monkeypatch.setattr(widget, "screen", Screen120)
-    widget.spin("claude")
+    widget.spin()
     timer = widget._spin_timer  # pyright: ignore[reportPrivateUsage]
     assert timer.interval() == 8
     qtbot.waitUntil(lambda: not timer.isActive())  # 轉完就停，不會一直重畫
@@ -285,3 +286,40 @@ def test_outer_ring_turns_with_the_inner_arc() -> None:
     assert lit(0) == (True, False)
     assert lit(180) == (False, True)
     assert lit(720) == (True, False)
+
+
+def test_all_rings_start_together_at_different_speeds(setup, qtbot) -> None:
+    """2026-12-25：各服務的資料差 0.3–1.4 秒到，圓環看起來一個接一個開始。"""
+    controller, store, states = setup
+    widget = controller.widget
+    store.update(lambda s: replace(s, providers=("claude", "codex")))
+    switch(store, "rings")
+    spin = widget._spin  # pyright: ignore[reportPrivateUsage]
+    states.update(state(36, 18))
+    qtbot.waitUntil(lambda: spin.get("claude", 0) > 90)
+    assert 0 < spin["codex"] < spin["claude"]  # 第一筆資料到就一起開始，後面的欄慢一點
+    before = dict(spin)
+    states.update(replace(state(50, 20), provider_id="codex"))  # 轉到一半才到：不重來
+    qtbot.wait(50)
+    assert spin["codex"] > before["codex"]
+    qtbot.waitUntil(lambda: not widget.spinning)
+    assert set(spin.values()) == {720}
+
+
+@pytest.mark.usefixtures("qapp")
+def test_stale_ring_does_not_turn() -> None:
+    error = PollError(ErrKind.TRANSIENT, "x")
+    vm = build_widget_vm(
+        CATALOG[:1], {"claude": replace(state(25, 30), error=error, stale=True)}, NOW
+    )
+
+    def image(angle: float) -> QImage:
+        lay = rings.layout(vm)
+        image = QImage(lay.width, lay.height, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(QColor(0, 0, 0, 0))
+        p = QPainter(image)
+        rings.paint(p, vm, theme.DARK, spin={"claude": angle})
+        p.end()
+        return image
+
+    assert image(0) == image(180)

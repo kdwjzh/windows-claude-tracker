@@ -391,3 +391,19 @@ def test_thread_survives_tick_crash() -> None:
         assert done.wait(5)
     finally:
         scheduler.stop()
+
+
+def test_services_stay_in_the_same_round() -> None:
+    """2026-12-25：下次時間從各自抓完算起，連線快慢不同，服務之間越差越遠。"""
+
+    class Slow(FakeProvider):
+        def poll(self) -> Usage:
+            h.clock.advance(2)
+            return super().poll()
+
+    a, b = FakeProvider("claude", [usage()]), Slow("codex", [usage()])
+    h = Harness(a, b)
+    for calls in (1, 2, 3):
+        wake = h.scheduler.tick()
+        assert (a.poll_count, b.poll_count) == (calls, calls)
+        h.clock.advance((wake - h.clock.now()).total_seconds())
