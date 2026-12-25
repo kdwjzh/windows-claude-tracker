@@ -262,3 +262,26 @@ def test_open_dashboard_waits_for_the_spin(setup, qtbot, monkeypatch) -> None:
     seen.clear()
     states.update(state(60, 30))
     qtbot.waitUntil(lambda: bool(seen), timeout=150)
+
+
+@pytest.mark.usefixtures("qapp")
+def test_outer_ring_turns_with_the_inner_arc() -> None:
+    vm = build_widget_vm(CATALOG[:1], {"claude": state(25)}, NOW)
+    lay = rings.layout(vm)
+
+    def lit(spin: float) -> tuple[bool, bool]:
+        """（右上, 左下）的外圈有沒有亮。"""
+        image = QImage(lay.width, lay.height, QImage.Format.Format_ARGB32_Premultiplied)
+        p = QPainter(image)
+        rings.paint(p, vm, theme.DARK, spin={"claude": spin})
+        p.end()
+        cx, cy = lay.columns[0].center().x() + 0.5, M.pad_t + M.size / 2
+        off = (M.size - M.ring_w) / 2 * 0.7071
+        color = theme.DARK.title_color("claude")
+        at = [(cx + off, cy - off), (cx - off, cy + off)]
+        a, b = (image.pixelColor(int(x), int(y)).name() == color for x, y in at)
+        return a, b
+
+    assert lit(0) == (True, False)
+    assert lit(180) == (False, True)
+    assert lit(720) == (True, False)

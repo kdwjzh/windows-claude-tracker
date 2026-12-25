@@ -113,7 +113,7 @@ class UsageWidget(QWidget):
         return bool(self._spin_started)
 
     def spin(self, provider_id: str) -> None:
-        """圓環版：這個服務剛拿到新資料，內圈弧線轉兩圈。
+        """圓環版：這個服務剛拿到新資料，內外圈一起轉兩圈。
 
         不用 QVariantAnimation：它固定約 60 格／秒，在 120 Hz 的螢幕上看起來一頓一頓。
         計時用 perf_counter：monotonic 在 Windows 約 16 毫秒才跳一次，角度會跟著跳。

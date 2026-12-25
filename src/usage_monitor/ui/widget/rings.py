@@ -66,7 +66,7 @@ def paint(
     spin: Mapping[str, float] | None = None,
     m: RingMetrics = RING_METRICS,
 ) -> None:
-    """`spin`：provider id → 內圈弧線轉到幾度（剛拿到新資料時會轉）。"""
+    """`spin`：provider id → 內外圈轉到幾度（剛拿到新資料時會轉）。"""
     lay = layout(vm, m)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
@@ -137,7 +137,7 @@ def _paint_ring(
             if normal
             else palette.level_color(ring.level, stale=stale)
         )
-        _arc(p, outer, m.ring_w, QColor(color), ring.filled / 10, 0)
+        _arc(p, outer, m.ring_w, QColor(color), ring.filled / 10, turn)
     if ring.inner_level is not None:
         if ring.inner_level is not Level.OK:
             color = palette.level_color(ring.inner_level, stale=stale)
