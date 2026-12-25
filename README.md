@@ -21,7 +21,7 @@ A small always-on-top widget that sits just above the Windows taskbar and shows 
 - Green below 70%, yellow 70–89%, red 90% and above; hover over the widget to see the exact reset time and per-model weekly limits such as Fable
 - Dashboard "Usage" page: whether this period's quota will last (pace and a run-out estimate), when you used it and hit the 5-hour limit over the last 8 days, and how this period compares with earlier ones, counting early resets. Hover over a line chart to see the values at that moment. Drag a card's handle (or use its ⋯ menu) to change the order; the widget columns follow the same order
 - Tray icon (check it when the widget is hidden), auto-hide in full screen, `Ctrl+Alt+U` to show/hide
-- Optional ring layout (right-click the widget → "Widget layout", or Settings → Appearance): one ring per service, with its logo in the middle, in a smaller widget. Drag it to the left or right edge of the screen and hold it there for 1.2 seconds to stand it upright. The outer ring and the percentage are the 5-hour usage (the long window for services without one), the thin arc inside is the 7-day usage; hover a ring for the reset times
+- Optional ring layout (right-click the widget → "Widget layout", or Settings → Appearance): one ring per service, with its logo in the middle, in a smaller widget. Drag it past the left or right edge of the screen and hold it there for a moment to stand it upright (past the top or bottom edge to lay it down again), or pick "Ring direction" in the same places. The outer ring and the percentage are the 5-hour usage (the long window for services without one), the thin arc inside is the 7-day usage; hover a ring for the reset times
 - Optional glass style (Settings → Appearance → "Interface style"): the widget and its hover card blur and bend what is behind them, and the dashboard gets a blurred see-through background drawn by Windows. For the widget and hover card the app reads the part of the screen behind them; it stays in memory and is never saved or sent
 - Supports the **Microsoft Store version of Claude Desktop** (data in `%LOCALAPPDATA%\Claude-Data\`)
 - English and Traditional Chinese; follows your Windows display language by default and can be switched in Settings
@@ -87,7 +87,7 @@ Location: `%APPDATA%\MyUsageMonitor\settings.json`. Prefer the Settings window (
 | `widget.hotkey` | `"Ctrl+Alt+U"` | Show/hide shortcut (modifiers + A–Z / 0–9 / F1–F24) |
 | `widget.theme` | `"system"` | `"system"` (follow Windows), `"dark"`, `"light"` |
 | `widget.layout` | `"bars"` | Widget layout: `"bars"` or `"rings"` |
-| `widget.upright` | `false` | Whether the rings stand upright; set by dragging the widget |
+| `widget.upright` | `false` | Whether the rings stand upright |
 | `widget.glass` | `false` | Interface style: `false` = Normal, `true` = Glass (dark in both themes; `widget.opacity` isn't used) |
 | `update_check.enabled` | `true` | Check GitHub for the latest version 30 seconds after start and every 24 hours (connects only to `api.github.com` and sends no personal data); when off, it checks only when you press "Check for updates" in About or choose it from the right-click menu |
 | `update_check.skipped_version` | `null` | Version saved by "Skip this version"; you won't be reminded about it again |

@@ -299,14 +299,19 @@ class Controller(QObject):
     def set_layout(self, layout: str) -> None:
         self._update_widget_settings(layout=layout)
 
+    @property
+    def upright(self) -> bool:
+        return self._settings.widget.upright
+
+    def set_upright(self, upright: bool) -> None:
+        self._update_widget_settings(upright=upright)
+
     def set_opacity(self, opacity: float) -> None:
         self._update_widget_settings(opacity=opacity)
 
     def reset_position(self) -> None:
         self._update_widget_settings(screen=None, pos=None, upright=False)
-        with self.widget.switching():
-            self.widget.set_layout(self._settings.widget.layout, upright=False)
-            self._place()
+        self._place()
 
     def set_widget_visible(self, visible: bool) -> None:
         if visible and self._fs_active:
@@ -608,12 +613,14 @@ class Controller(QObject):
             self._home = None  # 大小會變，之後從新的範圍算
         if new.opacity != old.opacity:
             self.widget.set_opacity(new.opacity)
-        if new.layout != old.layout:
+        # 拖曳時小工具已經自己換好方向，只剩存檔
+        reshaped = new.layout != old.layout or new.upright != self.widget.upright
+        if reshaped:
             # 先整個換好並畫出來，再做其他事；不然會看到縮小的視窗裡還是舊畫面
             home = self._home or self._widget_rect()
             screen = placement.screen_for((home.x, home.y), (home.w, home.h), screen_infos())
             with self.widget.switching():
-                self.widget.set_layout(new.layout, self.widget.upright)
+                self.widget.set_layout(new.layout, new.upright)
                 if new.pos is None:
                     self._place()
                 else:
@@ -637,7 +644,7 @@ class Controller(QObject):
         if self._dialog is not None:
             # 重算用量頁很慢，只改到小工具時不用算
             self._dialog.refresh(services=replace(settings, widget=old) != previous)
-        if new.layout != old.layout and new.pos is not None:
+        if reshaped and new.pos is not None:
             self._save_position()  # 大小變了，存新位置
 
     # ---------------------------------------------------------------- 重畫

@@ -168,6 +168,30 @@ def test_widget_menu_switches_layout(setup) -> None:
     assert checked() == ["長條"]
 
 
+def test_direction_is_in_the_menu_and_on_the_appearance_page(setup) -> None:
+    controller, store, _ = setup
+    menu = controller.widget_menu
+    entry = next(a for a in menu.actions() if a.text() == "圓環方向")
+    sub = entry.menu()
+    assert isinstance(sub, QMenu)
+    dialog = dialog_of(controller)
+    assert not entry.isVisible()  # 長條沒有方向
+    assert dialog.direction_card.isHidden()
+
+    controller.set_layout("rings")
+    menu.aboutToShow.emit()
+    assert entry.isVisible()
+    assert not dialog.direction_card.isHidden()
+    assert [(a.text(), a.isChecked()) for a in sub.actions()] == [("橫向", True), ("直向", False)]
+    sub.actions()[1].trigger()
+    assert store.current.widget.upright
+    assert dialog.direction.currentText() == "直向"
+    dialog.direction.setCurrentIndex(0)
+    menu.aboutToShow.emit()
+    assert not store.current.widget.upright
+    assert sub.actions()[0].isChecked()
+
+
 def test_glass_style_hides_opacity(setup) -> None:
     controller, store, _ = setup
     dialog = dialog_of(controller)

@@ -392,14 +392,14 @@ def test_rings_turn_while_held_at_the_side(setup, qtbot, monkeypatch, side: str)
     drag = Drag(widget)
 
     def edge() -> int:
-        return screen.x() if side == "left" else screen.right() + 1 - widget.width()
+        return screen.x() - 20 if side == "left" else screen.right() + 21 - widget.width()
 
     drag.to(edge(), 300)
     assert not upright(widget)
     qtbot.waitUntil(lambda: upright(widget))  # 還按著就換好了
     gap = widget.x() - screen.x() if side == "left" else screen.right() - widget.geometry().right()
     assert gap == theme.SNAP_MARGIN
-    drag.to(edge(), 0)  # 角落：維持直向
+    drag.to(edge(), -20)  # 角落：維持直向
     qtbot.wait(200)
     assert upright(widget)
     drag.drop()
@@ -407,8 +407,13 @@ def test_rings_turn_while_held_at_the_side(setup, qtbot, monkeypatch, side: str)
 
     drag = Drag(widget)
     drag.to(350, 300)
+    qtbot.wait(200)
+    assert upright(widget)  # 畫面中間不換
+    drag.to(350, screen.y() - 5)
     qtbot.waitUntil(lambda: not upright(widget))
-    assert widget.geometry().contains(drag.cursor)  # 手上還抓著它
+    assert widget.y() == screen.y() + theme.SNAP_MARGIN
+    qtbot.wait(200)
+    assert not upright(widget)
     drag.drop()
     assert widget.size() == wide
     assert not store.current.widget.upright
@@ -422,7 +427,7 @@ def test_quick_drags_only_move_the_widget(setup, qtbot, monkeypatch) -> None:
     widget = controller.widget
     drag = Drag(widget)
     for y in range(100, 400, 30):  # 沿著邊緣一直移動，總共超過停留時間
-        drag.to(0, y)
+        drag.to(-5, y)
         qtbot.wait(25)
     drag.drop()
     qtbot.wait(250)  # 放開後也不會補換
@@ -430,9 +435,9 @@ def test_quick_drags_only_move_the_widget(setup, qtbot, monkeypatch) -> None:
     assert widget.x() == widget.screen().availableGeometry().x() + theme.SNAP_MARGIN
 
     drag = Drag(widget)
-    drag.to(0, 300)
+    drag.to(-5, 300)
     qtbot.wait(50)
-    drag.to(300, 300)  # 換方向前離開邊緣
+    drag.to(0, 300)  # 換方向前退回螢幕裡；貼著邊緣不算
     qtbot.wait(250)
     assert not upright(widget)
     drag.drop()
@@ -443,7 +448,7 @@ def test_bars_never_turn(setup, qtbot, monkeypatch) -> None:
     controller, _, _ = setup
     wide = controller.widget.size()
     drag = Drag(controller.widget)
-    drag.to(0, 300)
+    drag.to(-5, 300)
     qtbot.wait(100)
     drag.drop()
     assert controller.widget.size() == wide
@@ -455,7 +460,7 @@ def test_direction_is_kept_until_the_position_is_reset(setup, qtbot, monkeypatch
     switch(store, "rings")
     widget = controller.widget
     drag = Drag(widget)
-    drag.to(0, 300)
+    drag.to(-5, 300)
     qtbot.waitUntil(lambda: upright(widget))
     drag.drop()
     size = widget.size()
@@ -485,3 +490,34 @@ def test_card_is_beside_an_upright_widget(x: int, y: int) -> None:
     assert (card.x() > x) == (x == 8)  # 朝螢幕中間
     card.hide()
     card.deleteLater()
+
+
+@pytest.mark.parametrize("x", [8, 300, 671])
+@pytest.mark.parametrize("y", [8, 300, 752])
+def test_direction_set_by_hand_stays_in_place(setup, x: int, y: int) -> None:
+    """選單和「外觀」頁：任何位置都能改，改回來要在原位。"""
+    controller, store, _ = setup
+    switch(store, "rings")
+    widget = controller.widget
+    screen = widget.screen().availableGeometry()
+    drag = Drag(widget)
+    drag.to(x, y)
+    drag.drop()
+    home = widget.geometry()
+    for _ in range(2):
+        controller.set_upright(True)
+        assert upright(widget)
+        assert screen.contains(widget.geometry())
+        controller.set_upright(False)
+        assert widget.geometry() == home
+    assert store.current.widget.pos == (home.x() - screen.x(), home.y() - screen.y())
+
+
+def test_direction_set_by_hand_at_the_default_position(setup) -> None:
+    controller, store, _ = setup
+    switch(store, "rings")
+    controller.set_upright(True)
+    corner = controller.widget.geometry().bottomRight()
+    screen = controller.widget.screen().availableGeometry().bottomRight()
+    assert upright(controller.widget)
+    assert screen - corner == QPoint(theme.SNAP_MARGIN, theme.SNAP_MARGIN)

@@ -45,6 +45,9 @@ class MenuHost(Protocol):
     def open_about(self) -> None: ...
     def set_locked(self, locked: bool) -> None: ...
     def set_layout(self, layout: str) -> None: ...
+    @property
+    def upright(self) -> bool: ...
+    def set_upright(self, upright: bool) -> None: ...
     def set_opacity(self, opacity: float) -> None: ...
     def reset_position(self) -> None: ...
     def set_widget_visible(self, visible: bool) -> None: ...
@@ -111,6 +114,16 @@ def build_widget_menu(host: MenuHost) -> QMenu:
         a.triggered.connect(lambda _=False, v=layout: host.set_layout(v))
         layout_actions.append((layout, a))
 
+    direction_menu = menu.addMenu(t(lang, "direction"))
+    direction_group = QActionGroup(direction_menu)
+    direction_actions: list[tuple[bool, QAction]] = []
+    for upright, key in theme.DIRECTION_CHOICES:
+        a = direction_menu.addAction(t(lang, key))
+        a.setCheckable(True)
+        direction_group.addAction(a)
+        a.triggered.connect(lambda _=False, v=upright: host.set_upright(v))
+        direction_actions.append((upright, a))
+
     opacity_menu = menu.addMenu(t(lang, "menu_opacity"))
     group = QActionGroup(opacity_menu)
     opacity_actions: list[tuple[float, QAction]] = []
@@ -137,6 +150,9 @@ def build_widget_menu(host: MenuHost) -> QMenu:
         opacity_menu.menuAction().setVisible(not host.glass)  # 玻璃有自己的深淺，不透明度用不到
         for layout, a in layout_actions:
             a.setChecked(layout == host.layout)
+        direction_menu.menuAction().setVisible(host.layout == "rings")  # 長條沒有直向
+        for upright, a in direction_actions:
+            a.setChecked(upright == host.upright)
         for value, a in opacity_actions:
             a.setChecked(abs(value - host.opacity) < 0.01)
 

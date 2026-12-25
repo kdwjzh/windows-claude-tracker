@@ -296,6 +296,20 @@ class SettingsDialog(QWidget):
         layout_card.add_below(samples)
         lay.addWidget(layout_card)
 
+        self.direction = ComboBox()
+        for _, key in theme.DIRECTION_CHOICES:
+            self.direction.addItem(t(lang, key))
+        self.direction.currentIndexChanged.connect(
+            lambda i: self._widget(upright=theme.DIRECTION_CHOICES[i][0]) if i >= 0 else None
+        )
+        self.direction_card = SettingCard(
+            t(lang, "direction"), self.direction, t(lang, "direction_hint"), sub=True
+        )
+        below_layout = QHBoxLayout()  # 縮排：只屬於上面的「圓環」版面
+        below_layout.setContentsMargins(28, 0, 0, 0)
+        below_layout.addWidget(self.direction_card)
+        lay.addLayout(below_layout)
+
         self.style_choice = ComboBox()
         for _, key in STYLE_CHOICES:
             self.style_choice.addItem(t(lang, key))
@@ -520,6 +534,10 @@ class SettingsDialog(QWidget):
         self.layout_choice.blockSignals(True)
         self.layout_samples[w.layout].setChecked(True)
         self.layout_choice.blockSignals(False)
+        self.direction.blockSignals(True)
+        self.direction.setCurrentIndex([v for v, _ in theme.DIRECTION_CHOICES].index(w.upright))
+        self.direction.blockSignals(False)
+        self.direction_card.setVisible(w.layout == "rings")  # 長條沒有直向
         self.style_choice.blockSignals(True)
         self.style_choice.setCurrentIndex([v for v, _ in STYLE_CHOICES].index(w.glass))
         self.style_choice.blockSignals(False)

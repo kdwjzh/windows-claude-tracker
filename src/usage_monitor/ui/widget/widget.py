@@ -276,7 +276,7 @@ class UsageWidget(QWidget):
         return placement.Rect(g.x(), g.y(), g.width(), g.height())
 
     def _watch_flip(self) -> None:
-        """圓環版拖到該換方向的位置：停住 FLIP_HOLD_MS 才換，還在移動就重新計時。"""
+        """圓環版拖出螢幕邊緣：停住 FLIP_HOLD_MS 才換，還在移動就重新計時。"""
         rect = placement.Rect(self.x(), self.y(), self.width(), self.height())
         wanted = placement.is_upright(rect, self._work_area(), self._upright)
         if not self._rings or wanted == self._upright:
@@ -289,14 +289,14 @@ class UsageWidget(QWidget):
 
     def _flip(self) -> None:
         """還按著就當場換方向，使用者放開前就看得到結果；之後從新的位置繼續拖。"""
-        cursor = self._cursor
         rect = placement.Rect(self.x(), self.y(), self.width(), self.height())
+        work = self._work_area()
         with self.switching():
             self.set_layout("rings", not self._upright)
             size = (self.width(), self.height())
-            x, y = placement.turn(rect, size, self._work_area(), (cursor.x(), cursor.y()))
-            self.move(x, y)
-        self._press, self._press_window = cursor, self.pos()
+            # 貼好邊緣（滑鼠可能在外面）；還超出去的話，等一下又會想換回來
+            self.move(QPoint(*placement.snap(placement.relayout(rect, size, work), size, work)))
+        self._press, self._press_window = self._cursor, self.pos()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         was_dragging = self._dragging

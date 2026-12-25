@@ -13,7 +13,6 @@ from usage_monitor.ui.widget.placement import (
     screen_for,
     snap,
     to_saved,
-    turn,
 )
 
 SIZE = (500, 70)
@@ -129,45 +128,25 @@ def test_relayout_keeps_the_right_bottom_corner() -> None:
     assert relayout(home, (400, 60), work) == (work.right - 408, work.bottom - 68)
 
 
-RIGHT = PRIMARY.work.right - 128
-BOTTOM = PRIMARY.work.bottom - 48
-
-
 @pytest.mark.parametrize(
     ("x", "y", "expected"),
     [
-        (8, 400, True),
-        (RIGHT, 400, True),
-        (600, 8, False),
-        (600, BOTTOM, False),
-        (600, 400, False),
-        (8, 8, None),
-        (8, BOTTOM, None),
-        (RIGHT, 8, None),
-        (RIGHT, BOTTOM, None),
+        (-1, 400, True),
+        (1801, 400, True),
+        (600, -1, False),
+        (600, 1001, False),
+        (0, 400, None),  # 貼著、靠近邊緣都不算
+        (1800, 400, None),
+        (600, 0, None),
+        (600, 400, None),
+        (-20, -20, None),  # 角落：兩邊都超出
+        (1820, 1020, None),
     ],
 )
 @pytest.mark.parametrize("current", [True, False])
-def test_rings_stand_up_at_the_sides(x: int, y: int, expected: bool | None, current: bool) -> None:
-    """None＝角落：維持原本的方向。"""
+def test_rings_turn_only_past_the_edges(
+    x: int, y: int, expected: bool | None, current: bool
+) -> None:
+    """None＝維持原本的方向。"""
     result = is_upright(Rect(x, y, 120, 40), PRIMARY.work, current)
     assert result is (current if expected is None else expected)
-
-
-@pytest.mark.parametrize("x", [-30, 8, 21, 700, PRIMARY.work.right - 61, PRIMARY.work.right - 20])
-@pytest.mark.parametrize("y", [8, 60, 400, PRIMARY.work.bottom - 126])
-@pytest.mark.parametrize("grab", [0.1, 0.9])
-def test_turning_does_not_ask_to_turn_back(x: int, y: int, grab: float) -> None:
-    work = PRIMARY.work
-    for old, new in (((40, 118), (121, 40)), ((121, 40), (40, 118))):
-        rect = Rect(min(x, work.right + 20 - old[0]), y, *old)
-        upright = new[1] > new[0]
-        if is_upright(rect, work, not upright) is not upright:
-            continue  # 這個位置本來就不換
-        cursor = (round(rect.x + rect.w * grab), round(rect.y + rect.h * grab))
-        turned = Rect(*turn(rect, new, work, cursor), *new)
-        assert is_upright(turned, work, upright) is upright
-        if upright:
-            assert work.contains(turned)
-        else:
-            assert turned.contains_point(*cursor)

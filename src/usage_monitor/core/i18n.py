@@ -122,6 +122,10 @@ _ZH_TW: dict[str, str] = {
     "layout_hint": "圓環：外圈和百分比是 5 小時用量，裡面的細弧線是 7 天；滑鼠停在上面可看重置時間",
     "layout_bars": "長條",
     "layout_rings": "圓環",
+    "direction": "圓環方向",
+    "direction_hint": "也可以把小工具拖出螢幕邊緣停一下：左右變直向，上下變橫向",
+    "direction_row": "橫向",
+    "direction_column": "直向",
     "style": "介面樣式",
     "style_hint": "玻璃會透出後面模糊的畫面；讀到的畫面只留在記憶體，不存檔、不上傳",
     "style_normal": "一般",
@@ -413,6 +417,11 @@ _EN: dict[str, str] = {
     "the thin arc inside is the 7-day usage; hover a ring for reset times",
     "layout_bars": "Bars",
     "layout_rings": "Rings",
+    "direction": "Ring direction",
+    "direction_hint": "Or drag the widget past a screen edge and hold it there: left or right "
+    "for vertical, top or bottom for horizontal",
+    "direction_row": "Horizontal",
+    "direction_column": "Vertical",
     "style": "Interface style",
     "style_hint": "Glass shows what is behind it, blurred. "
     "What it reads from the screen stays in memory and is never saved or sent",

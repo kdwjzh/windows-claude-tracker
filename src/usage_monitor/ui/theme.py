@@ -214,7 +214,7 @@ class RingMetrics:
 
 RING_METRICS = RingMetrics()
 FLIP_HOLD_MS = 1200
-"""按住拖到該換方向的位置、停這麼久才換；只是調整位置時不會換（維護者選的）。"""
+"""按住拖出螢幕邊緣、停這麼久才換方向；只是調整位置時不會換（維護者選的）。"""
 FLIP_STILL_PX = 10
 """停住時手會抖：移動不超過這麼多都算停著。"""
 RING_TURNS = 2
@@ -376,6 +376,8 @@ REPAINT_MS = 60_000
 OPACITY_CHOICES = (1.0, 0.9, 0.75, 0.6)
 LAYOUT_CHOICES = (("bars", "layout_bars"), ("rings", "layout_rings"))
 """(widget.layout, 顯示名稱)：右鍵選單和「外觀」頁共用。"""
+DIRECTION_CHOICES = ((False, "direction_row"), (True, "direction_column"))
+"""(widget.upright, 顯示名稱)：圓環版的方向，右鍵選單和「外觀」頁共用。"""
 
 
 def dialog_levels(dialog: DialogPalette) -> Palette:
