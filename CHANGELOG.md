@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 
 - With the glass style, the hover card grows out of the widget like a drop of liquid: it rises from the service under the mouse, stretches a thin neck, breaks off and spreads into the card (0.6 seconds). The normal style shows the card at once, as before
-- With the glass style, the selected page in the dashboard's side bar is a piece of glass with bright edges that slides to the page you click; the page under the mouse gets a fainter one
+- With the glass style, everything in the dashboard is glass with bright edges: cards, buttons, switches, drop-down lists, menus and layout samples. In the side bar, the glass on the selected page flows to the page you click, stretching on the way; the page under the mouse gets a fainter one
 
 ### Fixed
 

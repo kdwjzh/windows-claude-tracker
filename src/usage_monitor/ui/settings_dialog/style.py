@@ -11,6 +11,17 @@ from usage_monitor.ui.theme import (
     DialogPalette,
 )
 
+_GLASS = """
+    QPushButton[glassPane="true"], QComboBox[glassPane="true"],
+    QPushButton[glassPane="true"]:hover, QComboBox[glassPane="true"]:hover {
+        background: transparent; border-color: transparent;
+    }
+    QComboBox[glassPane="true"]::drop-down { background: transparent; border: none; width: 24px; }
+    QMenu[glassPane="true"] { background: transparent; border-color: transparent; }
+    QComboBox QAbstractItemView { background: transparent; border: none; padding: 3px; }
+"""
+"""只給有玻璃底的元件；訊息視窗的按鈕照舊。"""
+
 
 def font_families(lang: Lang) -> list[str]:
     return DIALOG_FONT_FAMILIES_ZH if lang is Lang.ZH_TW else FONT_FAMILIES
@@ -19,9 +30,14 @@ def font_families(lang: Lang) -> list[str]:
 def stylesheet(p: DialogPalette, lang: Lang) -> str:
     families = ", ".join(f'"{f}"' for f in font_families(lang))
     bold = DIALOG_FONT_WEIGHT
-    # 玻璃樣式的選取由 widgets.NavList 畫
-    nav = "transparent" if p == DIALOG_GLASS else p.nav_selected
-    nav_bar = "transparent" if p == DIALOG_GLASS else p.accent
+    # 玻璃樣式的底和邊由 glass_panes.py 畫，這裡只留文字和間距
+    glass = p == DIALOG_GLASS
+    clear = "transparent"
+    nav, nav_bar = (clear, clear) if glass else (p.nav_selected, p.accent)
+    card, card_border = (clear, clear) if glass else (p.card, p.card_border)
+    kpi = clear if glass else p.control
+    control, control_border = (clear, clear) if glass else (p.control, p.control_border)
+    checked = clear if glass else p.accent
     return f"""
     QWidget#settingsRoot {{ background: {p.window}; }}
     QWidget {{
@@ -50,27 +66,27 @@ def stylesheet(p: DialogPalette, lang: Lang) -> str:
     QLabel#section {{ font-size: 14px; padding-top: 14px; }}
 
     QWidget#card {{
-        background: {p.card}; border: 1px solid {p.card_border}; border-radius: 6px;
+        background: {card}; border: 1px solid {card_border}; border-radius: 6px;
     }}
     QLabel#cardTitle {{ font-size: 14px; }}
     QLabel#subCardTitle {{ font-size: 12px; }}
     QLabel#cardSubtitle {{ font-size: 12px; color: {p.text_secondary}; }}
     QWidget#kpi {{
-        background: {p.control}; border: 1px solid {p.card_border}; border-radius: 6px;
+        background: {kpi}; border: 1px solid {card_border}; border-radius: 6px;
     }}
     QLabel#kpiValue {{ font-size: 20px; color: {p.text}; }}
     QToolButton#segment {{
         font-size: 12px; padding: 2px 10px; color: {p.text};
-        background: {p.control}; border: 1px solid {p.control_border}; border-radius: 4px;
+        background: {control}; border: 1px solid {control_border}; border-radius: 4px;
     }}
     QToolButton#segment:checked {{
-        background: {p.accent}; color: {p.accent_text}; border-color: {p.accent};
+        background: {checked}; color: {p.accent_text}; border-color: {checked};
     }}
     QLabel#statusOk {{ font-size: 12px; color: {p.ok_text}; }}
     QLabel#statusError {{ font-size: 12px; color: {p.error_text}; }}
     QLabel#switchLabel, QLabel#valueLabel {{ color: {p.text}; }}
     QLabel#hotkeyBox {{
-        background: {p.control}; border: 1px solid {p.control_border}; border-radius: 4px;
+        background: {control}; border: 1px solid {control_border}; border-radius: 4px;
         padding: 5px 12px;
     }}
 
@@ -91,4 +107,4 @@ def stylesheet(p: DialogPalette, lang: Lang) -> str:
     QSlider::handle:horizontal {{
         background: {p.accent}; width: 16px; height: 16px; margin: -6px 0; border-radius: 8px;
     }}
-    """
+    """ + (_GLASS if glass else "")

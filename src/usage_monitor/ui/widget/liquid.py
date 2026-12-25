@@ -44,6 +44,12 @@ class Shape:
     """1＝像水滴一樣全圓，0＝卡片原本的圓角。"""
 
 
+STRETCH = 64.0
+"""側邊欄的玻璃最多拉長多少；一次跨好幾項時不限制會變成一大塊。"""
+Edges = tuple[float, float]
+"""側邊欄那塊玻璃的 (上緣, 下緣)。"""
+
+
 def _part(progress: float, start: float, end: float) -> float:
     return min(1.0, max(0.0, (progress - start) / (end - start)))
 
@@ -83,3 +89,29 @@ def shape_at(g: Growth, progress: float) -> Shape:
     thin = 9 - 16 * _smooth(_part(progress, 0.1, 0.56))
     merge = 14 * (1 - _smooth(_part(progress, 0.4, 0.66)))
     return Shape(card, neck, thin, merge, 1 - _smooth(_part(progress, 0.2, 0.75)))
+
+
+def slide_at(start: Edges, end: Edges, progress: float) -> tuple[float, float, float]:
+    """側邊欄的玻璃流到新的一項：(上緣, 下緣, 兩邊各縮進多少)。
+
+    前緣先衝、後緣晚點才跟上，中間拉長變細，到了再輕輕晃一下。
+    """
+    if progress >= 1:
+        return *end, 0.0
+    lead = 1 - (1 - _part(progress, 0, 0.62)) ** 3
+    trail = _smooth(_part(progress, 0.1, 0.8))
+    past = 3 * math.sin(math.pi * _part(progress, 0.55, 1)) ** 2
+    if end[0] >= start[0]:
+        top = start[0] + (end[0] - start[0]) * trail
+        bottom = start[1] + (end[1] - start[1]) * lead + past
+    else:
+        top = start[0] + (end[0] - start[0]) * lead - past
+        bottom = start[1] + (end[1] - start[1]) * trail
+    height = end[1] - end[0] + past
+    longer = max(0.0, bottom - top - height)
+    stretch = STRETCH * (1 - math.exp(-longer / STRETCH))
+    if end[0] >= start[0]:
+        top = bottom - height - stretch if longer else top
+    else:
+        bottom = top + height + stretch if longer else bottom
+    return top, bottom, 10 * stretch / STRETCH

@@ -14,8 +14,8 @@ import pytest
 
 pytest.importorskip("pytestqt")
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt
-from PySide6.QtGui import QColor, QPaintEvent, QWheelEvent
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QImage, QPainter, QPaintEvent, QWheelEvent
 from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QWidget
 from shiboken6 import isValid
 
@@ -30,7 +30,9 @@ from usage_monitor.ui import controller as controller_module
 from usage_monitor.ui import theme
 from usage_monitor.ui.controller import Controller
 from usage_monitor.ui.settings_dialog import dialog as dialog_module
+from usage_monitor.ui.settings_dialog import glass_panes
 from usage_monitor.ui.settings_dialog.dialog import THEME_CHOICES, SettingsDialog
+from usage_monitor.ui.settings_dialog.glass_panes import paint_glass
 from usage_monitor.ui.settings_dialog.layout_sample import LayoutSample
 from usage_monitor.ui.settings_dialog.style import stylesheet
 from usage_monitor.ui.settings_dialog.widgets import NavList, hotkey_text
@@ -346,8 +348,8 @@ def test_glass_nav_text_is_readable_and_pill_slides(qtbot, monkeypatch) -> None:
 
     nav.setCurrentRow(2)
     first, last = nav._pill(0).top(), nav._pill(2).top()  # pyright: ignore[reportPrivateUsage]
-    qtbot.waitUntil(lambda: first < nav._top < last)  # pyright: ignore[reportPrivateUsage]
-    qtbot.waitUntil(lambda: nav._top == last)  # pyright: ignore[reportPrivateUsage]
+    qtbot.waitUntil(lambda: first < nav._now[0] < last)  # pyright: ignore[reportPrivateUsage]
+    qtbot.waitUntil(lambda: nav._now[0] == last)  # pyright: ignore[reportPrivateUsage]
     assert brightest(0) == pytest.approx(plain, abs=0.002)
     assert brightest(2) > plain + 0.005
 
@@ -355,6 +357,69 @@ def test_glass_nav_text_is_readable_and_pill_slides(qtbot, monkeypatch) -> None:
     window.setStyleSheet(stylesheet(theme.DIALOG_DARK, Lang.ZH_TW))
     middle = nav.visualItemRect(nav.item(2)).center()
     assert window.grab().toImage().pixelColor(middle).name() == theme.DIALOG_DARK.nav_selected
+
+
+def test_glass_panes_keep_text_readable() -> None:
+    """最亮的背景上，每一種玻璃底放文字的地方；算法同 test_glass_dashboard_text_…。"""
+    p = theme.DIALOG_GLASS
+    window = over(p.window, QColor("#929292"))
+
+    def brightest(back: QColor, strength: float, base: str | None = None) -> QColor:
+        image = QImage(200, 60, QImage.Format.Format_RGB32)
+        image.fill(back)
+        painter = QPainter(image)
+        paint_glass(painter, QRectF(1, 1, 198, 58), strength, theme.PANE_CONTROL_RADIUS, base)
+        painter.end()
+        return max((image.pixelColor(100, y) for y in range(10, 50)), key=luminance)
+
+    card = brightest(window, theme.PANE_CARD, p.card)
+    levels = theme.GLASS
+    muted = [p.text, p.text_secondary]
+    control = theme.PANE_CONTROL
+    tint = QColor(theme.GLASS.bg)
+    tint.setAlphaF(theme.BLUR_TINT)
+    popup = over(tint.name(QColor.NameFormat.HexArgb), window)
+    cases = [
+        (card, [*muted, p.accent, p.ok_text, p.error_text, levels.crit, levels.warn]),
+        (brightest(card, theme.PANE_CARD), muted),
+        (brightest(card, control * theme.PANE_HOVER), [p.text]),
+        (brightest(card, 1.0), [p.text]),
+        (brightest(card, control * theme.PANE_HOVER, p.accent), [p.accent_text]),
+        (brightest(brightest(popup, theme.PANE_POPUP), control), [p.text]),
+    ]  # fmt: skip
+    for i, (back, texts) in enumerate(cases):
+        for text in texts:
+            a, b = luminance(QColor(text)) + 0.05, luminance(back) + 0.05
+            assert max(a, b) / min(a, b) >= 4.5, (i, back.name(), text)
+
+
+def test_glass_popup_blurs_or_stays_opaque(setup, monkeypatch) -> None:
+    controller, store, _ = setup
+    monkeypatch.setattr(dialog_module.blur, "enable_titled", lambda hwnd: True)
+    blurs: list[bool] = [True]
+    monkeypatch.setattr(glass_panes.blur, "enable", lambda hwnd: blurs[0])
+    store.update(lambda s: replace(s, widget=replace(s.widget, glass=True)))
+    controller.open_settings()
+    dialog = controller._dialog  # pyright: ignore[reportPrivateUsage]
+    assert dialog is not None
+    popup = dialog.interval.view().parentWidget()
+    assert popup is not None
+    alpha: list[float] = []
+    real = glass_panes.paint_glass
+
+    def spy(p, r, strength=1.0, radius=0.0, base=None) -> None:
+        if strength == theme.PANE_POPUP and radius == glass_panes.POPUP_RADIUS:
+            alpha.append(QColor(base).alphaF())
+        real(p, r, strength, radius, base)
+
+    monkeypatch.setattr(glass_panes, "paint_glass", spy)
+    for value in (True, False):
+        blurs[0] = value
+        alpha.clear()
+        dialog.interval.showPopup()
+        popup.grab()
+        assert (alpha[-1] < 1) is value
+        dialog.interval.hidePopup()
 
 
 def test_theme_change_restyles(setup) -> None:

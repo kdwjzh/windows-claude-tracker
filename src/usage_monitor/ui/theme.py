@@ -342,7 +342,7 @@ DIALOG_GLASS = DialogPalette(
     # 壓克力上的深色玻璃，不分深淺色主題（ADR 0013）；#AARRGGBB。改了要重量文字對比
     window="#700e1014",
     nav_selected="#28ffffff",
-    card="#780e1014",
+    card="#a00e1014",
     popup="#23262b",
     card_border="#40ffffff",
     heat_idle="#14ffffff",
@@ -358,14 +358,26 @@ DIALOG_GLASS = DialogPalette(
     error_text="#ffc2b8",
 )
 
-NAV_GLASS_RADIUS = 14.0
-NAV_GLASS_FILL = ((0.0, 0.20), (0.3, 0.10), (0.7, 0.08), (1.0, 0.17))
-"""側邊欄選取的玻璃：從上到下 (位置, 白色的不透明度)。字在中間，太亮對比就不到 4.5。"""
-NAV_GLASS_RIM = 0.9
+PANE_FILL = ((0.0, 0.20), (0.3, 0.10), (0.7, 0.08), (1.0, 0.17))
+"""儀表板的玻璃（glass_panes.py）從上到下：(位置, 白色的不透明度)。
+
+字在中間，太亮對比就不到 4.5；下面的強度都是乘上去的。"""
+PANE_RIM = 0.9
 """玻璃邊緣最亮的地方（左上、左下）；往右漸漸變淡。"""
-NAV_GLASS_HOVER = 0.4
-"""滑鼠停著、還沒選的那一項：同樣的玻璃，淡這麼多。"""
-NAV_SLIDE_MS = 220
+PANE_RADIUS = 14.0
+PANE_CONTROL_RADIUS = 10.0
+PANE_CARD = 0.4
+"""大塊的卡片：太亮會蓋過裡面的內容。"""
+PANE_CONTROL = 0.75
+PANE_HOVER = 1.4
+"""滑鼠停著或有鍵盤焦點的按鈕，比平常亮多少倍。"""
+PANE_POPUP = 0.4
+NAV_HOVER = 0.4
+"""側邊欄滑鼠停著、還沒選的那一項。"""
+NAV_SLIDE_MS = 440
+NAV_FADE_MS = 140
+NAV_MAX_STEP = 0.02
+"""側邊欄動畫每一格最多前進幾秒：畫面卡住時接著播，不會跳到最後。"""
 
 INTERVAL_CHOICES = (1, 2, 5, 10, 15, 30, 60)
 """設定視窗「更新間隔」的選項（分鐘）。"""

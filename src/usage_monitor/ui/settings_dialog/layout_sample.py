@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QAbstractButton
 from usage_monitor.core.i18n import Lang
 from usage_monitor.core.models import ProviderState, Usage, Window
 from usage_monitor.ui import theme
+from usage_monitor.ui.settings_dialog.glass_panes import paint_glass
 from usage_monitor.ui.theme import DialogPalette
 from usage_monitor.ui.viewmodel import WidgetVM, build_widget_vm
 from usage_monitor.ui.widget import painter, rings
@@ -81,14 +82,18 @@ class LayoutSample(QAbstractButton):
         pal, on = self._palette, self.isChecked()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        width = 2 if on else 1
         strong = on or self.underMouse() or self.hasFocus()
-        p.setPen(QPen(QColor(pal.accent if strong else pal.control_border), width))
-        p.setBrush(QColor(pal.control))
-        half = width / 2
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(half, half, -half, -half), 8, 8)
-
-        p.setPen(QColor(pal.accent if on else pal.text))
+        if pal == theme.DIALOG_GLASS:  # 跟側邊欄一樣：選了的亮，其他的淡
+            strength = 1.0 if on else theme.PANE_CONTROL if strong else theme.NAV_HOVER
+            paint_glass(p, QRectF(self.rect()).adjusted(1, 1, -1, -1), strength)
+            p.setPen(QColor(pal.text if on else pal.text_secondary))
+        else:
+            width = 2 if on else 1
+            p.setPen(QPen(QColor(pal.accent if strong else pal.control_border), width))
+            p.setBrush(QColor(pal.control))
+            half = width / 2
+            p.drawRoundedRect(QRectF(self.rect()).adjusted(half, half, -half, -half), 8, 8)
+            p.setPen(QColor(pal.accent if on else pal.text))
         name = QRectF(0, self.height() - NAME_H - 6, self.width(), NAME_H)
         p.drawText(name, Qt.AlignmentFlag.AlignCenter, self.text())
 

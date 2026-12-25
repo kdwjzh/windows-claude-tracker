@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QVariantAnimation, Signal
+import time
+
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
-    QCursor,
     QKeyEvent,
-    QLinearGradient,
+    QMouseEvent,
     QPainter,
-    QPainterPath,
     QPaintEvent,
-    QPen,
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
@@ -27,7 +26,9 @@ from PySide6.QtWidgets import (
 
 from usage_monitor.core.i18n import Lang, t
 from usage_monitor.ui import theme
+from usage_monitor.ui.settings_dialog.glass_panes import glass_pane, paint_glass
 from usage_monitor.ui.theme import DialogPalette
+from usage_monitor.ui.widget.liquid import Edges, slide_at
 
 
 class ComboBox(QComboBox):
@@ -41,46 +42,24 @@ class ComboBox(QComboBox):
         e.ignore()
 
 
-def _white(alpha: float) -> QColor:
-    return QColor.fromRgbF(1, 1, 1, min(1.0, alpha))
-
-
-def _paint_glass_pill(p: QPainter, r: QRectF, strength: float) -> None:
-    """一塊玻璃：中間透、上下緣反光、左邊的亮邊往右淡掉。"""
-    radius = theme.NAV_GLASS_RADIUS
-    path = QPainterPath()
-    path.addRoundedRect(r, radius, radius)
-    fill = QLinearGradient(r.topLeft(), r.bottomLeft())
-    for at, alpha in theme.NAV_GLASS_FILL:
-        fill.setColorAt(at, _white(alpha * strength))
-    p.fillPath(path, fill)
-
-    def rim(alpha: float) -> QLinearGradient:
-        g = QLinearGradient(r.topLeft(), r.topRight())
-        g.setColorAt(0, _white(alpha * strength))
-        g.setColorAt(0.45, _white(alpha * strength * 0.55))
-        g.setColorAt(1, _white(alpha * strength * 0.25))
-        return g
-
-    p.save()
-    p.setClipPath(path)
-    for width in (8, 5, 3):  # 亮邊往內暈開；線有一半在外面，被裁掉
-        p.strokePath(path, QPen(rim(0.10), width))
-    p.restore()
-    p.strokePath(path, QPen(rim(theme.NAV_GLASS_RIM), 1.2))
-
-
 class NavList(QListWidget):
-    """側邊欄；玻璃樣式時，選取的那一項是一塊會滑過去的玻璃，其他時候照樣式表畫。"""
+    """側邊欄；玻璃樣式時，選取的那一項是一塊會流過去的玻璃，其他時候照樣式表畫。"""
 
     def __init__(self, palette: DialogPalette) -> None:
         super().__init__()
         self._glass = palette == theme.DIALOG_GLASS
-        self._top = 0.0
-        self._slide = QVariantAnimation(self)
-        self._slide.setDuration(theme.NAV_SLIDE_MS)
-        self._slide.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self._slide.valueChanged.connect(self._move_to)
+        self._from: Edges | None = None
+        """正在滑：從哪裡開始；None＝停在選取的那一項。"""
+        self._now: Edges = (0, 0)
+        self._squeeze = 0.0
+        self._progress = 0.0
+        self._hover = -1
+        self._glow: dict[int, float] = {}
+        """滑鼠停過的那幾項現在多亮（0–1），淡入淡出用。"""
+        self._ticked = 0.0
+        self._timer = QTimer(self)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._timer.timeout.connect(self._tick)
         self.currentRowChanged.connect(self._select)
         self.setMouseTracking(True)
 
@@ -92,31 +71,73 @@ class NavList(QListWidget):
         # 樣式表的 margin 是上下 2px；左右留 1px 給亮邊
         return QRectF(self.visualItemRect(self.item(row))).adjusted(1, 3, -1, -3)
 
-    def _move_to(self, top: float) -> None:
-        self._top = top
-        self.viewport().update()
+    def _start(self) -> None:
+        if self._glass and self.isVisible() and not self._timer.isActive():
+            self._ticked = time.perf_counter()
+            self._timer.start(max(4, int(1000 / max(self.screen().refreshRate(), 30))))
 
     def _select(self, row: int) -> None:
-        self._slide.stop()
-        if row < 0 or not self._glass or not self.isVisible():
-            return  # 沒有動畫時，畫的時候直接用選取那一項的位置
-        self._slide.setStartValue(self._top)
-        self._slide.setEndValue(self._pill(row).top())
-        self._slide.start()
+        self._from = None
+        if row >= 0 and self._glass and self.isVisible():
+            self._from, self._progress = self._now, 0.0
+            self._start()
 
-    def paintEvent(self, e: QPaintEvent) -> None:  # noqa: N802 - Qt 的介面
+    def _tick(self) -> None:
+        now = time.perf_counter()
+        # 換頁時新的一頁第一次畫要 0.1 秒以上；照實際時間算的話，動畫會在卡住時就播完
+        passed = min(now - self._ticked, theme.NAV_MAX_STEP) * 1000
+        self._ticked = now
+        row = self.currentRow()
+        if self._from is not None and row >= 0:
+            self._progress = min(1.0, self._progress + passed / theme.NAV_SLIDE_MS)
+            pill = self._pill(row)
+            *edges, self._squeeze = slide_at(
+                self._from, (pill.top(), pill.bottom()), self._progress
+            )
+            self._now = edges[0], edges[1]
+            if self._progress >= 1:
+                self._from = None
+        step = passed / theme.NAV_FADE_MS
+        if self._hover >= 0:
+            self._glow.setdefault(self._hover, 0.0)
+        for i, glow in list(self._glow.items()):
+            glow = glow + step if i == self._hover else glow - step
+            self._glow[i] = min(1.0, glow)
+            if glow <= 0:
+                del self._glow[i]
+        if self._from is None and all(
+            i == self._hover and glow >= 1 for i, glow in self._glow.items()
+        ):
+            self._timer.stop()
+        self.viewport().update()
+
+    def _set_hover(self, row: int) -> None:
+        if row != self._hover:
+            self._hover = row
+            self._start()
+
+    def mouseMoveEvent(self, e: QMouseEvent) -> None:  # noqa: N802 - Qt 的介面
+        self._set_hover(self.indexAt(e.position().toPoint()).row())
+        super().mouseMoveEvent(e)
+
+    def leaveEvent(self, event: QEvent) -> None:  # noqa: N802
+        self._set_hover(-1)
+        super().leaveEvent(event)
+
+    def paintEvent(self, e: QPaintEvent) -> None:  # noqa: N802
         row = self.currentRow()
         if self._glass and row >= 0:
+            pill = self._pill(row)
+            if self._from is None:
+                self._now, self._squeeze = (pill.top(), pill.bottom()), 0.0
             p = QPainter(self.viewport())
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            selected = self._pill(row)
-            if self._slide.state() is not QVariantAnimation.State.Running:
-                self._top = selected.top()
-            selected.moveTop(self._top)
-            hovered = self.indexAt(self.viewport().mapFromGlobal(QCursor.pos())).row()
-            if self.viewport().underMouse() and hovered not in (-1, row):
-                _paint_glass_pill(p, self._pill(hovered), theme.NAV_GLASS_HOVER)
-            _paint_glass_pill(p, selected, 1.0)
+            for i, glow in self._glow.items():
+                if i != row and i < self.count():
+                    paint_glass(p, self._pill(i), theme.NAV_HOVER * glow)
+            top, bottom = self._now
+            pill.setCoords(pill.left() + self._squeeze, top, pill.right() - self._squeeze, bottom)
+            paint_glass(p, pill, radius=theme.PANE_RADIUS + self._squeeze)
             p.end()
         super().paintEvent(e)
 
@@ -143,7 +164,16 @@ class ToggleSwitch(QAbstractButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(1, 1, self.width() - 2, self.height() - 2)
         radius = r.height() / 2
-        if self.isChecked():
+        if pal == theme.DIALOG_GLASS:
+            on = self.isChecked()
+            paint_glass(p, r, 1.0, radius, pal.accent if on else None)
+            knob = QRectF(0, 0, r.height() - 6, r.height() - 6)
+            knob.moveCenter(r.center())
+            knob.moveLeft(r.right() - knob.width() - 3 if on else r.left() + 3)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(pal.text if on else pal.switch_off_border))
+            p.drawEllipse(knob)
+        elif self.isChecked():
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(pal.accent))
             p.drawRoundedRect(r, radius, radius)
@@ -218,6 +248,7 @@ class SettingCard(QWidget):
         super().__init__()
         self.setObjectName("card")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        glass_pane(self)
         lay = QHBoxLayout(self)
         margin = 4 if sub else 12
         lay.setContentsMargins(18, margin, 18, margin)

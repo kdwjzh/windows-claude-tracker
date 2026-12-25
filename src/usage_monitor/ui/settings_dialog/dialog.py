@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -37,6 +38,7 @@ from usage_monitor.services.self_update import InstallStatus
 from usage_monitor.services.settings.schema import MIN_OPACITY, Settings, WidgetSettings
 from usage_monitor.services.update_check import UpdateState, UpdateStatus
 from usage_monitor.ui import theme
+from usage_monitor.ui.settings_dialog.glass_panes import WINDOW_FLAG, glass_pane, glass_popup
 from usage_monitor.ui.settings_dialog.layout_sample import LayoutSample
 from usage_monitor.ui.settings_dialog.style import stylesheet
 from usage_monitor.ui.settings_dialog.usage_grid import UsageGrid
@@ -172,6 +174,8 @@ class SettingsDialog(QWidget):
         self._opacity_timer.setInterval(OPACITY_DEBOUNCE_MS)
         self._opacity_timer.timeout.connect(self._commit_opacity)
 
+        for w in (*self.findChildren(QPushButton), *self.findChildren(ComboBox), self.hotkey_label):
+            glass_pane(w)
         self.apply_palette(self._palette)
         self.refresh()
 
@@ -640,6 +644,11 @@ class SettingsDialog(QWidget):
                 f"QMessageBox, QToolTip {{ background: {palette.popup}; color: {palette.text}; }}"
             )
         self._palette = palette
+        glass = palette == theme.DIALOG_GLASS
+        self.setProperty(WINDOW_FLAG, glass)
+        if glass:
+            for popup in (*self.findChildren(ComboBox), *self.findChildren(QMenu)):
+                glass_popup(popup)
         self.setStyleSheet(stylesheet(palette, self._lang) + sheet)
         self.nav.set_palette(palette)
         for s in self._switches:

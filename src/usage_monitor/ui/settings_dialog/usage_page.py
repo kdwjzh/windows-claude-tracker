@@ -26,6 +26,7 @@ from usage_monitor.ui.settings_dialog.charts import (
     PaceChart,
     WindowCalendarChart,
 )
+from usage_monitor.ui.settings_dialog.glass_panes import glass_pane
 from usage_monitor.ui.theme import (
     HEADER_ROW_HEIGHT,
     KPI_HEIGHT,
@@ -48,6 +49,7 @@ class KpiBox(QWidget):
         super().__init__()
         self.setObjectName("kpi")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        glass_pane(self)
         self.title = _label("", "cardSubtitle")
         self.value = _label("", "kpiValue")
         self.detail = _label("", "cardSubtitle")
@@ -91,6 +93,7 @@ def _segment(text: str) -> QToolButton:
     button.setObjectName("segment")
     button.setText(text)
     button.setCheckable(True)
+    glass_pane(button)
     return button
 
 
@@ -159,6 +162,7 @@ class UsagePanel(QWidget):
         super().__init__()
         self.setObjectName("card")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        glass_pane(self)
         self.provider_id = provider_id
         self.group: str | None = None
         """選了哪個分組只存在記憶體，關掉儀表板就回到預設。"""
@@ -197,6 +201,7 @@ class UsagePanel(QWidget):
         reset.triggered.connect(lambda: self.order_action.emit("reset"))
         self.more = QToolButton()
         self.more.setObjectName("segment")
+        glass_pane(self.more)
         self.more.setText("⋯")
         self.more.setToolTip(t(lang, "usage_order_menu"))
         self.more.setMenu(self.order_menu)

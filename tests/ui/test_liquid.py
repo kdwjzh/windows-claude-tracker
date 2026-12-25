@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from usage_monitor.ui.widget.liquid import Growth, shape_at
+from usage_monitor.ui.widget.liquid import STRETCH, Growth, shape_at, slide_at
 
 GAP = 6
 CARD = (6.0, 6.0, 346.0, 152.0)
@@ -54,3 +54,20 @@ def test_neck_connects_then_breaks_before_the_end() -> None:
     assert early.neck[3] == early.card[3]  # 一端在水滴
     assert early.card[3] < growth.card[3]  # 水滴比卡片最後的位置更高
     assert late.neck_width < 0
+
+
+@pytest.mark.parametrize("rows", [-4, -1, 1, 4])
+def test_side_bar_glass_flows_to_the_new_row(rows: int) -> None:
+    start, end = (300.0, 350.0), (300.0 + rows * 55, 350.0 + rows * 55)
+    assert slide_at(start, end, 0) == (*start, 0)
+    assert slide_at(start, end, 1) == (*end, 0)
+    before = start
+    tallest = thinnest = 0.0
+    for i in range(1, 441):  # 每步 1 毫秒
+        top, bottom, squeeze = slide_at(start, end, i / 440)
+        assert max(abs(top - before[0]), abs(bottom - before[1])) < 4  # 不會突然跳一下
+        assert bottom - top >= 49.9
+        tallest, thinnest = max(tallest, bottom - top), max(thinnest, squeeze)
+        before = top, bottom
+    assert 60 < tallest < 50 + STRETCH + 4  # 會拉長，但不會變成一大塊
+    assert thinnest > 1
