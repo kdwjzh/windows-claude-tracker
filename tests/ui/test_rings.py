@@ -12,8 +12,9 @@ import pytest
 pytest.importorskip("pytestqt")
 pytest.importorskip("PySide6.QtGui", exc_type=ImportError)
 
-from PySide6.QtCore import QRect
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
+from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter
+from PySide6.QtWidgets import QApplication
 
 from fakes import FakeClock
 from usage_monitor.core.errors import ErrKind, PollError
@@ -353,63 +354,122 @@ def test_upright_rings_fit_and_look_the_same(locked: bool) -> None:
     assert ring(True) == ring(False)
 
 
-def drag_to(controller: Controller, x: int, y: int) -> None:
-    controller.widget.move(x, y)
-    controller.widget.drag_finished.emit()
+class Drag:
+    """按住小工具上的一點拖曳；座標是小工具左上角要到的位置。"""
+
+    def __init__(self, widget: UsageWidget) -> None:
+        self.widget = widget
+        self.cursor = widget.pos() + QPoint(15, 15)
+        self._send(QEvent.Type.MouseButtonPress)
+
+    def _send(self, kind: QEvent.Type) -> None:
+        button = Qt.MouseButton.LeftButton
+        local = QPointF(self.widget.mapFromGlobal(self.cursor))
+        none = Qt.KeyboardModifier.NoModifier
+        event = QMouseEvent(kind, local, QPointF(self.cursor), button, button, none)
+        QApplication.sendEvent(self.widget, event)
+
+    def to(self, x: int, y: int) -> None:
+        self.cursor += QPoint(x, y) - self.widget.pos()
+        self._send(QEvent.Type.MouseMove)
+
+    def drop(self) -> None:
+        self._send(QEvent.Type.MouseButtonRelease)
+
+
+def upright(widget: UsageWidget) -> bool:
+    return widget.width() < widget.height()
 
 
 @pytest.mark.parametrize("side", ["left", "right"])
-def test_rings_stand_up_at_the_side_and_lie_down_elsewhere(setup, side: str) -> None:
+def test_rings_turn_while_held_at_the_side(setup, qtbot, monkeypatch, side: str) -> None:
+    monkeypatch.setattr(theme, "FLIP_HOLD_MS", 100)
     controller, store, _ = setup
     switch(store, "rings")
     widget = controller.widget
     screen = widget.screen().availableGeometry()
     wide = widget.size()
+    drag = Drag(widget)
 
     def edge() -> int:
         return screen.x() if side == "left" else screen.right() + 1 - widget.width()
 
-    drag_to(controller, edge(), 300)
-    assert widget.width() < widget.height()
-    assert store.current.widget.upright
+    drag.to(edge(), 300)
+    assert not upright(widget)
+    qtbot.waitUntil(lambda: upright(widget))  # 還按著就換好了
     gap = widget.x() - screen.x() if side == "left" else screen.right() - widget.geometry().right()
     assert gap == theme.SNAP_MARGIN
+    drag.to(edge(), 0)  # 角落：維持直向
+    qtbot.wait(200)
+    assert upright(widget)
+    drag.drop()
+    assert store.current.widget.upright
 
-    drag_to(controller, edge(), 0)  # 角落：維持直向
-    assert widget.width() < widget.height()
-    drag_to(controller, 350, 300)
+    drag = Drag(widget)
+    drag.to(350, 300)
+    qtbot.waitUntil(lambda: not upright(widget))
+    assert widget.geometry().contains(drag.cursor)  # 手上還抓著它
+    drag.drop()
     assert widget.size() == wide
     assert not store.current.widget.upright
-    drag_to(controller, edge(), 0)  # 角落：維持橫向
-    assert widget.size() == wide
-
-    drag_to(controller, edge(), 300)
-    controller.reset_position()  # 回到預設：右下角、橫向
-    assert widget.size() == wide
-    assert not store.current.widget.upright
 
 
-def test_bars_never_stand_up_but_rings_do_when_switched_at_the_side(setup) -> None:
+def test_quick_drags_only_move_the_widget(setup, qtbot, monkeypatch) -> None:
+    """2026-12-25：只是想調整位置，不該換方向。"""
+    monkeypatch.setattr(theme, "FLIP_HOLD_MS", 150)
     controller, store, _ = setup
+    switch(store, "rings")
     widget = controller.widget
-    wide = widget.size()
-    drag_to(controller, 0, 300)
-    assert widget.size() == wide
-    switch(store, "rings")
-    assert widget.width() < widget.height()
+    drag = Drag(widget)
+    for y in range(100, 400, 30):  # 沿著邊緣一直移動，總共超過停留時間
+        drag.to(0, y)
+        qtbot.wait(25)
+    drag.drop()
+    qtbot.wait(250)  # 放開後也不會補換
+    assert not upright(widget)
     assert widget.x() == widget.screen().availableGeometry().x() + theme.SNAP_MARGIN
-    switch(store, "bars")
-    assert widget.size() == wide
+
+    drag = Drag(widget)
+    drag.to(0, 300)
+    qtbot.wait(50)
+    drag.to(300, 300)  # 換方向前離開邊緣
+    qtbot.wait(250)
+    assert not upright(widget)
+    drag.drop()
 
 
-def test_direction_is_restored_after_a_restart(setup) -> None:
+def test_bars_never_turn(setup, qtbot, monkeypatch) -> None:
+    monkeypatch.setattr(theme, "FLIP_HOLD_MS", 20)
+    controller, _, _ = setup
+    wide = controller.widget.size()
+    drag = Drag(controller.widget)
+    drag.to(0, 300)
+    qtbot.wait(100)
+    drag.drop()
+    assert controller.widget.size() == wide
+
+
+def test_direction_is_kept_until_the_position_is_reset(setup, qtbot, monkeypatch) -> None:
+    monkeypatch.setattr(theme, "FLIP_HOLD_MS", 20)
     controller, store, _ = setup
     switch(store, "rings")
-    drag_to(controller, 0, 300)
+    widget = controller.widget
+    drag = Drag(widget)
+    drag.to(0, 300)
+    qtbot.waitUntil(lambda: upright(widget))
+    drag.drop()
+    size = widget.size()
+    switch(store, "bars")
+    assert not upright(widget)
+    switch(store, "rings")
+    assert widget.size() == size
     saved = store.current.widget
-    widget = UsageWidget(controller.widget.vm, theme.DARK, 1.0, saved.layout, saved.upright)
-    assert widget.size() == controller.widget.size()
-    widget.deleteLater()
+    restarted = UsageWidget(widget.vm, theme.DARK, 1.0, saved.layout, saved.upright)
+    assert restarted.size() == size
+    restarted.deleteLater()
+    controller.reset_position()
+    assert not upright(widget)
+    assert not store.current.widget.upright
 
 
 @pytest.mark.usefixtures("qapp")

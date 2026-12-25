@@ -612,11 +612,8 @@ class Controller(QObject):
             # 先整個換好並畫出來，再做其他事；不然會看到縮小的視窗裡還是舊畫面
             home = self._home or self._widget_rect()
             screen = placement.screen_for((home.x, home.y), (home.w, home.h), screen_infos())
-            upright = self.widget.upright
-            if new.layout == "rings":
-                upright = placement.is_upright(home, screen.work, upright)
             with self.widget.switching():
-                self.widget.set_layout(new.layout, upright)
+                self.widget.set_layout(new.layout, self.widget.upright)
                 if new.pos is None:
                     self._place()
                 else:
@@ -768,12 +765,6 @@ class Controller(QObject):
         pos = (self.widget.x(), self.widget.y())
         screen = placement.screen_for(pos, self._size(), screen_infos())
         self.widget.move(QPoint(*placement.snap(pos, self._size(), screen.work)))
-        rect, layout = self._widget_rect(), self._settings.widget.layout
-        upright = placement.is_upright(rect, screen.work, self.widget.upright)
-        if layout == "rings" and upright != self.widget.upright:
-            with self.widget.switching():
-                self.widget.set_layout(layout, upright)
-                self.widget.move(QPoint(*placement.turn(rect, self._size(), screen.work)))
         self._home = self._widget_rect()
         self._save_position()
 

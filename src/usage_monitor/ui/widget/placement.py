@@ -126,18 +126,27 @@ def touches(rect: Rect, work: Rect) -> tuple[bool, bool]:
 
 
 def is_upright(rect: Rect, work: Rect, current: bool) -> bool:
-    """圓環版要不要直向：貼著左右邊緣就直向，其他橫向；角落兩邊都貼著，維持原本的方向。"""
+    """圓環版在這個位置該不該直向：貼著左右邊緣就直向，其他橫向；角落兩邊都貼著，維持原本的方向。"""
     side, end = touches(rect, work)
     return current if side and end else side
 
 
-def turn(rect: Rect, size: Size, work: Rect) -> Point:
-    """換方向後放哪裡：左右固定離螢幕邊緣近的那一側，上下對齊中心。
+def turn(rect: Rect, size: Size, work: Rect, cursor: Point) -> Point:
+    """拖曳途中換方向後放哪裡：左右固定離螢幕邊緣近的那一側，上下對齊中心。
 
     左右不能也對齊中心：直向從邊緣拖出來一點點，換成橫向會被推回邊緣。
+    變直向時貼好邊緣（滑鼠可能在外面）；變橫向時移到滑鼠下面，手上才像還抓著它。
     """
+    w, h = size
     x, _ = keep_anchor((rect.x, rect.y), (rect.w, rect.h), size, work)
-    return x, _relayout_axis(rect.y, rect.h, size[1], work.y, work.h)
+    y = _relayout_axis(rect.y, rect.h, h, work.y, work.h)
+    if h > w:
+        return snap((x, y), size, work)
+    grip = h // 4
+    return (
+        min(max(x, cursor[0] - w + grip), cursor[0] - grip),
+        min(max(y, cursor[1] - h + grip), cursor[1] - grip),
+    )
 
 
 def screen_for(pos: Point, size: Size, screens: Sequence[ScreenInfo]) -> ScreenInfo:

@@ -77,6 +77,10 @@ class UsageWidget(QWidget):
         self._press: QPoint | None = None
         self._press_window: QPoint | None = None
         self._dragging = False
+        self._cursor = self._held = QPoint()
+        self._flip_timer = QTimer(self)
+        self._flip_timer.setSingleShot(True)
+        self._flip_timer.timeout.connect(self._flip)
         self._hover_index: int | None = None
         self._hover_timer = QTimer(self)
         self._hover_timer.setSingleShot(True)
@@ -255,20 +259,50 @@ class UsageWidget(QWidget):
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         if self._press is not None and self._press_window is not None:
-            delta = event.globalPosition().toPoint() - self._press
+            self._cursor = event.globalPosition().toPoint()
+            delta = self._cursor - self._press
             if not self._dragging and delta.manhattanLength() >= DRAG_START_PX:
                 self._dragging = True
                 self._fade_glow()
                 self.update()
             if self._dragging:
                 self.move(self._press_window + delta)
+                self._watch_flip()
             return
         self._track_hover(event.position().toPoint())
+
+    def _work_area(self) -> placement.Rect:
+        g = self.screen().availableGeometry()
+        return placement.Rect(g.x(), g.y(), g.width(), g.height())
+
+    def _watch_flip(self) -> None:
+        """圓環版拖到該換方向的位置：停住 FLIP_HOLD_MS 才換，還在移動就重新計時。"""
+        rect = placement.Rect(self.x(), self.y(), self.width(), self.height())
+        wanted = placement.is_upright(rect, self._work_area(), self._upright)
+        if not self._rings or wanted == self._upright:
+            self._flip_timer.stop()
+            return
+        moved = (self.pos() - self._held).manhattanLength()
+        if not self._flip_timer.isActive() or moved > theme.FLIP_STILL_PX:
+            self._held = self.pos()
+            self._flip_timer.start(theme.FLIP_HOLD_MS)
+
+    def _flip(self) -> None:
+        """還按著就當場換方向，使用者放開前就看得到結果；之後從新的位置繼續拖。"""
+        cursor = self._cursor
+        rect = placement.Rect(self.x(), self.y(), self.width(), self.height())
+        with self.switching():
+            self.set_layout("rings", not self._upright)
+            size = (self.width(), self.height())
+            x, y = placement.turn(rect, size, self._work_area(), (cursor.x(), cursor.y()))
+            self.move(x, y)
+        self._press, self._press_window = cursor, self.pos()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         was_dragging = self._dragging
         self._press = self._press_window = None
         self._dragging = False
+        self._flip_timer.stop()
         if was_dragging:
             self._fade_glow()
             self.update()

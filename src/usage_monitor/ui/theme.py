@@ -213,6 +213,10 @@ class RingMetrics:
 
 
 RING_METRICS = RingMetrics()
+FLIP_HOLD_MS = 2000
+"""按住拖到該換方向的位置、停這麼久才換；只是調整位置時不會換（維護者選的）。"""
+FLIP_STILL_PX = 10
+"""停住時手會抖：移動不超過這麼多都算停著。"""
 RING_TURNS = 2
 RING_SPIN_MS = 2400
 RING_SPIN_STEP_MS = 300

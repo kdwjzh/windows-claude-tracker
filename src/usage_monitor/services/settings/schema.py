@@ -41,7 +41,7 @@ class WidgetSettings:
     layout: str = "bars"
     """小工具版面："bars"（長條）、"rings"（圓環，ADR 0014）。"""
     upright: bool = False
-    """圓環版是不是直向：依位置自動決定，記著是因為在角落要維持原本的方向。"""
+    """圓環版是不是直向：拖到螢幕左右邊緣停住才會變，所以要記著。"""
 
 
 @dataclass(frozen=True)
