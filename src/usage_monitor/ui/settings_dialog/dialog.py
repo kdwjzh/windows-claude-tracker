@@ -12,9 +12,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QColor, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QHBoxLayout,
     QLabel,
@@ -659,7 +660,15 @@ class SettingsDialog(QWidget):
         shown = [self.usage_panels[p] for p in self._usage_order() if p in self.usage_panels]
         for i, panel in enumerate(shown):
             panel.set_position(i, len(shown))
+        before = self.usage_grid.places()
         self.usage_grid.set_cards([(p.provider_id, p) for p in shown])
+        reordered = list(before) != list(self.usage_grid.places())
+        if reordered and self.property(WINDOW_FLAG) and self.usage_grid.isVisible():
+            # 流動的終點要是最後的樣子：先把卡片排好、對齊
+            for _ in range(2):
+                QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest.value)
+                self._align_status()
+            self.usage_grid.flow_from(before, QColor(self._palette.window))
         self.usage_none.setVisible(not enabled)
 
     def _schedule_align(self) -> None:
@@ -676,6 +685,10 @@ class SettingsDialog(QWidget):
                 panel.status.setMinimumHeight(need)
                 if kpi:
                     panel.kpis.setFixedHeight(kpi)
+            # 交給版面算的話，上面改的高度常常晚一步才生效：卡片不一樣高，矮的那張下面被切掉
+            tallest = max((p.needed_height() for p in panels), default=0)
+            for panel in panels:
+                panel.setFixedHeight(tallest)
 
     def refresh_services(self) -> None:
         enabled = set(self._host.settings.providers)

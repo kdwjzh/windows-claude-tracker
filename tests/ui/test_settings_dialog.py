@@ -9,6 +9,7 @@ import gc
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from itertools import combinations
 from pathlib import Path
 
 import pytest
@@ -33,10 +34,12 @@ from usage_monitor.ui import theme
 from usage_monitor.ui.controller import Controller
 from usage_monitor.ui.settings_dialog import dialog as dialog_module
 from usage_monitor.ui.settings_dialog import glass_panes
+from usage_monitor.ui.settings_dialog.card_flow import CardFlow
 from usage_monitor.ui.settings_dialog.dialog import THEME_CHOICES, SettingsDialog
 from usage_monitor.ui.settings_dialog.glass_panes import paint_glass
 from usage_monitor.ui.settings_dialog.layout_sample import LayoutSample
 from usage_monitor.ui.settings_dialog.style import stylesheet
+from usage_monitor.ui.settings_dialog.usage_page import UsagePanel
 from usage_monitor.ui.settings_dialog.widgets import NavList, hotkey_text
 from usage_monitor.ui.widget import widget as widget_module
 from usage_monitor.ui.widget.menu import build_tray_menu
@@ -45,6 +48,7 @@ pytestmark = pytest.mark.qt
 
 NOW = datetime(2026, 10, 29, 10, tzinfo=UTC)
 CATALOG = [("claude", "Claude"), ("codex", "Codex")]
+FOUR = [*CATALOG, ("antigravity", "Antigravity"), ("grok_build", "Grok Build")]
 K = Qt.KeyboardModifier
 
 
@@ -64,7 +68,7 @@ def test_hotkey_text(key: Qt.Key, mods: Qt.KeyboardModifier, text: str | None) -
 
 
 @pytest.fixture
-def setup(qapp, tmp_path: Path) -> Iterator[tuple[Controller, SettingsStore, StateStore]]:
+def setup(request, qapp, tmp_path: Path) -> Iterator[tuple[Controller, SettingsStore, StateStore]]:
     store = SettingsStore(tmp_path / "settings.json")
     store.load()
     # 斷言用的是中文：明確指定語言，不依賴這台機器的 Windows 語言（CI runner 是英文）
@@ -74,7 +78,7 @@ def setup(qapp, tmp_path: Path) -> Iterator[tuple[Controller, SettingsStore, Sta
         qapp,
         store,
         states,
-        CATALOG,
+        getattr(request, "param", CATALOG),
         FakeClock(NOW),
         refresh=lambda: None,
         log_file=tmp_path / "monitor.log",
@@ -1396,6 +1400,136 @@ def test_usage_status_rows_align_per_row_to_the_real_height(setup) -> None:
     assert panels["claude"].status.minimumHeight() == need("claude")
 
 
+@pytest.mark.parametrize("setup", [FOUR], indirect=True)
+def test_cards_in_a_row_are_the_same_size(setup) -> None:
+    """2026-12-26 bug：重新對齊後版面沒跟上，同一列的卡片不一樣高，矮的那張圖表被切掉。"""
+    controller, store, states = setup
+    week = NOW + timedelta(days=3)
+    short = Window(True, 10, NOW + timedelta(hours=2), "5h")
+    long = Window(True, 50, week, "7d")
+    fable, monthly = Window(True, 20, week, "Fable"), Window(True, 1, week, "30d")
+    for pid, usage in (
+        ("claude", Usage(short, long, NOW, scoped=(fable,))),
+        ("codex", Usage(Window(), monthly, NOW)),
+        ("antigravity", Usage(short, long, NOW)),
+        ("grok_build", Usage(Window(), monthly, NOW, scoped=(fable, fable))),
+    ):
+        states.update(ProviderState(pid, usage, None, False, "cli"))
+    order = ["claude", "codex", "antigravity", "grok_build"]
+    store.update(lambda s: replace(s, providers=tuple(order)))
+    dialog = dialog_of(controller)
+    for width in (1100, 1000, 1400, 1700, 1100):
+        for _ in order:
+            order.append(order.pop(0))
+            store.update(lambda s: replace(s, providers=tuple(order)))
+            dialog.resize(width, 600)
+            for _ in range(3):
+                QApplication.processEvents()
+            for row in dialog.usage_grid.rows():
+                assert len({(card.y(), card.height()) for card in row}) == 1, (width, order)
+                for card in row:
+                    assert isinstance(card, UsagePanel)
+                    assert card.height() >= card.needed_height()
+
+
+def flowing(dialog: SettingsDialog) -> CardFlow | None:
+    flow = dialog.usage_grid._flow  # pyright: ignore[reportPrivateUsage]
+    return flow if flow is not None and not flow.finished else None
+
+
+@pytest.mark.parametrize(
+    "order",
+    [
+        "codex claude antigravity grok_build",
+        "codex grok_build claude antigravity",
+        "grok_build claude codex antigravity",
+    ],
+)
+@pytest.mark.parametrize("width", [860, 1100])
+@pytest.mark.parametrize("setup", [FOUR], indirect=True)
+def test_cards_flow_to_their_new_order(setup, monkeypatch, order: str, width: int) -> None:
+    dialog = glass_dialog(setup, monkeypatch)
+    store = setup[1]
+    first = ("claude", "codex", "antigravity", "grok_build")
+    store.update(lambda s: replace(s, providers=first))
+    dialog.resize(width, 600)
+    for _ in range(3):
+        QApplication.processEvents()
+    grid = dialog.usage_grid
+    before = grid.places()
+    screen = QApplication.primaryScreen()
+    store.update(lambda s: replace(s, providers=tuple(order.split())))
+    flow = flowing(dialog)
+    assert flow is not None
+    # 還沒有資料的卡片也看得到
+    assert min(card.height() for _, card in grid._cards) > 40  # pyright: ignore[reportPrivateUsage]
+    flow._timer.stop()  # pyright: ignore[reportPrivateUsage]
+    for pid, place in grid.places().items():  # 從舊的位置開始
+        assert place.topLeft() == before[pid].topLeft()
+    last = {pid: flow.rect_of(pid) for pid in before}
+    steps = 0
+    while not flow.finished:
+        shown = flow.shown()
+        for a, b in combinations(shown, 2):
+            r, q = flow.rect_of(a), flow.rect_of(b)
+            both = r.intersected(q)
+            if both.width() * both.height() > 0.35 * r.width() * r.height():
+                assert shown[a] + shown[b] < 1.11  # 蓋在一起時，一張淡出、另一張才淡入
+        flow.grab()  # 每一格都畫得出來
+        flow.advance(1 / 50)
+        steps += 1
+        assert steps < 200
+        for pid in before:
+            now = flow.rect_of(pid)
+            assert (now.topLeft() - last[pid].topLeft()).manhattanLength() < 700  # 不會瞬間跳過去
+            last[pid] = now
+    assert steps > 20
+    assert grid.places() == {pid: card.geometry() for pid, card in grid._cards}  # pyright: ignore[reportPrivateUsage]
+    assert list(grid.places()) == order.split()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+    assert screen.geometry().isValid()  # 刪掉動畫元件不能連 QScreen 一起失效
+
+
+def test_card_flow_can_be_interrupted(setup, monkeypatch) -> None:
+    dialog = glass_dialog(setup, monkeypatch)
+    controller, store, _ = setup
+
+    def order(*pids: str) -> None:
+        store.update(lambda s: replace(s, providers=pids))
+
+    order("claude", "codex")
+    QApplication.processEvents()
+    order("codex", "claude")
+    flow = flowing(dialog)
+    assert flow is not None
+    for _ in range(8):
+        flow.advance(1 / 60)
+    halfway = dialog.usage_grid.places()
+    order("claude", "codex")  # 流到一半又換：從現在的地方繼續
+    again = flowing(dialog)
+    assert again is not None and again is not flow and flow.finished
+    for pid, place in dialog.usage_grid.places().items():
+        assert (place.topLeft() - halfway[pid].topLeft()).manhattanLength() <= 1
+
+    order("claude")  # 關掉一個服務：直接就位
+    assert flowing(dialog) is None
+    order("claude", "codex")
+    assert flowing(dialog) is None
+    order("codex", "claude")
+    dialog.resize(dialog.width() + 60, dialog.height())
+    QApplication.processEvents()
+    assert flowing(dialog) is None
+    order("claude", "codex")
+    assert flowing(dialog) is not None
+    dialog.hide()
+    assert flowing(dialog) is None
+
+    dialog.show()
+    store.update(lambda s: replace(s, widget=replace(s.widget, glass=False)))
+    order("codex", "claude")
+    assert flowing(dialog_of(controller)) is None  # 一般樣式：直接換位置
+
+
 def test_plan_badge_is_compact(setup) -> None:
     """實測問題：方案標籤被標題列撐成整列高，外框比文字大很多。"""
     controller, _, states = setup
@@ -1583,8 +1717,7 @@ def test_usage_card_drag_scrolls_at_the_edge(setup, qtbot) -> None:
     store.update(lambda s: replace(s, providers=["claude", "codex"]))
     controller.open_settings()
     dialog = dialog_of(controller)
-    for panel in dialog.usage_panels.values():
-        panel.setMinimumHeight(900)  # 內容比視窗高才捲得動
+    dialog.usage_grid.setMinimumHeight(1800)  # 內容比視窗高才捲得動
     dialog.resize(700, 600)
     QApplication.processEvents()
     grid = dialog.usage_grid

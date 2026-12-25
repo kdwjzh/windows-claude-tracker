@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - With the glass style, the hover card grows out of the widget like a drop of liquid: it rises from the service under the mouse, stretches a thin neck, breaks off and spreads into the card (0.6 seconds). The normal style shows the card at once, as before
 - With the glass style, everything in the dashboard is glass with bright edges: cards, buttons, switches, drop-down lists, menus, layout samples and the confirmation before clearing the usage history. The glass flows like a liquid: in the side bar, between layout samples and view buttons, and in switches it glides to the new place, stretching on the way; between layout samples and view buttons it pours through a thin neck into the other box. Drop-down lists and menus grow out of their button like the hover card and flow back when they close, and a switch is a see-through piece of glass with blue light shining through it while on. The button, page, list item or switch under the mouse lights up all around its edge
-- With the glass style, changing the order of the services lets the widget's columns flow to their new places: they become drops of glass that melt together, slip past each other and split again
+- With the glass style, changing the order of the services lets the widget's columns and the Usage page's cards flow to their new places: they become drops of glass that melt together, slip past each other and split again
 
 ### Changed
 
@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- Cards in one row of the Usage page always have the same height; sometimes one stayed shorter and its last chart was cut off
 - A new refresh interval takes effect at once, counted from the last update; before, the app first waited for the old interval to pass, so changing 5 minutes to 1 minute seemed to do nothing
 - The hover card has the same width for every service and a fitting place: with bars centered above the service under the mouse, with rings always centered above the widget (pushed inward at a screen edge)
 - Changing a setting no longer freezes the dashboard for a moment: the Usage page was recalculated after every change, even while another page was open

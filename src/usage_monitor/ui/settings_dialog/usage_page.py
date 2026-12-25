@@ -308,6 +308,15 @@ class UsagePanel(QWidget):
         assert lay is not None
         return max(KPI_HEIGHT, lay.totalHeightForWidth(self.kpis.width()))
 
+    def needed_height(self) -> int:
+        """整張卡片在現在的寬度下需要多高。"""
+        lay = self.layout()
+        assert lay is not None
+        self.details.updateGeometry()  # 裡面的高度改了，外層的版面要晚一點才知道
+        if not lay.hasHeightForWidth():  # 還沒有資料，沒有會換行的文字：上面那個會是 -1
+            return lay.totalSizeHint().height()
+        return lay.totalHeightForWidth(self.width())
+
     def set_position(self, index: int, count: int) -> None:
         """第幾張（從 0 起）／共幾張：在兩端時對應的選單項目不能按；只有一張就不顯示把手。"""
         self.grip.setVisible(count > 1)

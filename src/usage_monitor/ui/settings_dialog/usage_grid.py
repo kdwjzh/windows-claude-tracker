@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QResizeEvent
+from PySide6.QtCore import QPoint, QRect, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QHideEvent, QResizeEvent
 from PySide6.QtWidgets import QGridLayout, QScrollArea, QWidget
 
+from usage_monitor.ui.settings_dialog.card_flow import CardFlow
 from usage_monitor.ui.theme import DROP_LINE, DROP_LINE_WIDTH, DROP_SCROLL_EDGE
 from usage_monitor.ui.usage_vm import MAX_COLUMNS, column_count
 
@@ -37,6 +38,7 @@ class UsageGrid(QWidget):
         self.indicator.setStyleSheet(f"background: {DROP_LINE}; border-radius: 1px;")
         self.indicator.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.indicator.hide()
+        self._flow: CardFlow | None = None
         self._scroll_by = 0
         self._dragging: str | None = None
         self._last = QPoint()
@@ -47,9 +49,32 @@ class UsageGrid(QWidget):
     def set_cards(self, cards: Sequence[tuple[str, QWidget]]) -> None:
         """要顯示的卡片（監控對象代碼, 卡片），依順序；不在清單裡的卡片由呼叫端隱藏。"""
         if list(cards) != self._cards:
+            self._stop_flow()
             self._cards = list(cards)
             self._relayout(force=True)
             self.laid_out.emit()
+
+    def places(self) -> dict[str, QRect]:
+        """每張卡片現在看起來在哪裡（正在流動的話，是流到一半的位置），依順序。"""
+        flow = self._flow if self._flow is not None and not self._flow.finished else None
+        return {
+            pid: flow.rect_of(pid).toRect() if flow else card.geometry()
+            for pid, card in self._cards
+        }
+
+    def flow_from(self, before: dict[str, QRect], background: QColor) -> None:
+        """換了順序、卡片也已經就位：從 `before`（換之前的 places）流過來。"""
+        cards = dict(self._cards)
+        if self.isVisible() and list(before) != list(cards) and before.keys() == cards.keys():
+            self._flow = CardFlow(self, self._cards, before, background)
+
+    def _stop_flow(self) -> None:
+        if self._flow is not None and not self._flow.finished:
+            self._flow.stop()
+
+    def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802 - Qt 的命名
+        super().hideEvent(event)
+        self._stop_flow()
 
     def rows(self) -> list[list[QWidget]]:
         """目前排版的每一列卡片（左到右）。"""
@@ -59,6 +84,8 @@ class UsageGrid(QWidget):
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt 的命名
         super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self._stop_flow()
         self._relayout()
         self.laid_out.emit()
 
