@@ -39,6 +39,7 @@ from usage_monitor.services.update_check import UpdateState, UpdateStatus
 from usage_monitor.ui import theme
 from usage_monitor.ui.settings_dialog.glass_panes import (
     WINDOW_FLAG,
+    PopupGlass,
     glass_box,
     glass_pane,
     glass_popup,
@@ -70,12 +71,17 @@ from usage_monitor.ui.viewmodel import (
     service_status,
     update_status_text,
 )
+from usage_monitor.ui.widget.glass import GlassBackdrop
 
 STYLE_CHOICES = ((False, "style_normal"), (True, "style_glass"))
 """(widget.glass, 顯示名稱)"""
 THEME_CHOICES = (("system", "theme_system"), ("dark", "theme_dark"), ("light", "theme_light"))
 """(設定值, 翻譯 key)"""
 OPACITY_DEBOUNCE_MS = 150
+USAGE_PAGE = 0
+USAGE_IDLE_MS = 700
+"""看不到用量頁時，最後一次改動後等這麼久才開始重算。"""
+USAGE_STEP_MS = 60
 
 
 class SettingsHost(Protocol):
@@ -99,6 +105,8 @@ class SettingsHost(Protocol):
     def set_provider_enabled(self, provider_id: str, enabled: bool) -> None: ...
     def provider_state(self, provider_id: str) -> ProviderState | None: ...
     def now(self) -> datetime: ...
+    @property
+    def backdrop(self) -> GlassBackdrop | None: ...
     def dialog_palette(self) -> DialogPalette: ...
     def open_log_folder(self) -> None: ...
     def run_diagnose(self) -> None: ...
@@ -173,6 +181,13 @@ class SettingsDialog(QWidget):
         root.setSpacing(8)
         root.addWidget(self.nav)
         root.addWidget(self.pages, 1)
+
+        self._popup_glass: PopupGlass | None = None
+        self._usage_queue: list[str] = []
+        self._usage_timer = QTimer(self)
+        self._usage_timer.setSingleShot(True)
+        self._usage_timer.timeout.connect(self._catch_up_usage)
+        self.pages.currentChanged.connect(self._on_page)
 
         self._opacity_timer = QTimer(self)
         self._opacity_timer.setSingleShot(True)
@@ -595,26 +610,47 @@ class SettingsDialog(QWidget):
         self.refresh_update()
 
     def refresh_usage(self) -> None:
-        """重讀用量歷史並重畫「用量」頁（只顯示已啟用的服務）。"""
+        """重讀用量歷史並重畫「用量」頁（只顯示已啟用的服務）。
+
+        一個服務要算 30 毫秒以上，一起算的話開關、清單的動畫會停住：看不到這一頁時先記著，
+        沒人動了再一個一個算；先切到這一頁就馬上算完。
+        """
+        self._usage_queue = [pid for pid in self._usage_order() if pid in self.usage_panels]
+        if self.pages.currentIndex() == USAGE_PAGE:
+            self._finish_usage()
+        else:
+            self._usage_timer.start(USAGE_IDLE_MS)
+
+    def _on_page(self, index: int) -> None:
+        if index == USAGE_PAGE and self._usage_timer.isActive():
+            self._finish_usage()
+
+    def _catch_up_usage(self) -> None:
+        if len(self._usage_queue) > 1:
+            self._refresh_panel(self._usage_queue.pop(0))
+            self._usage_timer.start(USAGE_STEP_MS)
+        else:
+            self._finish_usage()
+
+    def _refresh_panel(self, pid: str) -> None:
+        panel, now = self.usage_panels[pid], self._host.now()
+        provider = (pid, dict(self._host.catalog)[pid])
+        state = self._host.provider_state(pid)
+        samples = self._host.history_samples(pid, now - history_span(state, RETENTION_DAYS))
+        panel.set_vm(
+            build_service_usage(provider, state, samples, now, lang=self._lang, group=panel.group)
+        )
+
+    def _finish_usage(self) -> None:
+        self._usage_timer.stop()
+        for pid in self._usage_queue:
+            self._refresh_panel(pid)
+        self._usage_queue = []
         enabled = set(self._host.settings.providers)
-        now = self._host.now()
-        shown: list[UsagePanel] = []
-        providers = dict(self._host.catalog)
         for pid, panel in self.usage_panels.items():
             panel.setVisible(pid in enabled)
-        for pid in self._usage_order():  # 跟小工具同一份順序（ADR 0011）
-            if pid not in providers:
-                continue
-            provider = (pid, providers[pid])
-            panel = self.usage_panels[pid]
-            state = self._host.provider_state(pid)
-            samples = self._host.history_samples(pid, now - history_span(state, RETENTION_DAYS))
-            panel.set_vm(
-                build_service_usage(
-                    provider, state, samples, now, lang=self._lang, group=panel.group
-                )
-            )
-            shown.append(panel)
+        # 跟小工具同一份順序（ADR 0011）
+        shown = [self.usage_panels[p] for p in self._usage_order() if p in self.usage_panels]
         for i, panel in enumerate(shown):
             panel.set_position(i, len(shown))
         self.usage_grid.set_cards([(p.provider_id, p) for p in shown])
@@ -663,10 +699,12 @@ class SettingsDialog(QWidget):
         glass = palette == theme.DIALOG_GLASS
         self.setProperty(WINDOW_FLAG, glass)
         if glass:
-            for popup in self.findChildren(ComboBox):
-                glass_popup(popup)
+            if self._popup_glass is None:
+                self._popup_glass = PopupGlass(self, self._host.backdrop)
+            for combo in self.findChildren(ComboBox):
+                glass_popup(combo, self._popup_glass)
             for panel in self.usage_panels.values():
-                glass_popup(panel.order_menu, panel.more)
+                glass_popup(panel.order_menu, self._popup_glass, panel.more)
         self.setStyleSheet(stylesheet(palette, self._lang) + sheet)
         self.nav.set_palette(palette)
         for s in self._switches:

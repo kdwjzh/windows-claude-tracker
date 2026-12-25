@@ -11,8 +11,6 @@ from usage_monitor.ui.widget.liquid import (
     STRETCH,
     Edges,
     Growth,
-    drip_neck,
-    drip_outline,
     pour_outline,
     pour_step,
     shape_at,
@@ -127,17 +125,3 @@ def test_pouring_back_halfway_never_jumps() -> None:
         if thick is not None and before[1] is not None:
             assert abs(thick - before[1]) < 4
     assert now == LEFT
-
-
-@pytest.mark.parametrize(("width", "length"), [(110, 230), (110, 80), (200, 30)])
-def test_list_drips_down_and_fills_its_window(width: float, length: float) -> None:
-    before = 0.0
-    for i in range(101):
-        points = drip_outline(i / 100, width, length, 8)
-        assert all(-0.01 <= y <= length + 0.01 for y, _ in points)
-        assert all(-0.01 <= half <= width / 2 + 0.01 for _, half in points)
-        assert points[-1][0] >= before  # 只會往下，不會縮回去
-        before = points[-1][0]
-    assert before == pytest.approx(length)
-    assert max(half for _, half in points) == pytest.approx(width / 2)
-    assert (drip_neck(0), drip_neck(1)) == (1, 0)

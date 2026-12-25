@@ -41,7 +41,13 @@ class FakeBackdrop(QObject):
         self.growths: dict[int, object] = {}
 
     def start(
-        self, hwnd: int, *, retry: bool = True, radius: float | None = None, growth: object = None
+        self,
+        hwnd: int,
+        *,
+        retry: bool = True,
+        radius: float | None = None,
+        growth: object = None,
+        skip: tuple[int, ...] = (),
     ) -> None:
         self.calls.append("start")
         self.radius = radius
@@ -445,6 +451,37 @@ def test_growing_stops_when_the_card_hides(qtbot, monkeypatch: pytest.MonkeyPatc
     assert seen[0] < 0.2  # 從頭開始
     backdrop.stop(wait=1)
     assert FakeCapture.alive == 0
+
+
+def test_shrinks_back_from_where_it_is(qtbot, monkeypatch: pytest.MonkeyPatch) -> None:
+    """下拉清單關掉：倒著播回按鈕，播完就不再抓畫面；播到一半可以再打開。"""
+    monkeypatch.setattr(glass_module, "BackdropCapture", FakeCapture)
+    monkeypatch.setattr(glass_module, "GlassRenderer", FakeRenderer)
+    backdrop = glass_module.GlassBackdrop()
+    seen: list[float] = []
+    backdrop.ready.connect(lambda _hwnd, _image, progress: seen.append(progress))
+    growth = Growth((6, 6, 106, 56), (0, 62, 100, 100), 20, (50, 62), ms=300)
+    backdrop.start(1, growth=growth)
+    qtbot.waitUntil(lambda: len(seen) > 5)
+    backdrop.shrink(1, 100)
+    qtbot.waitUntil(lambda: seen[-1] == 0)
+    top = seen.index(max(seen))
+    assert seen[top] < 1  # 還沒長好就關：從那裡縮回去，不會先跳到長好
+    assert seen[top:] == sorted(seen[top:], reverse=True)
+    count, grabs = len(seen), FakeCapture.grabs
+    qtbot.wait(150)
+    assert (len(seen), FakeCapture.grabs) == (count, grabs)
+
+    seen.clear()
+    backdrop.start(1, growth=growth)
+    qtbot.waitUntil(lambda: 1.0 in seen)
+    backdrop.shrink(1, 1000)
+    qtbot.waitUntil(lambda: 0 < seen[-1] < 1)
+    seen.clear()
+    backdrop.start(1, growth=growth)
+    qtbot.waitUntil(lambda: 1.0 in seen)
+    assert 0 not in seen[-3:]
+    backdrop.stop(wait=1)
 
 
 def test_widget_and_hover_card_share_captures_until_glass_is_off(qtbot, monkeypatch) -> None:

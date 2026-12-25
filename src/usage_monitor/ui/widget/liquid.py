@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
 from dataclasses import dataclass
 
 from usage_monitor.ui import theme
@@ -28,6 +27,8 @@ class Growth:
     widget: Box
     widget_radius: float
     source: tuple[float, float]
+    ms: int = theme.LIQUID_MS
+    """長多久。"""
 
 
 @dataclass(frozen=True)
@@ -139,37 +140,7 @@ def pour_outline(
         return half * (1 - theme.POUR_NECK * pinch * near)
 
     round_ = radius + (half - radius) * pinch  # 流動時兩頭更圓，像水滴
-    return _outline(first, last, round_, round_, body)
-
-
-def drip_outline(
-    progress: float, width: float, length: float, radius: float
-) -> list[tuple[float, float]]:
-    """下拉清單像水滴從按鈕流下來：從按鈕那端開始的 (離按鈕多遠, 離中線多寬)，左右對稱。
-
-    先冒出一滴，邊往下流邊變寬，連著按鈕的細頸最後才撐開；`progress` 1 是長好的清單。
-    """
-    front = max(length * (1 - (1 - _part(progress, 0, 0.85)) ** 3), min(length, 2.0))
-    half = width / 2 * (0.45 + 0.55 * _smooth(_part(progress, 0, 0.7)))
-    pinch = drip_neck(progress)
-
-    def body(y: float) -> float:
-        return half * (1 - 0.6 * pinch * math.exp(-((y / (0.32 * length)) ** 2)))
-
-    drop = radius + (half * 0.8 - radius) * (1 - _smooth(_part(progress, 0.25, 0.95)))
-    return _outline(0, front, min(radius, front / 2), min(drop, front / 2), body)
-
-
-def drip_neck(progress: float) -> float:
-    """細頸還有多細：1＝剛冒出來，0＝撐開了。"""
-    return 1 - _smooth(_part(progress, 0.2, 0.9))
-
-
-def _outline(
-    first: float, last: float, start_r: float, end_r: float, body: Callable[[float], float]
-) -> list[tuple[float, float]]:
-    """兩頭有圓角的長條，中間每一處離中線多高由 `body` 決定。"""
-    left, right = min(start_r, body(first)), min(end_r, body(last))
+    left, right = min(round_, body(first)), min(round_, body(last))
     points: list[tuple[float, float]] = []
     turns = [math.pi / 2 * i / 12 for i in range(13)]
     for a in turns:

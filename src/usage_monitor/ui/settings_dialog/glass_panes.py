@@ -6,22 +6,23 @@
 
 from __future__ import annotations
 
-import math
-from dataclasses import dataclass
+from dataclasses import replace
 
 from PySide6.QtCore import (
     QEvent,
     QModelIndex,
     QObject,
     QPersistentModelIndex,
+    QPoint,
     QPointF,
+    QRect,
     QRectF,
-    QSize,
     Qt,
     QTimer,
 )
 from PySide6.QtGui import (
     QColor,
+    QHideEvent,
     QLinearGradient,
     QMouseEvent,
     QPainter,
@@ -29,6 +30,7 @@ from PySide6.QtGui import (
     QPaintEvent,
     QPen,
     QPixmap,
+    QShowEvent,
 )
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -44,14 +46,17 @@ from PySide6.QtWidgets import (
 
 from usage_monitor.platform import blur
 from usage_monitor.ui import theme
+from usage_monitor.ui.hovercard import GAP, TEXT_FROM, HoverCard
 from usage_monitor.ui.settings_dialog.flow import Flow
-from usage_monitor.ui.widget.liquid import drip_neck, drip_outline, pour_outline
+from usage_monitor.ui.widget.glass import GlassBackdrop, WindowGlass
+from usage_monitor.ui.widget.liquid import pour_outline
 
 WINDOW_FLAG = "glass"
 """儀表板視窗的屬性：現在是不是玻璃樣式。"""
 PANE_FLAG = "glassPane"
 """有玻璃底的元件；樣式表用它把原本的底色拿掉（訊息視窗的按鈕沒有，照舊）。"""
-POPUP_RADIUS = 8
+POPUP_RADIUS = 12
+BLUR_RADIUS = 8
 """Windows 裁模糊範圍的圓角。"""
 
 
@@ -260,63 +265,14 @@ class _Background(QObject):
         return False
 
 
-@dataclass
-class _Drip:
-    """流到一半的清單：內容是一張圖，跟著玻璃的形狀露出來。"""
+class PopupGlass(QWidget):
+    """下拉清單、選單後面的玻璃：跟懸停卡一樣從按鈕長出來，關掉時縮回去。
 
-    items: QPixmap | None
-    """None＝還沒拍。"""
-    source: QPointF
-    """按鈕的中心（清單視窗的座標）；從離它近的那一邊流出來。"""
+    清單自己只畫字，疊在這個視窗上面；一個儀表板共用一個，因為同時只會開一個清單。
+    shortcut: 每次重建儀表板會多留一個抓取元件到關掉玻璃為止（中途關會害別的失敗）。
+    """
 
-    def paint(self, p: QPainter, size: QSize, progress: float) -> None:
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(0, 0, size.width(), size.height()).adjusted(0.6, 0.6, -0.6, -0.6)
-        up = self.source.y() > r.center().y()  # 下面放不下時，清單開在按鈕上面
-        points = drip_outline(progress, r.width(), r.height(), POPUP_RADIUS)
-        neck = drip_neck(progress)
-        root = max(half for along, half in points if along <= POPUP_RADIUS + 1)
-        start = min(max(self.source.x(), r.left() + root), r.right() - root)
-        left: list[QPointF] = []
-        right: list[QPointF] = []
-        for along, half in points:
-            y = r.bottom() - along if up else r.top() + along
-            near = neck * math.exp(-((along / (0.4 * r.height())) ** 2))
-            x = r.center().x() + (start - r.center().x()) * near
-            if along > POPUP_RADIUS:  # 圓角那一段不能貼著邊，不然會變直角
-                x = min(max(x, r.left() + half), r.right() - half)
-            left.append(QPointF(x - half, y))
-            right.append(QPointF(x + half, y))
-        path = QPainterPath()
-        path.addPolygon(left + right[::-1])
-        path.closeSubpath()
-        paint_glass(p, r, theme.PANE_POPUP, base=theme.DIALOG_GLASS.popup, path=path)
-        if self.items is None:
-            return
-        items = QPixmap(self.items)  # 流到哪裡，字就在哪裡慢慢浮出來
-        front = points[-1][0]
-        fade = (
-            QLinearGradient(0, r.bottom() - front, 0, r.bottom())
-            if up
-            else QLinearGradient(0, r.top() + front, 0, r.top())
-        )
-        shown = min(1.0, progress * 1.6)
-        fade.setColorAt(0, _white(shown * progress))
-        fade.setColorAt(0.35, _white(shown))
-        q = QPainter(items)
-        q.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
-        q.fillRect(QRectF(0, 0, size.width(), size.height()), fade)
-        q.end()
-        p.save()
-        p.setClipPath(path)
-        p.drawPixmap(0, 0, items)
-        p.restore()
-
-
-class _Leaving(QWidget):
-    """清單關掉後，替它把玻璃收回按鈕的小視窗；滑鼠點得穿。"""
-
-    def __init__(self, owner: QWidget) -> None:
+    def __init__(self, owner: QWidget, backdrop: GlassBackdrop | None) -> None:
         flags = Qt.WindowType
         super().__init__(
             owner,
@@ -327,49 +283,100 @@ class _Leaving(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        self._drip: _Drip | None = None
-        self._flow = Flow(self, theme.POPUP_SHRINK_MS)
+        self._popup: QWidget | None = None
+        self._items: QPixmap | None = None
+        """縮回去時的字：清單本身已經關了。"""
+        self._margin = 0
+        self._glass = WindowGlass(self, main=False)
+        self._glass.set_radius(POPUP_RADIUS)
+        self._glass.fell_back.connect(self._drop_margin)
+        self._glass.drawn.connect(self._sync_text)
+        self._glass.attach(backdrop)
 
-    def play(self, popup: QWidget, drip: _Drip) -> None:
-        self._drip = drip
-        self._flow.run(self.hide)
-        self.setGeometry(popup.geometry())
+    def open(self, popup: QWidget, button: QWidget) -> None:
+        self.hide()  # 上一個可能還在縮
+        self._popup, self._items = popup, None
+        card = popup.geometry()
+        anchor = QRect(button.mapToGlobal(QPoint(0, 0)), button.size())
+        self._margin = GAP if self._glass.waiting else 0
+        self._glass.growth = None
+        if self._margin:
+            growth = HoverCard.growth(card, anchor, anchor.center(), theme.PANE_CONTROL_RADIUS)
+            self._glass.growth = replace(growth, ms=theme.POPUP_GROW_MS)
+        self._glass.skip = (int(popup.winId()),)
+        m = self._margin
+        self.setGeometry(card.adjusted(-m, -m, m, m))
         self.show()
+        self._sync_text()
+        popup.raise_()
+        QTimer.singleShot(0, popup, popup.raise_)  # 清單自己可能晚一步才顯示，字要在玻璃上面
 
-    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt 的介面
-        if self._drip is not None:
-            p = QPainter(self)
-            self._drip.paint(p, self.size(), 1 - self._flow.progress)
-            p.end()
+    def leave(self, items: QPixmap) -> None:
+        """清單關了。`items`：只有字的圖。"""
+        self._popup, self._items = None, items
+        if not self._glass.leave(theme.POPUP_SHRINK_MS):
+            self.hide()
+
+    def _drop_margin(self) -> None:
+        """模糊是整個視窗一起的，不能留邊。"""
+        m, self._margin = self._margin, 0
+        self._glass.growth = None
+        self.setGeometry(self.geometry().adjusted(m, m, -m, -m))
+
+    def _text_opacity(self) -> float:
+        if self._glass.waiting:
+            return 0.0
+        if self._glass.image is None:
+            return 1.0
+        return min(1.0, max(0.0, (self._glass.progress - TEXT_FROM) / (0.95 - TEXT_FROM)))
+
+    def _sync_text(self) -> None:
+        if self._popup is not None:
+            self._popup.setWindowOpacity(self._text_opacity())
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt 的介面
+        super().showEvent(event)
+        self._glass.shown()
+
+    def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
+        super().hideEvent(event)
+        self._glass.hidden()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        glass = self._glass
+        if glass.waiting:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if glass.image is not None:
+            p.drawImage(self.rect(), glass.image)
+            if self._items is not None:
+                p.setOpacity(self._text_opacity())
+                p.drawPixmap(self._margin, self._margin, self._items)
+        else:
+            base = QColor(theme.GLASS.bg if glass.blurred else theme.DIALOG_GLASS.popup)
+            if glass.blurred:
+                base.setAlphaF(theme.BLUR_TINT)
+            r = QRectF(self.rect()).adjusted(0.6, 0.6, -0.6, -0.6)
+            paint_glass(p, r, theme.PANE_POPUP, BLUR_RADIUS, base)
+        p.end()
 
 
 class _Popup(QObject):
-    """下拉清單、選單：像水滴從按鈕流下來，關掉時收回去。
+    """下拉清單、選單本身：透明的，只有字和選取的玻璃；底是 PopupGlass。"""
 
-    流的時候底是不透明的，長好才由 Windows 模糊後面、慢慢變透：Windows 只會模糊整個視窗，
-    不管玻璃的形狀。模糊不了就一直用不透明的底。
-    """
-
-    def __init__(self, owner: QWidget, popup: QWidget, button: QWidget) -> None:
+    def __init__(self, owner: QWidget, popup: QWidget, button: QWidget, glass: PopupGlass) -> None:
         super().__init__(owner)  # 不能掛在 popup 下面，原因見 Flow
         self._popup = popup
         self._button = button
-        self._blurred = False
+        self._glass = glass
         self._flow = Flow(owner, view=popup, pour=theme.LIST_POUR)
-        self._growth = Flow(owner, theme.POPUP_GROW_MS, view=popup)
-        self._drip: _Drip | None = None
-        """正在流出來。"""
         self._copying = False
         self._item = 0
         """選單最後停著的那一項。"""
-        self._leaving = _Leaving(owner)
         self._animate: dict[Qt.UIEffect, bool] = {}
         if isinstance(popup, QMenu):
             popup.aboutToShow.connect(self._no_effects)
-
-    @property
-    def growing(self) -> bool:
-        return self._drip is not None and not self._copying
 
     def _no_effects(self) -> None:
         """Qt 自己的捲動、淡入動畫會先秀出一條空的框。"""
@@ -378,21 +385,21 @@ class _Popup(QObject):
             self._animate[kind] = QApplication.isEffectEnabled(kind)
             QApplication.setEffectEnabled(kind, False)
 
-    def _source(self) -> QPointF:
-        button = self._button.mapToGlobal(self._button.rect().center())
-        return QPointF(self._popup.mapFromGlobal(button))
-
     def _copy(self) -> QPixmap:
-        """只有項目、沒有底的圖。"""
+        """只有字的圖。"""
         self._copying = True
         try:
             return self._popup.grab()
         finally:
             self._copying = False
 
-    def _fill(self) -> None:
-        if self._drip is not None:
-            self._drip.items = self._copy()
+    def _step_away(self) -> None:
+        """離按鈕一點，才看得到連著的細頸；螢幕放不下就貼著。"""
+        r, screen = self._popup.geometry(), self._button.screen().availableGeometry()
+        below = r.center().y() > self._button.mapToGlobal(self._button.rect().center()).y()
+        moved = r.translated(0, GAP if below else -GAP)
+        if screen.contains(moved):
+            self._popup.move(moved.topLeft())
 
     def eventFilter(self, o: QObject, e: QEvent) -> bool:  # noqa: N802 - Qt 的介面
         if not isinstance(o, QWidget):
@@ -401,52 +408,22 @@ class _Popup(QObject):
             for kind, on in self._animate.items():
                 QApplication.setEffectEnabled(kind, on)
             self._animate.clear()
-            self._leaving.hide()
-            self._blurred = False
             self._flow.reset()
-            self._growth.reset()
-            self._drip = _Drip(None, self._source())
-            QTimer.singleShot(0, self, self._fill)  # 現在項目還沒排好，拍出來是空的
-            self._growth.run(self._grown)
+            self._step_away()
+            self._glass.open(o, self._button)
         elif e.type() == QEvent.Type.Hide:
-            if self._blurred:
-                blur.disable(int(o.winId()))
-            self._growth.stop()
-            if self._drip is None and self._button.isVisible():
-                self._leaving.play(o, _Drip(self._copy(), self._source()))
-            self._drip = None
+            self._glass.leave(self._copy())
         elif e.type() == QEvent.Type.Paint:
             p = QPainter(o)
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             menu = o if isinstance(o, QMenu) else None
-            if self.growing and self._drip is not None:
-                self._drip.paint(p, o.size(), self._growth.progress)
-                p.end()
-                return True
-            if not self._copying:
-                self._glass(p, QRectF(o.rect()).adjusted(0.6, 0.6, -0.6, -0.6))
+            if not self._copying:  # 全透明的地方滑鼠會點穿過去
+                p.fillRect(o.rect(), QColor(0, 0, 0, 2))
             if menu is not None:
                 self._items(p, menu)
             p.end()
             return menu is None  # 選單還要畫自己的項目
         return False
-
-    def _grown(self) -> None:
-        self._drip = None
-        self._blurred = blur.enable(int(self._popup.winId()))
-        if self._blurred:
-            self._growth.light(["clear"])
-
-    def _glass(self, p: QPainter, r: QRectF) -> None:
-        solid, thin = QColor(theme.DIALOG_GLASS.popup), QColor(theme.GLASS.bg)
-        clear = self._growth.glow("clear") if self._blurred else 0.0
-        base = QColor.fromRgbF(
-            solid.redF() + (thin.redF() - solid.redF()) * clear,
-            solid.greenF() + (thin.greenF() - solid.greenF()) * clear,
-            solid.blueF() + (thin.blueF() - solid.blueF()) * clear,
-            1 - (1 - theme.BLUR_TINT) * clear,
-        )
-        paint_glass(p, r, theme.PANE_POPUP, POPUP_RADIUS, base)
 
     def _items(self, p: QPainter, menu: QMenu) -> None:
         """滑鼠或鍵盤停著的那一項。"""
@@ -465,11 +442,10 @@ class _Popup(QObject):
 class _ListItems(QObject):
     """下拉清單：選取的那一項亮，滑鼠或鍵盤停著的淡，跟側邊欄一樣。"""
 
-    def __init__(self, combo: QComboBox, popup: _Popup) -> None:
+    def __init__(self, combo: QComboBox) -> None:
         self._viewport = combo.view().viewport()
         super().__init__(combo)
         self._combo = combo
-        self._popup = popup
         self._flow = Flow(combo, view=self._viewport, pour=theme.LIST_POUR)
         self._current = self._near = -1
         self._viewport.setMouseTracking(True)
@@ -483,8 +459,6 @@ class _ListItems(QObject):
             self._light(self._combo.view().indexAt(e.position().toPoint()).row())
         elif kind == QEvent.Type.Leave:
             self._light(-1)
-        elif kind == QEvent.Type.Paint and self._popup.growing:
-            return True  # 還在流：由 _Drip 畫
         elif kind == QEvent.Type.Paint:
             row = self._combo.view().currentIndex().row()
             if row != self._current:  # 鍵盤上下鍵
@@ -533,7 +507,9 @@ class _GlassItem(QStyledItemDelegate):
         super().paint(painter, plain, index)
 
 
-def glass_popup(widget: QComboBox | QMenu, button: QWidget | None = None) -> None:
+def glass_popup(
+    widget: QComboBox | QMenu, glass: PopupGlass, button: QWidget | None = None
+) -> None:
     """要在清單第一次打開之前呼叫；重複呼叫沒有影響。`button`：選單是從哪個按鈕打開的。"""
     popup = widget if isinstance(widget, QMenu) else widget.view().parentWidget()
     if popup is None or popup.property(PANE_FLAG):
@@ -542,8 +518,7 @@ def glass_popup(widget: QComboBox | QMenu, button: QWidget | None = None) -> Non
     popup.setWindowFlag(Qt.WindowType.FramelessWindowHint)
     popup.setWindowFlag(Qt.WindowType.NoDropShadowWindowHint)
     popup.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-    drip = _Popup(widget, popup, button or widget)
-    popup.installEventFilter(drip)
+    popup.installEventFilter(_Popup(widget, popup, button or widget, glass))
     if isinstance(widget, QComboBox):
         widget.setItemDelegate(_GlassItem(widget))
-        widget.view().viewport().installEventFilter(_ListItems(widget, drip))
+        widget.view().viewport().installEventFilter(_ListItems(widget))

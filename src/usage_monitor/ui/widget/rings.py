@@ -13,6 +13,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
 from usage_monitor.core.levels import Level
 from usage_monitor.platform import paths
+from usage_monitor.ui import theme
 from usage_monitor.ui.theme import RING_METRICS, Palette, RingMetrics
 from usage_monitor.ui.viewmodel import ColumnVM, RowStyle, WidgetVM
 from usage_monitor.ui.widget.painter import Layout, draw_text, font, paint_lock, paint_panel
@@ -129,6 +130,29 @@ def _arc(p: QPainter, box: QRectF, width: float, color: QColor, part: float, tur
     p.drawArc(box, round(TOP - turn * 16), round(-360 * 16 * part))
 
 
+def core_color(color: QColor) -> QColor:
+    """發光弧線中間那條亮線：顏色快要變白。"""
+    return QColor.fromRgbF(
+        *(c + (1 - c) * 0.6 for c in (color.redF(), color.greenF(), color.blueF()))
+    )
+
+
+def _light_arc(
+    p: QPainter, box: QRectF, width: float, color: QColor, part: float, turn: float
+) -> None:
+    """會發光的弧線：外面一圈光暈，中間一條快要變白的亮線。"""
+    halo = QColor(color)
+    for wider, alpha in theme.RING_HALO:
+        halo.setAlphaF(alpha)
+        _arc(p, box, width + wider, halo, part, turn)
+    _arc(p, box, width, color, part, turn)
+    _arc(p, box, width * 0.4, core_color(color), part, turn)
+
+
+def _light_color(level: Level, normal: str) -> str:
+    return {Level.WARN: theme.RING_LIGHT_WARN, Level.CRIT: theme.RING_LIGHT_CRIT}.get(level, normal)
+
+
 def _paint_ring(
     p: QPainter,
     c: ColumnVM,
@@ -155,6 +179,8 @@ def _paint_ring(
         track = QColor(palette.seg_empty)
     p.setPen(QPen(track, m.ring_w))
     p.drawEllipse(outer)
+    light = palette.seg_edge > 0 and not stale  # 玻璃樣式才發光
+    arc = _light_arc if light else _arc
     if ring.level is not None:
         normal = ring.level is Level.OK and not stale
         color = (
@@ -162,15 +188,19 @@ def _paint_ring(
             if normal
             else palette.level_color(ring.level, stale=stale)
         )
-        _arc(p, outer, m.ring_w, QColor(color), ring.filled / 10, outer_turn)
+        if light:
+            color = _light_color(ring.level, theme.RING_LIGHT.get(c.provider_id, color))
+        arc(p, outer, m.ring_w, QColor(color), ring.filled / 10, outer_turn)
     if ring.inner_level is not None:
         if ring.inner_level is not Level.OK:
             color = palette.level_color(ring.inner_level, stale=stale)
         else:
             color = palette.text_dim if stale else palette.text
+        if light:
+            color = _light_color(ring.inner_level, color)
         inset = m.ring_w + m.inner_gap
         inner = outer.adjusted(inset, inset, -inset, -inset)
-        _arc(p, inner, m.inner_w, QColor(color), ring.inner_filled / 10, inner_turn)
+        arc(p, inner, m.inner_w, QColor(color), ring.inner_filled / 10, inner_turn)
 
     dim = ring.style in (RowStyle.STALE, RowStyle.EMPTY)
     dark = QColor(palette.text).lightness() > 127

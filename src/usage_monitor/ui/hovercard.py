@@ -105,7 +105,7 @@ class HoverCard(QWidget):
         rect = QRect(x, y, *size)
         # 換方向或還沒藏好就再顯示時，視窗上次可能還有邊
         self._margin = GAP if self._glass.waiting else 0
-        self._glass.growth = self._growth(rect, anchor, source, radius) if self._margin else None
+        self._glass.growth = self.growth(rect, anchor, source, radius) if self._margin else None
         self._set_rect(rect)
         self.show()
         self.update()
@@ -131,7 +131,8 @@ class HoverCard(QWidget):
             self._set_rect(card)
 
     @staticmethod
-    def _growth(card: QRect, anchor: QRect, source: QPoint, radius: float) -> Growth:
+    def growth(card: QRect, anchor: QRect, source: QPoint, radius: float) -> Growth:
+        """卡片從小工具（下拉清單是從按鈕）的 `source` 長出來；都是全域座標。"""
         origin = card.topLeft() - QPoint(GAP, GAP)
 
         def box(r: QRect) -> Box:

@@ -213,6 +213,17 @@ class RingMetrics:
 
 
 RING_METRICS = RingMetrics()
+RING_LIGHT = {
+    "claude": "#ff8a4c",
+    "codex": "#ffffff",
+    "antigravity": "#4d9dff",
+    "grok_build": "#a970ff",
+}
+"""玻璃樣式的圓環會發光：比欄名的顏色鮮豔（欄名是文字，要顧對比才調淡）。"""
+RING_LIGHT_WARN = "#ffcb2e"
+RING_LIGHT_CRIT = "#ff5340"
+RING_HALO = ((5.0, 0.10), (3.0, 0.16), (1.4, 0.26))
+"""光暈：(比弧線寬多少, 濃度)。再寬會蓋到下面的百分比。"""
 FLIP_HOLD_MS = 1200
 """按住拖出螢幕邊緣、停這麼久才換方向；只是調整位置時不會換（維護者選的）。"""
 FLIP_STILL_PX = 10
@@ -391,9 +402,9 @@ SWITCH_SIZE = (60, 34)
 SWITCH_HALO = 5
 SWITCH_GLOW = "#3d8bff"
 """開關打開時，從圓鈕透出來的光。"""
-POPUP_GROW_MS = 380
-"""下拉清單、選單像水滴從按鈕流下來。"""
-POPUP_SHRINK_MS = 200
+POPUP_GROW_MS = 460
+"""下拉清單、選單像懸停卡一樣從按鈕長出來；比懸停卡快一點，才不用等。"""
+POPUP_SHRINK_MS = 220
 NAV_MAX_STEP = 0.02
 """儀表板動畫每一格最多前進幾秒：畫面卡住時接著播，不會跳到最後。"""
 

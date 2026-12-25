@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, tzinfo
+from functools import lru_cache
 from itertools import pairwise
 from typing import Literal, TypeVar
 
@@ -54,6 +55,7 @@ class ServiceUsageVM:
     overlay: OverlayVM | None = None
 
 
+@lru_cache(maxsize=4096)  # 每筆紀錄都要算好幾次，但重置時間就那幾個
 def _cycle_key(resets_at: datetime) -> datetime:
     """重置時間四捨五入到整點：API 回的時間可能差幾秒，不能因此拆成兩個週期。"""
     return (resets_at + timedelta(minutes=30)).replace(minute=0, second=0, microsecond=0)

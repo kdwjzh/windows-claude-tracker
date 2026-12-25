@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Hashable, Iterable
+from collections.abc import Hashable, Iterable
 
 from PySide6.QtCore import QObject, QRectF, Qt, QTimer
 from PySide6.QtWidgets import QWidget
@@ -50,7 +50,6 @@ class Flow(QObject):
         """正在流動：從哪裡開始；None＝停著。"""
         self._end: Edges = (0, 0)
         self._progress = 0.0
-        self._done: Callable[[], None] | None = None
         self._lit: set[Hashable] = set()
         self._glow: dict[Hashable, float] = {}
         self._ticked = 0.0
@@ -91,18 +90,6 @@ class Flow(QObject):
         thin = self._squeeze
         return QRectF(target.left() + thin, first, target.width() - 2 * thin, last - first)
 
-    def run(self, done: Callable[[], None]) -> None:
-        """只要一個從 0 到 1 的進度，跑完呼叫 `done`。"""
-        self._done, self._progress = done, 0.0
-        self._start()
-
-    def stop(self) -> None:
-        self._done = None
-
-    @property
-    def progress(self) -> float:
-        return self._progress
-
     @property
     def flowing(self) -> bool:
         return self._from is not None
@@ -130,12 +117,7 @@ class Flow(QObject):
         # 換頁時新的一頁第一次畫要 0.1 秒以上；照實際時間算的話，動畫會在卡住時就播完
         passed = min(now - self._ticked, theme.NAV_MAX_STEP) * 1000
         self._ticked = now
-        if self._done is not None:
-            self._progress = min(1.0, self._progress + passed / self._ms)
-            if self._progress >= 1:
-                done, self._done = self._done, None
-                done()
-        elif self._from is not None and self._pour:
+        if self._from is not None and self._pour:
             self.now, self._speed = pour_step(
                 self.now, self._speed, self._end, passed / 1000, self._pour
             )
@@ -159,10 +141,8 @@ class Flow(QObject):
                 self._glow[key] = min(1.0, glow)
             else:
                 self._glow.pop(key, None)
-        if (
-            self._from is None
-            and self._done is None
-            and all(key in self._lit and glow >= 1 for key, glow in self._glow.items())
+        if self._from is None and all(
+            key in self._lit and glow >= 1 for key, glow in self._glow.items()
         ):
             self._timer.stop()
         self._view.update()

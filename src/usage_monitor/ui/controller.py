@@ -53,6 +53,7 @@ from usage_monitor.ui.viewmodel import (
     update_menu_text,
 )
 from usage_monitor.ui.widget import menu, placement
+from usage_monitor.ui.widget.glass import GlassBackdrop
 from usage_monitor.ui.widget.widget import UsageWidget
 
 log = logging.getLogger(__name__)
@@ -403,6 +404,11 @@ class Controller(QObject):
     def lang(self) -> Lang:
         return self._lang
 
+    @property
+    def backdrop(self) -> GlassBackdrop | None:
+        """玻璃樣式的下拉清單也用小工具的這一個。"""
+        return self.widget.backdrop
+
     def dialog_palette(self) -> DialogPalette:
         return theme.DIALOG_LIGHT if self._palette() is theme.LIGHT else theme.DIALOG_DARK
 
@@ -641,8 +647,8 @@ class Controller(QObject):
         if self._updates is not None:
             self._updates.settings_changed()
         if self._dialog is not None:
-            # 重算用量頁很慢，只改到小工具時不用算
-            self._dialog.refresh(services=replace(settings, widget=old) != previous)
+            # 重算用量頁很慢，只有換了監控對象才要算
+            self._dialog.refresh(services=settings.providers != previous.providers)
         if reshaped and new.pos is not None:
             self._save_position()  # 大小變了，存新位置
 

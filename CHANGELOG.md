@@ -7,16 +7,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 
 - With the glass style, the hover card grows out of the widget like a drop of liquid: it rises from the service under the mouse, stretches a thin neck, breaks off and spreads into the card (0.6 seconds). The normal style shows the card at once, as before
-- With the glass style, everything in the dashboard is glass with bright edges: cards, buttons, switches, drop-down lists, menus, layout samples and the confirmation before clearing the usage history. The glass flows like a liquid: in the side bar, between layout samples and view buttons, and in switches it glides to the new place, stretching on the way; between layout samples and view buttons it pours through a thin neck into the other box. Drop-down lists and menus run down from their button like a drop and flow back when they close, and a switch is a see-through piece of glass with blue light shining through it while on The page or list item under the mouse gets a fainter piece of glass
+- With the glass style, everything in the dashboard is glass with bright edges: cards, buttons, switches, drop-down lists, menus, layout samples and the confirmation before clearing the usage history. The glass flows like a liquid: in the side bar, between layout samples and view buttons, and in switches it glides to the new place, stretching on the way; between layout samples and view buttons it pours through a thin neck into the other box. Drop-down lists and menus grow out of their button like the hover card and flow back when they close, and a switch is a see-through piece of glass with blue light shining through it while on. The page or list item under the mouse gets a fainter piece of glass
 
 ### Changed
 
+- With the glass style, the rings of the ring layout glow in brighter colors
 - The theme setting moved from General to Appearance, below the interface style; it is hidden while Glass is chosen, because Glass has its own colors
 
 ### Fixed
 
 - A new refresh interval takes effect at once, counted from the last update; before, the app first waited for the old interval to pass, so changing 5 minutes to 1 minute seemed to do nothing
 - The hover card has the same width for every service and a fitting place: with bars centered above the service under the mouse, with rings always centered above the widget (pushed inward at a screen edge)
+- Changing a setting no longer freezes the dashboard for a moment: the Usage page was recalculated after every change, even while another page was open
 - The Usage page's "5h windows" chart was drawn only in part when a window began before midnight but was first recorded after it, for example when the app was started past midnight
 
 ## [2.5.0] - 2026-12-25

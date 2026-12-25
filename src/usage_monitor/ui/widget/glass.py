@@ -27,7 +27,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from usage_monitor.platform import blur
 from usage_monitor.platform.backdrop import BackdropCapture, Frame
-from usage_monitor.ui.theme import GLASS_METRICS, LIQUID_MS, GlassMetrics
+from usage_monitor.ui.theme import GLASS_METRICS, GlassMetrics
 from usage_monitor.ui.widget.liquid import Growth, Shape, shape_at
 
 log = logging.getLogger(__name__)
@@ -240,6 +240,7 @@ class _Pane:
     growth: Growth | None = None
     grow_from: float | None = None
     """正在長出來：開始的時間（perf_counter）。"""
+    progress: float = 1.0
 
 
 class GlassBackdrop(QObject):
@@ -264,6 +265,9 @@ class GlassBackdrop(QObject):
         self._shown: set[int] = set()
         self._radius: dict[int, float | None] = {}
         self._growth: dict[int, Growth | None] = {}
+        self._skip: dict[int, tuple[int, ...]] = {}
+        self._shrink: dict[int, int] = {}
+        """正在縮回去的視窗：花多久（毫秒）。"""
         self._frame_time = 1 / max(QApplication.primaryScreen().refreshRate(), 30)
         self._fresh: set[int] = set()
         """剛顯示的視窗：後面的畫面就算沒變也一定重畫一張。"""
@@ -277,14 +281,18 @@ class GlassBackdrop(QObject):
         retry: bool = True,
         radius: float | None = None,
         growth: Growth | None = None,
+        skip: tuple[int, ...] = (),
     ) -> None:
         """`hwnd` 要已經顯示在畫面上（見 BackdropCapture）。`retry`：之前失敗過也再試一次。
-        `radius`：圓角，None＝GLASS_METRICS 的。`growth`：從小工具長出來。"""
+        `radius`：圓角，None＝GLASS_METRICS 的。`growth`：從小工具長出來。
+        `skip`：疊在上面、不要抓進去的視窗。"""
         if self._broken and not retry:
             self.failed.emit()
             return
         self._radius[hwnd] = radius
         self._growth[hwnd] = growth
+        self._skip[hwnd] = skip
+        self._shrink.pop(hwnd, None)
         self._fresh.add(hwnd)
         self._shown.add(hwnd)
         running = self._thread is not None and self._thread.is_alive()
@@ -306,6 +314,12 @@ class GlassBackdrop(QObject):
     def pause(self, hwnd: int) -> None:
         """看不到這個視窗時不抓畫面。"""
         self._shown.discard(hwnd)
+        self._shrink.pop(hwnd, None)
+
+    def shrink(self, hwnd: int, ms: int) -> None:
+        """縮回長出來的地方；`ready` 的進度到 0 就是縮完了，之後不再抓畫面。"""
+        self._shrink[hwnd] = ms
+        self._wake.set()
 
     def stop(self, wait: float = 0) -> None:
         """`wait`：結束程式時等執行緒收拾完（秒）。"""
@@ -350,6 +364,12 @@ class GlassBackdrop(QObject):
                     self._fresh.discard(hwnd)
                     pane.last, pane.misses = None, 0
                     pane.growth, pane.grow_from = self._growth.get(hwnd), None
+                    pane.progress = 1.0
+                    if skip := self._skip.get(hwnd):
+                        pane.capture.skip(*skip)
+                if hwnd in self._shrink:
+                    self._fold(hwnd, pane, renderer, stop)
+                    continue
                 self._refresh(hwnd, pane, renderer, stop)
                 self._grow(hwnd, pane, renderer, stop)
                 active |= time.monotonic() - pane.changed_at < IDLE_AFTER_SECONDS
@@ -360,14 +380,31 @@ class GlassBackdrop(QObject):
     def _grow(self, hwnd: int, pane: _Pane, renderer: GlassRenderer, stop: threading.Event) -> None:
         """把長出來的動畫播完。中間不抓畫面：每抓一次要 10 ms，再加上小工具的就不順了。"""
         while pane.last is not None and pane.grow_from is not None:
-            if stop.is_set() or hwnd not in self._shown or hwnd in self._fresh:
+            if (
+                stop.is_set()
+                or hwnd not in self._shown
+                or hwnd in self._fresh | self._shrink.keys()
+            ):
                 return
             began = time.perf_counter()
-            progress = min(1.0, (began - pane.grow_from) * 1000 / LIQUID_MS)
+            ms = pane.growth.ms if pane.growth else 1
+            pane.progress = progress = min(1.0, (began - pane.grow_from) * 1000 / ms)
             self._render(hwnd, pane, renderer, stop, progress)
             if progress >= 1:
                 pane.grow_from = None
             # Event.wait 在 Windows 約 16 毫秒才醒一次，sleep 才夠準
+            time.sleep(max(0.0, self._frame_time - (time.perf_counter() - began)))
+
+    def _fold(self, hwnd: int, pane: _Pane, renderer: GlassRenderer, stop: threading.Event) -> None:
+        """倒著播：從現在長到的地方縮回去。"""
+        self._shown.discard(hwnd)
+        started, first = time.perf_counter(), pane.progress
+        while not stop.is_set() and (ms := self._shrink.get(hwnd)):
+            began = time.perf_counter()
+            progress = max(0.0, first - (began - started) * 1000 / ms)
+            self._render(hwnd, pane, renderer, stop, progress)
+            if progress <= 0:
+                self._shrink.pop(hwnd, None)
             time.sleep(max(0.0, self._frame_time - (time.perf_counter() - began)))
 
     def _render(
@@ -428,6 +465,8 @@ class WindowGlass(QObject):
 
     fell_back = Signal()
     """折射做不到，要改用模糊或一般背景了。"""
+    drawn = Signal()
+    """重畫過了：圖、進度或背景的種類可能變了。"""
 
     def __init__(self, window: QWidget, *, main: bool) -> None:
         """`main`：小工具。隱藏時留著圖，再顯示才不會閃一下；失敗後每次顯示都再試折射。"""
@@ -440,6 +479,9 @@ class WindowGlass(QObject):
         """視窗出現時從小工具長出來；顯示之前設定。"""
         self.progress = 1.0
         """長到哪（0–1）。"""
+        self.skip: tuple[int, ...] = ()
+        """疊在上面、不要抓進玻璃的視窗；顯示之前設定。"""
+        self._leaving = False
         self.blurred = False
         """折射做不到，改由 Windows 模糊後面的畫面。"""
         self._failed = False
@@ -519,7 +561,16 @@ class WindowGlass(QObject):
             and abs(image.height() - self._window.height() * ratio) <= 2
         )
 
+    def leave(self, ms: int) -> bool:
+        """縮回長出來的地方再隱藏視窗；沒有折射的玻璃時回傳 False，什麼都不做。"""
+        if self._backdrop is None or self.image is None:
+            return False
+        self._leaving = True
+        self._backdrop.shrink(self._hwnd, ms)
+        return True
+
     def shown(self) -> None:
+        self._leaving = False
         if self._backdrop is not None and self._window.isVisible():
             self._timer.start()
 
@@ -538,12 +589,19 @@ class WindowGlass(QObject):
     def _start(self) -> None:
         if self._backdrop is not None and self._window.isVisible():
             self._backdrop.start(
-                self._hwnd, retry=self._main, radius=self._radius, growth=self.growth
+                self._hwnd,
+                retry=self._main,
+                radius=self._radius,
+                growth=self.growth,
+                skip=self.skip,
             )
 
     def _on_ready(self, hwnd: int, image: QImage, progress: float = 1.0) -> None:
         # 停掉或隱藏之後，可能還有一張在路上
         if self._switching and not self._fits(image):
+            return
+        if self._leaving and progress <= 0 and hwnd == self._hwnd:
+            self._window.hide()
             return
         if self._backdrop is not None and hwnd == self._hwnd and self._window.isVisible():
             self._stop_blur()
@@ -569,6 +627,7 @@ class WindowGlass(QObject):
         # 再顯示時 Windows 會先秀出上次的內容，所以等玻璃時整個視窗要全透明，畫好才現身
         self._window.repaint()
         self._window.setWindowOpacity(0.0 if self.waiting else 1.0)
+        self.drawn.emit()
 
     def _stop_blur(self) -> None:
         if self.blurred:

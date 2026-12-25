@@ -68,10 +68,16 @@ def test_ring_uses_service_colour_until_warning(palette: theme.Palette, locked: 
     def colour(percent: float) -> str:
         return right_of_ring(draw(state(percent), palette, locked=locked))
 
-    assert colour(60) == palette.title_color("claude")
-    assert colour(70) == palette.warn
-    assert colour(90) == palette.crit
-    assert colour(10) not in (palette.title_color("claude"), palette.warn, palette.crit)
+    expected = [palette.title_color("claude"), palette.warn, palette.crit]
+    if palette is theme.GLASS:  # 會發光：量到的是中間那條亮線
+        light = (theme.RING_LIGHT["claude"], theme.RING_LIGHT_WARN, theme.RING_LIGHT_CRIT)
+        for percent, c in zip((60, 70, 90), light, strict=True):
+            drawn, core = QColor(colour(percent)), rings.core_color(QColor(c))
+            pairs = zip(drawn.getRgb(), core.getRgb(), strict=True)  # type: ignore[arg-type]
+            assert all(abs(a - b) <= 2 for a, b in pairs)  # 疊著畫會差一點四捨五入
+        return
+    assert [colour(60), colour(70), colour(90)] == expected
+    assert colour(10) not in expected
     draw(None, palette)  # 讀取中也要畫得出來
 
 
@@ -314,6 +320,24 @@ def test_outer_ring_turns_with_the_inner_arc() -> None:
     assert lit(0) == (True, False)
     assert lit(180) == (False, True)
     assert lit(720) == (True, False)
+
+
+@pytest.mark.usefixtures("qapp")
+@pytest.mark.parametrize("palette", [theme.GLASS, theme.DARK])
+def test_rings_glow_only_on_glass(palette: theme.Palette) -> None:
+    vm = build_widget_vm(CATALOG[:1], {"claude": state(25)}, NOW)
+    lay = rings.layout(vm)
+    image = QImage(lay.width, lay.height, QImage.Format.Format_ARGB32_Premultiplied)
+    blank = QImage(image.size(), image.format())
+    for target, shown in ((image, vm), (blank, build_widget_vm(CATALOG[:1], {}, NOW))):
+        target.fill(QColor("black"))
+        p = QPainter(target)
+        rings.paint(p, shown, palette)
+        p.end()
+    x = lay.columns[0].center().x() + 0.5 + (M.size / 2 + 1.5) * 0.7071  # 外圈右上方外面一點
+    y = M.pad_t + M.size / 2 - (M.size / 2 + 1.5) * 0.7071
+    changed = image.pixelColor(int(x), int(y)) != blank.pixelColor(int(x), int(y))
+    assert changed is (palette is theme.GLASS)
 
 
 def test_all_rings_start_together_at_different_speeds(setup, qtbot) -> None:

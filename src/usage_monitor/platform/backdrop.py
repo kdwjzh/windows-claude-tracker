@@ -99,12 +99,12 @@ class BackdropCapture:
         if not self._mag.MagInitialize():
             raise OSError("MagInitialize 失敗")
         try:
-            self._create(hwnd)
+            self._create()
         except OSError:
             self.close()
             raise
 
-    def _create(self, hwnd: int) -> None:
+    def _create(self) -> None:
         create = self._user32.CreateWindowExW
         # 母視窗從不顯示；放大鏡控制項要有母視窗才能用
         self._host = create(
@@ -116,11 +116,18 @@ class BackdropCapture:
         )
         if not self._host or not self._control:
             raise OSError("建立放大鏡視窗失敗")
-        excluded = (wintypes.HWND * 1)(hwnd)
-        if not self._mag.MagSetWindowFilterList(self._control, MW_FILTERMODE_EXCLUDE, 1, excluded):
-            raise OSError("MagSetWindowFilterList 失敗")
+        self.skip()
         if not self._mag.MagSetImageScalingCallback(self._control, self._callback):
             raise OSError("MagSetImageScalingCallback 失敗")
+
+    def skip(self, *others: int) -> None:
+        """除了自己，也略過這些疊在上面的視窗。"""
+        windows = (self._hwnd, *others)
+        excluded = (wintypes.HWND * len(windows))(*windows)
+        if not self._mag.MagSetWindowFilterList(
+            self._control, MW_FILTERMODE_EXCLUDE, len(windows), excluded
+        ):
+            raise OSError("MagSetWindowFilterList 失敗")
 
     def _on_image(self, _hwnd: int, data: int, header: Any, *_rest: object) -> int:
         h = header.contents
