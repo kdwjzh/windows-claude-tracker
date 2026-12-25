@@ -16,9 +16,11 @@ from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter
 from PySide6.QtWidgets import QApplication
 
-from fakes import FakeClock
+from fakes import FakeClock, FakeProvider
 from usage_monitor.core.errors import ErrKind, PollError
 from usage_monitor.core.models import ProviderState, Usage, Window
+from usage_monitor.platform.clock import SystemClock
+from usage_monitor.services.scheduler import Scheduler
 from usage_monitor.services.settings.store import SettingsStore
 from usage_monitor.services.state_store import StateStore
 from usage_monitor.ui import theme
@@ -240,6 +242,27 @@ def test_letter_is_drawn_without_a_logo_file(monkeypatch, tmp_path: Path) -> Non
     rings.logo.cache_clear()
     draw(state(50), theme.DARK)
     assert "C" in letters
+
+
+def test_rings_turn_on_every_automatic_update(setup, qtbot, monkeypatch) -> None:
+    """不只雙擊：排程自己更新也要轉，就算用量沒變。"""
+    controller, store, states = setup
+    switch(store, "rings")
+    monkeypatch.setattr("usage_monitor.services.scheduler.MIN_DELAY_SECONDS", 0.5)
+    usage = Usage(Window(True, 42, None, "5h"), Window(True, 60, None, "7d"), NOW)
+    provider = FakeProvider("claude", [usage])
+    scheduler = Scheduler([provider], states, SystemClock(), interval_minutes=0.05)
+    widget = controller.widget
+    scheduler.start()
+    try:
+        for _ in range(2):  # 第一次是啟動時的更新，第二次才是時間到的自動更新
+            qtbot.waitUntil(lambda: widget.spinning, timeout=8000)
+            spin = widget._spin  # pyright: ignore[reportPrivateUsage]
+            qtbot.waitUntil(lambda s=spin: 0 < min(s.get("claude", (0, 0))) < 720)
+            qtbot.waitUntil(lambda: not widget.spinning)
+        assert provider.poll_count >= 2
+    finally:
+        scheduler.stop()
 
 
 def test_open_dashboard_waits_for_the_spin(setup, qtbot, monkeypatch) -> None:
