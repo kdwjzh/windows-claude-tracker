@@ -15,7 +15,7 @@ import pytest
 
 pytest.importorskip("pytestqt")
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QWidget
@@ -1375,6 +1375,27 @@ def test_plan_badge_is_compact(setup) -> None:
 
 def _card_order(dialog: SettingsDialog) -> list[str]:
     return [pid for pid, _ in dialog.usage_grid._cards]  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.parametrize("glass", [True, False])
+def test_usage_card_menu_stays_inside_the_dashboard(setup, monkeypatch, glass: bool) -> None:
+    """2026-12-26 bug：最右邊那張卡的「⋯」選單往右展開，超出儀錶板視窗。"""
+    dialog = glass_dialog(setup, monkeypatch) if glass else dialog_of(setup[0])
+    dialog.setGeometry(20, 20, 640, 600)  # 測試的虛擬螢幕只有 800 寬
+    QApplication.processEvents()
+    panel = max(dialog.usage_panels.values(), key=lambda p: p.more.mapToGlobal(QPoint()).x())
+    seen: list[tuple[int, int]] = []
+
+    def look() -> None:
+        menu, more = panel.order_menu, panel.more
+        seen.append((menu.geometry().right(), more.mapToGlobal(more.rect().topRight()).x()))
+        menu.close()
+
+    QTimer.singleShot(50, look)
+    panel.more.showMenu()  # 選單關掉才回來
+    menu_right, button_right = seen[0]
+    assert abs(menu_right - button_right) <= 1
+    assert menu_right <= dialog.geometry().right()
 
 
 def test_usage_cards_reorder_from_the_menu(setup) -> None:

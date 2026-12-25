@@ -206,6 +206,8 @@ class UsagePanel(QWidget):
         self.more.setText("⋯")
         self.more.setToolTip(t(lang, "usage_order_menu"))
         self.more.setMenu(self.order_menu)
+        # 只有選單的位置受影響：靠右對齊按鈕，最右邊的卡片才不會超出視窗
+        self.more.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.more.setStyleSheet("QToolButton::menu-indicator { image: none; width: 0px; }")
         tl.addWidget(self.more)
