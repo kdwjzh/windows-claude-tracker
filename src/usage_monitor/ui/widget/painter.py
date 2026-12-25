@@ -142,12 +142,13 @@ def paint_panel(
     p.setPen(QPen(border, 1.5 if dragging else m.border))
     if glass is not None:
         p.drawImage(QRectF(0, 0, width, height), glass)
-        _paint_glow(p, panel, GLASS_METRICS.radius if radius is None else radius, glow, glow_size)
+        corner = GLASS_METRICS.radius if radius is None else radius
+        paint_glow(p, rounded(panel, corner), glow, glow_size)
     elif blurred:
         p.setPen(QPen(_color("#ffffff", theme.BLUR_EDGE), m.border))
         p.setBrush(_color(palette.bg, theme.BLUR_TINT))
         p.drawRoundedRect(panel, m.radius, m.radius)
-        _paint_glow(p, panel, m.radius, glow, glow_size)
+        paint_glow(p, rounded(panel, m.radius), glow, glow_size)
     else:
         p.setBrush(_color(palette.bg, opacity))
         corner = m.radius if radius is None else radius
@@ -191,18 +192,24 @@ def paint(
         _paint_column(p, column, rect, palette, m)
 
 
-def _paint_glow(p: QPainter, panel: QRectF, radius: float, glow: float, size: int) -> None:
+def rounded(r: QRectF, radius: float) -> QPainterPath:
+    path = QPainterPath()
+    path.addRoundedRect(r, radius, radius)
+    return path
+
+
+def paint_glow(p: QPainter, path: QPainterPath, glow: float, size: int) -> None:
     """邊框亮起來，再往內漸漸變淡；只畫裡面，視窗大小和吸邊都不用變。"""
     if glow <= 0:
         return
-    path = QPainterPath()
-    path.addRoundedRect(panel, radius, radius)
+    total = size * (size + 1) / 2
     p.save()
     p.setClipPath(path)
     for reach in range(1, size + 1):  # 線有一半在外面，所以寬度是兩倍
-        p.strokePath(path, QPen(_color("#ffffff", theme.GLOW_LAYER * glow), 2 * reach))
+        alpha = theme.GLOW_INNER * glow * (size + 1 - reach) / total
+        p.strokePath(path, QPen(_color("#ffffff", alpha), 2 * reach))
     p.restore()
-    p.strokePath(path, QPen(_color("#ffffff", theme.GLOW_RING * glow), 1.25))
+    p.strokePath(path, QPen(_color("#ffffff", theme.GLOW_RING * glow), theme.GLOW_WIDTH))
 
 
 def _paint_handle(p: QPainter, locked: bool, palette: Palette, height: int, m: Metrics) -> None:

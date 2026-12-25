@@ -50,6 +50,7 @@ from usage_monitor.ui.hovercard import GAP, TEXT_FROM, HoverCard
 from usage_monitor.ui.settings_dialog.flow import Flow
 from usage_monitor.ui.widget.glass import GlassBackdrop, WindowGlass
 from usage_monitor.ui.widget.liquid import pour_outline
+from usage_monitor.ui.widget.painter import paint_glow, rounded
 
 WINDOW_FLAG = "glass"
 """儀表板視窗的屬性：現在是不是玻璃樣式。"""
@@ -100,6 +101,18 @@ def paint_glass(
     p.strokePath(path, QPen(rim(theme.PANE_RIM), 1.2))
 
 
+def paint_hover(
+    p: QPainter,
+    r: QRectF,
+    glow: float,
+    radius: float = theme.PANE_CONTROL_RADIUS,
+    path: QPainterPath | None = None,
+) -> None:
+    """滑鼠停著的那一個：整圈亮起來，跟小工具的外框一樣。`glow`：淡入淡出到哪（0–1）。"""
+    path = path or rounded(r, min(radius, r.height() / 2))
+    paint_glow(p, path, theme.PANE_GLOW * glow, theme.PANE_GLOW_SIZE)
+
+
 def pour_path(now: QRectF, width: float, neck: float, radius: float) -> QPainterPath:
     """倒到一半的玻璃：兩頭圓、中間有細頸。"""
     points = pour_outline((now.left(), now.right()), width, neck, now.height(), radius)
@@ -145,6 +158,7 @@ def paint_switch(p: QPainter, r: QRectF, on: bool, flow: Flow) -> None:
     p.fillPath(path, _white(0.24 - 0.08 * lit))
     p.fillPath(path, light(0.45))
     paint_glass(p, knob, 1.3, path=path)
+    paint_hover(p, knob, flow.glow("mouse"), path=path)
 
 
 class _Pane(QObject):
@@ -168,7 +182,7 @@ class _Pane(QObject):
         if w.objectName() == "card":
             paint_glass(p, r, theme.PANE_CARD, base=theme.DIALOG_GLASS.card)
             return
-        strength = theme.PANE_CONTROL
+        strength, hover = theme.PANE_CONTROL, 0.0
         if w.objectName() == "kpi":
             strength = theme.PANE_CARD
         elif not w.isEnabled():
@@ -177,9 +191,10 @@ class _Pane(QObject):
             pressed = isinstance(w, QAbstractButton) and w.isDown()
             near = w.underMouse() or w.hasFocus()
             chosen = isinstance(w, QAbstractButton) and w.isCheckable() and w.isChecked()
-            states = (("near", near), ("pressed", pressed), ("chosen", chosen))
+            mouse = w.underMouse() and not chosen
+            states = (("near", near), ("mouse", mouse), ("pressed", pressed), ("chosen", chosen))
             self._flow.light([k for k, on in states if on])
-            bright = theme.PANE_HOVER
+            hover, bright = self._flow.glow("mouse"), theme.PANE_HOVER
             if isinstance(w, QAbstractButton) and w.isCheckable():
                 # 選取的那塊由 glass_selection 畫，才能流到別的按鈕；自己的底慢慢讓開
                 strength = theme.NAV_HOVER * (1 - self._flow.glow("chosen"))
@@ -188,6 +203,7 @@ class _Pane(QObject):
             strength *= (1 + (bright - 1) * self._flow.glow("near")) * (1 - 0.3 * press)
             r = r.adjusted(1.5 * press, press, -1.5 * press, -press)  # 按下去微微凹陷
         paint_glass(p, r, strength, theme.PANE_CONTROL_RADIUS)
+        paint_hover(p, r, hover)
         if isinstance(w, QComboBox):  # 樣式表拿掉右邊的灰色方塊時，箭頭也跟著不見
             x, y = r.right() - 15, r.center().y()
             p.setPen(QPen(QColor(theme.DIALOG_GLASS.text), 1.5))
@@ -437,6 +453,7 @@ class _Popup(QObject):
             rect, glow = self._flow.follow(self._item, QRectF(spot).adjusted(1, 1, -1, -1))
             if glow:
                 paint_glass(p, rect, theme.PANE_CONTROL * glow, theme.PANE_CONTROL_RADIUS)
+                paint_hover(p, rect, glow)
 
 
 class _ListItems(QObject):
@@ -487,6 +504,7 @@ class _ListItems(QObject):
             rect, glow = self._flow.follow(self._near, spot(self._near))
             if glow:
                 paint_glass(p, rect, theme.PANE_LIST_HOVER * glow, theme.PANE_CONTROL_RADIUS)
+                paint_hover(p, rect, glow)
         if chosen >= 0:
             paint_glass(p, spot(chosen), radius=theme.PANE_CONTROL_RADIUS)
         p.end()

@@ -30,6 +30,7 @@ from usage_monitor.ui.settings_dialog.glass_panes import (
     WINDOW_FLAG,
     glass_pane,
     paint_glass,
+    paint_hover,
     paint_switch,
 )
 from usage_monitor.ui.theme import DialogPalette
@@ -94,6 +95,7 @@ class NavList(QListWidget):
                 glow = self._flow.glow(i)
                 if glow and i != row:
                     paint_glass(p, self._pill(i), theme.NAV_HOVER * glow)
+                    paint_hover(p, self._pill(i), glow, theme.PANE_RADIUS)
             paint_glass(p, self._flow.place(row, self._pill(row)))
             p.end()
         super().paintEvent(e)
@@ -109,6 +111,7 @@ class ToggleSwitch(QAbstractButton):
         super().__init__(parent)
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)  # 滑鼠進出時重畫
         self._palette = palette
         self._flow = Flow(self, sideways=True, pour=theme.SWITCH_POUR)
 
@@ -128,6 +131,7 @@ class ToggleSwitch(QAbstractButton):
         r = QRectF(1, 1, self.width() - 2, self.height() - 2)
         radius = r.height() / 2
         if pal == theme.DIALOG_GLASS:
+            self._flow.light(["mouse"] if self.underMouse() else [])
             paint_switch(p, r, self.isChecked(), self._flow)
         elif self.isChecked():
             p.setPen(Qt.PenStyle.NoPen)

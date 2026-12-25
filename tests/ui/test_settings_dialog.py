@@ -16,7 +16,7 @@ import pytest
 pytest.importorskip("pytestqt")
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent, QWheelEvent
+from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent, QRegion, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QWidget
 from shiboken6 import isValid
@@ -375,6 +375,7 @@ def test_glass_panes_keep_text_readable() -> None:
         image.fill(back)
         painter = QPainter(image)
         paint_glass(painter, QRectF(1, 1, 198, 58), strength, theme.PANE_CONTROL_RADIUS, base)
+        glass_panes.paint_hover(painter, QRectF(1, 1, 198, 58), 1.0)  # 滑鼠停著時最亮
         painter.end()
         return max((image.pixelColor(100, y) for y in range(10, 50)), key=luminance)
 
@@ -449,6 +450,40 @@ def test_glass_list_shows_the_item_under_the_mouse(setup, qtbot, monkeypatch) ->
     QApplication.sendEvent(view.viewport(), QEvent(QEvent.Type.Leave))
     qtbot.waitUntil(lambda: last() == {chosen: 1.0})
     combo.hidePopup()
+
+
+def test_glass_lights_the_whole_edge_under_the_mouse(setup, qtbot, monkeypatch) -> None:
+    """2026-12-26：滑鼠停著的只亮一點點，深色背景上看不出來停在哪一個。"""
+    dialog = glass_dialog(setup, monkeypatch)
+    dialog.nav.setCurrentRow(1)
+    switch = dialog.locked.switch
+    unchosen = next(s for s in dialog.layout_samples.values() if not s.isChecked())
+
+    def edges(w: QWidget) -> tuple[int, int]:
+        """左、右邊框有多亮（疊在黑底上）。"""
+        image = QImage(w.size(), QImage.Format.Format_RGB32)
+        image.fill(QColor("black"))
+        w.render(image, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
+        y = w.height() // 2
+        return image.pixelColor(1, y).lightness(), image.pixelColor(w.width() - 2, y).lightness()
+
+    for page, w in ((1, dialog.interval), (2, unchosen)):
+        dialog.nav.setCurrentRow(page)
+        qtbot.wait(300)
+        before = edges(w)
+        w.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, True)
+        w.update()
+        qtbot.waitUntil(lambda w=w: min(edges(w)) > 180)
+        assert before[1] < 120  # 右邊平常幾乎是暗的
+        w.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, False)
+        w.update()
+        qtbot.waitUntil(lambda w=w, b=before: edges(w) == b)
+
+    dialog.nav.setCurrentRow(1)
+    flow = switch._flow  # pyright: ignore[reportPrivateUsage]
+    switch.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, True)
+    switch.update()
+    qtbot.waitUntil(lambda: flow.glow("mouse") == 1)
 
 
 class SteppedBackdrop(QObject):
