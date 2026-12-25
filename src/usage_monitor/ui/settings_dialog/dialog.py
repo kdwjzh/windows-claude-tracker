@@ -296,7 +296,7 @@ class SettingsDialog(QWidget):
         lang = self._lang
         page, lay = _page(t(lang, "nav_appearance"))
         samples = QWidget()
-        glass_selection(samples, theme.PANE_RADIUS)
+        glass_selection(samples, theme.PANE_RADIUS, theme.PANE_IN_USE)
         sl = QHBoxLayout(samples)
         sl.setContentsMargins(0, 0, 0, 0)
         sl.setSpacing(12)

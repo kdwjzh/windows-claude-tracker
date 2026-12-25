@@ -9,14 +9,24 @@ import gc
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from itertools import combinations
 from pathlib import Path
 
 import pytest
 
 pytest.importorskip("pytestqt")
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QEvent,
+    QObject,
+    QPoint,
+    QPointF,
+    QRect,
+    QRectF,
+    QSizeF,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent, QRegion, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QScrollArea, QWidget
@@ -1441,8 +1451,10 @@ def flowing(dialog: SettingsDialog) -> CardFlow | None:
 @pytest.mark.parametrize("width", [400, 800])
 @pytest.mark.parametrize("scroll", [0, 700])
 @pytest.mark.parametrize("order", ["bacd", "dabc", "bcda", "acbd"])
-def test_cards_pass_each_other_in_sight(qtbot, order: str, scroll: int, width: int) -> None:
-    """2026-12-26：卡片比視窗高。錯身要在看得到的地方，內容不能疊在一起，畫面不能空掉。"""
+def test_cards_slide_sideways_to_their_new_order(
+    qtbot, order: str, scroll: int, width: int
+) -> None:
+    """2026-12-26：縮小、鼓起來的卡片像一顆球；改成大小不變、只左右滑動。"""
     area = QScrollArea()
     qtbot.addWidget(area)
     area.setWidgetResizable(True)
@@ -1466,34 +1478,25 @@ def test_cards_pass_each_other_in_sight(qtbot, order: str, scroll: int, width: i
     assert flow is not None
     flow._timer.stop()  # pyright: ignore[reportPrivateUsage]
     view = QRectF(0, scroll, width, 500)
-    for pid, drop in flow.drops.items():  # 看得到的部分從原本的位置、原本的大小開始
-        seen = QRectF(before[pid]).intersected(view)
-        assert drop.rect().intersected(view) == seen
-    last = {pid: drop.rect().center() for pid, drop in flow.drops.items()}
-    frames = 0
+    start = {(pid, r.toRect().topLeft().toTuple()) for pid, r in flow.drawn()}
+    for pid, place in before.items():  # 從原本的位置開始
+        assert (pid, place.topLeft().toTuple()) in start or not view.intersects(place)
+    rows = {place.y() for place in before.values()}
+    last, frames = grid.places(), 0
     while not flow.finished:
-        rects = {pid: drop.rect() for pid, drop in flow.drops.items()}
-        shown = flow.shown()
-        for p, q in combinations(rects, 2):
-            both = rects[p].intersected(rects[q])
-            if both.width() * both.height() > 0.35 * rects[p].width() * rects[p].height():
-                assert shown[p] + shown[q] < 1.11, (frames, p, q)  # 一張淡出、另一張才淡入
-        if len(rects) == 2:  # 只有兩張：完全不用淡掉
-            assert min(shown.values()) > 0.7, frames
-        assert any(
-            r.intersected(view).height() > 60 and r.intersected(view).width() > 60
-            for r in rects.values()
-        ) or not rects, frames  # fmt: skip
+        seen = [r.intersected(view) for _, r in flow.drawn()]
+        assert sum(r.width() * r.height() for r in seen) > 0.25 * width * 500, frames  # 不會空掉
+        for pid, r in flow.drawn():
+            assert r.size() == QSizeF(cards[pid].size())  # 不變形
+            assert round(r.y()) in rows  # 只左右移動
         flow.grab()
         flow.advance(1 / 60)
         frames += 1
-        assert frames < 200
-        for pid, drop in flow.drops.items():
-            now = drop.rect().center()
-            assert (now - last[pid]).manhattanLength() < 110, (frames, pid)  # 不會瞬間跳過去
-            last[pid] = now
-    if any(before[pid] != cards[pid].geometry() for pid in flow.drops):
-        assert frames > 20
+        assert frames < 120
+        for pid, place in grid.places().items():
+            assert abs(place.x() - last[pid].x()) < 90, (frames, pid)  # 不會瞬間跳過去
+        last = grid.places()
+    assert frames > 20
     assert grid.places() == {pid: cards[pid].geometry() for pid in order}
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
     assert screen.geometry().isValid()  # 刪掉動畫元件不能連 QScreen 一起失效
@@ -1510,6 +1513,77 @@ def test_new_order_makes_the_cards_flow(setup, monkeypatch) -> None:
     store.update(lambda s: replace(s, providers=("codex", "claude", "antigravity", "grok_build")))
     assert flowing(dialog) is not None
     assert min(card.height() for _, card in cards) > 40  # 還沒有資料的卡片也看得到
+
+
+@pytest.mark.parametrize("setup", [FOUR], indirect=True)
+@pytest.mark.parametrize("width", [860, 1100, 1500])
+@pytest.mark.parametrize("order", ["bacd", "acbd", "cabd", "abdc", "bcad"])
+def test_cards_that_stay_look_the_same_while_others_move(
+    setup, monkeypatch, order: str, width: int
+) -> None:
+    """2026-12-26：別的卡片在移動時，沒動的卡片會變黑（內容淡掉、只剩玻璃）。"""
+    dialog, store = glass_dialog(setup, monkeypatch), setup[1]
+    names = dict(zip("abcd", ("claude", "codex", "antigravity", "grok_build"), strict=True))
+    store.update(lambda s: replace(s, providers=tuple(names.values())))
+    dialog.resize(width, 700)
+    for _ in range(3):
+        QApplication.processEvents()
+    grid = dialog.usage_grid
+    ratio = dialog.devicePixelRatioF()
+
+    def look(card: QWidget) -> QImage:
+        area = QRect(card.mapTo(dialog, QPoint()), card.size())
+        shown = area & QRect(grid.mapTo(dialog, QPoint()), grid.size()) & dialog.rect()
+        whole = dialog.grab().toImage()
+        return whole.copy(QRectF(QRectF(shown).topLeft() * ratio, shown.size() * ratio).toRect())
+
+    before = grid.places()
+    cards = dict(grid._cards)  # pyright: ignore[reportPrivateUsage]
+    looks = {pid: look(card) for pid, card in cards.items() if not card.visibleRegion().isEmpty()}
+    store.update(lambda s: replace(s, providers=tuple(names[k] for k in order)))
+    flow = flowing(dialog)
+    assert flow is not None
+    flow._timer.stop()  # pyright: ignore[reportPrivateUsage]
+    stay = [pid for pid in looks if cards[pid].geometry() == before[pid]]
+    for frame in range(60):
+        if flow.finished:
+            break
+        for pid in stay:
+            now = look(cards[pid])
+            spots = [
+                (now.pixelColor(x, y), looks[pid].pixelColor(x, y))
+                for x in range(4, now.width() - 4, 9)
+                for y in range(4, now.height() - 4, 9)
+            ]
+            off = max(
+                abs(getattr(a, part)() - getattr(b, part)())
+                for a, b in spots
+                for part in ("red", "green", "blue")
+            )
+            assert off <= 4, (frame, pid, off)
+        for _ in range(4):
+            if not flow.finished:
+                flow.advance(1 / 60)
+
+
+def test_layout_in_use_is_brighter_than_the_one_under_the_mouse(setup, monkeypatch) -> None:
+    """2026-12-26：使用中的版面外框太暗，看不出選了哪個。比右邊那條邊：玻璃本身在那裡最淡。"""
+    dialog = glass_dialog(setup, monkeypatch)
+    dialog.pages.setCurrentIndex(2)
+    QApplication.processEvents()
+
+    def edge(name: str) -> float:
+        sample = dialog.layout_samples[name]
+        box = QRect(sample.mapTo(dialog, QPoint()), sample.size())
+        image, ratio = dialog.grab().toImage(), dialog.devicePixelRatioF()
+        y = round(box.center().y() * ratio)
+        xs = range(round((box.right() - 5) * ratio), round(box.right() * ratio))
+        return sum(luminance(image.pixelColor(x, y)) for x in xs)
+
+    other = dialog.layout_samples["rings"]
+    monkeypatch.setattr(other, "underMouse", lambda: True)
+    other._flow._glow["mouse"] = 1.0  # pyright: ignore[reportPrivateUsage]
+    assert edge("bars") > edge("rings") * 1.1
 
 
 def test_card_flow_can_be_interrupted(setup, monkeypatch) -> None:

@@ -56,8 +56,6 @@ WINDOW_FLAG = "glass"
 """儀表板視窗的屬性：現在是不是玻璃樣式。"""
 PANE_FLAG = "glassPane"
 """有玻璃底的元件；樣式表用它把原本的底色拿掉（訊息視窗的按鈕沒有，照舊）。"""
-SKIP_FLAG = "glassSkip"
-"""這個元件暫時不畫玻璃：換順序時只截卡片的內容。"""
 POPUP_RADIUS = 12
 BLUR_RADIUS = 8
 """Windows 裁模糊範圍的圓角。"""
@@ -173,7 +171,7 @@ class _Pane(QObject):
     def eventFilter(self, o: QObject, e: QEvent) -> bool:  # noqa: N802 - Qt 的介面
         if not isinstance(o, QWidget) or e.type() != QEvent.Type.Paint:
             return False
-        if o.window().property(WINDOW_FLAG) and not o.property(SKIP_FLAG):
+        if o.window().property(WINDOW_FLAG):
             p = QPainter(o)
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             self._paint(p, o, QRectF(o.rect()).adjusted(1, 1, -1, -1))
@@ -222,9 +220,10 @@ def glass_pane(widget: QWidget, owner: QWidget | None = None) -> None:
 class _Selection(QObject):
     """幾個按鈕選一個：選取的玻璃畫在它們的上一層，換選項時流過去。"""
 
-    def __init__(self, row: QWidget, radius: float) -> None:
+    def __init__(self, row: QWidget, radius: float, glow: float) -> None:
         super().__init__(row)
         self._radius = radius
+        self._glow = glow
         self._flow = Flow(row, sideways=True, pour=theme.POUR)
 
     def eventFilter(self, o: QObject, e: QEvent) -> bool:  # noqa: N802 - Qt 的介面
@@ -246,14 +245,17 @@ class _Selection(QObject):
                     else None
                 )
                 paint_glass(p, now, radius=self._radius, path=path)
+                paint_hover(p, now, self._glow, self._radius, path)
                 p.end()
                 break
         return False
 
 
-def glass_selection(row: QWidget, radius: float = theme.PANE_CONTROL_RADIUS) -> None:
-    """`row` 裡直接放著幾個只能選一個的按鈕。"""
-    row.installEventFilter(_Selection(row, radius))
+def glass_selection(
+    row: QWidget, radius: float = theme.PANE_CONTROL_RADIUS, glow: float = 0.0
+) -> None:
+    """`row` 裡直接放著幾個只能選一個的按鈕。`glow`：選取的那塊整圈多亮（同 paint_hover）。"""
+    row.installEventFilter(_Selection(row, radius, glow))
 
 
 def glass_box(box: QMessageBox) -> None:
