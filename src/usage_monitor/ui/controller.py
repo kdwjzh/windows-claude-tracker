@@ -257,6 +257,10 @@ class Controller(QObject):
         return self._settings.widget.locked
 
     @property
+    def layout(self) -> str:
+        return self._settings.widget.layout
+
+    @property
     def opacity(self) -> float:
         return self._settings.widget.opacity
 
@@ -287,6 +291,9 @@ class Controller(QObject):
 
     def set_locked(self, locked: bool) -> None:
         self._update_widget_settings(locked=locked)
+
+    def set_layout(self, layout: str) -> None:
+        self._update_widget_settings(layout=layout)
 
     def set_opacity(self, opacity: float) -> None:
         self._update_widget_settings(opacity=opacity)

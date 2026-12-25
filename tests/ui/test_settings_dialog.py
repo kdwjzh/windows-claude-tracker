@@ -16,7 +16,7 @@ pytest.importorskip("pytestqt")
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt
 from PySide6.QtGui import QColor, QPaintEvent, QWheelEvent
-from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QWidget
 from shiboken6 import isValid
 
 from fakes import FakeClock
@@ -33,6 +33,7 @@ from usage_monitor.ui.settings_dialog import dialog as dialog_module
 from usage_monitor.ui.settings_dialog.dialog import THEME_CHOICES, SettingsDialog
 from usage_monitor.ui.settings_dialog.layout_sample import LayoutSample
 from usage_monitor.ui.settings_dialog.widgets import hotkey_text
+from usage_monitor.ui.widget.menu import build_tray_menu
 
 pytestmark = pytest.mark.qt
 
@@ -142,6 +143,29 @@ def test_style_and_opacity_are_on_the_appearance_page(setup) -> None:
     assert page is not None
     assert page.isAncestorOf(dialog.style_choice)
     assert page.isAncestorOf(dialog.opacity_card)
+
+
+def test_widget_menu_switches_layout(setup) -> None:
+    controller, store, _ = setup
+    menu = controller.widget_menu
+    texts = [a.text() for a in menu.actions()]
+    assert "重設位置" not in texts  # 很少用，只留在系統匣選單（小工具跑到螢幕外時要用）
+    tray_menu = build_tray_menu(controller)
+    assert "重設位置" in [a.text() for a in tray_menu.actions()]
+    sub = menu.actions()[texts.index("小工具版面")].menu()
+    assert isinstance(sub, QMenu)
+
+    def checked() -> list[str]:
+        menu.aboutToShow.emit()
+        return [a.text() for a in sub.actions() if a.isChecked()]
+
+    assert [a.text() for a in sub.actions()] == ["長條", "圓環"]
+    assert checked() == ["長條"]
+    sub.actions()[1].trigger()
+    assert store.current.widget.layout == "rings"
+    assert checked() == ["圓環"]
+    dialog_of(controller).layout_samples["bars"].click()  # 在「外觀」頁換，選單也要跟著
+    assert checked() == ["長條"]
 
 
 def test_glass_style_hides_opacity(setup) -> None:

@@ -23,6 +23,8 @@ class MenuHost(Protocol):
     @property
     def locked(self) -> bool: ...
     @property
+    def layout(self) -> str: ...
+    @property
     def opacity(self) -> float: ...
     @property
     def glass(self) -> bool: ...
@@ -42,6 +44,7 @@ class MenuHost(Protocol):
     def refresh(self) -> None: ...
     def open_about(self) -> None: ...
     def set_locked(self, locked: bool) -> None: ...
+    def set_layout(self, layout: str) -> None: ...
     def set_opacity(self, opacity: float) -> None: ...
     def reset_position(self) -> None: ...
     def set_widget_visible(self, visible: bool) -> None: ...
@@ -98,6 +101,16 @@ def build_widget_menu(host: MenuHost) -> QMenu:
     menu.addSeparator()
     lock = _check(menu, t(lang, "menu_lock"), host.set_locked)
 
+    layout_menu = menu.addMenu(t(lang, "layout"))
+    layout_group = QActionGroup(layout_menu)
+    layout_actions: list[tuple[str, QAction]] = []
+    for layout, key in theme.LAYOUT_CHOICES:
+        a = layout_menu.addAction(t(lang, key))
+        a.setCheckable(True)
+        layout_group.addAction(a)
+        a.triggered.connect(lambda _=False, v=layout: host.set_layout(v))
+        layout_actions.append((layout, a))
+
     opacity_menu = menu.addMenu(t(lang, "menu_opacity"))
     group = QActionGroup(opacity_menu)
     opacity_actions: list[tuple[float, QAction]] = []
@@ -108,7 +121,6 @@ def build_widget_menu(host: MenuHost) -> QMenu:
         a.triggered.connect(lambda _=False, v=value: host.set_opacity(v))
         opacity_actions.append((value, a))
 
-    _action(menu, t(lang, "menu_reset_position"), host.reset_position)
     menu.addSeparator()
     hide = _action(menu, t(lang, "menu_hide"), lambda: host.set_widget_visible(False))
     refresh_providers = _providers_menu(menu, host)
@@ -123,6 +135,8 @@ def build_widget_menu(host: MenuHost) -> QMenu:
         refresh_providers()
         hide.setText(f"{t(lang, 'menu_hide')}\t{host.hotkey}")
         opacity_menu.menuAction().setVisible(not host.glass)  # 玻璃有自己的深淺，不透明度用不到
+        for layout, a in layout_actions:
+            a.setChecked(layout == host.layout)
         for value, a in opacity_actions:
             a.setChecked(abs(value - host.opacity) < 0.01)
 

@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- The widget's right-click menu can switch the widget layout; "Reset position" is now only in the tray menu
 - Settings has a new Appearance page; the opacity slider moved there from General
 - The exe's file description (Properties → Details) now names all four services instead of only Claude and Codex
 

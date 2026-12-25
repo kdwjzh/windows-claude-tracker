@@ -66,8 +66,6 @@ from usage_monitor.ui.viewmodel import (
 
 STYLE_CHOICES = ((False, "style_normal"), (True, "style_glass"))
 """(widget.glass, 顯示名稱)"""
-LAYOUT_CHOICES = (("bars", "layout_bars"), ("rings", "layout_rings"))
-"""(widget.layout, 顯示名稱)"""
 THEME_CHOICES = (("system", "theme_system"), ("dark", "theme_dark"), ("light", "theme_light"))
 """(設定值, 翻譯 key)"""
 OPACITY_DEBOUNCE_MS = 150
@@ -286,13 +284,13 @@ class SettingsDialog(QWidget):
         sl.setSpacing(12)
         self.layout_choice = QButtonGroup(self)
         self.layout_samples: dict[str, LayoutSample] = {}
-        for i, (value, key) in enumerate(LAYOUT_CHOICES):
+        for i, (value, key) in enumerate(theme.LAYOUT_CHOICES):
             sample = LayoutSample(value, t(lang, key), self._palette, lang)
             self.layout_samples[value] = sample
             self.layout_choice.addButton(sample, i)
             sl.addWidget(sample, 1)
         self.layout_choice.idToggled.connect(
-            lambda i, on: self._widget(layout=LAYOUT_CHOICES[i][0]) if on else None
+            lambda i, on: self._widget(layout=theme.LAYOUT_CHOICES[i][0]) if on else None
         )
         layout_card = SettingCard(t(lang, "layout"), subtitle=t(lang, "layout_hint"))
         layout_card.add_below(samples)

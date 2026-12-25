@@ -360,6 +360,8 @@ HOUSEKEEPING_MS = 2_000
 REPAINT_MS = 60_000
 """倒數文字重畫間隔（不打 API）。"""
 OPACITY_CHOICES = (1.0, 0.9, 0.75, 0.6)
+LAYOUT_CHOICES = (("bars", "layout_bars"), ("rings", "layout_rings"))
+"""(widget.layout, 顯示名稱)：右鍵選單和「外觀」頁共用。"""
 
 
 def dialog_levels(dialog: DialogPalette) -> Palette:
