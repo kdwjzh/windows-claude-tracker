@@ -53,6 +53,21 @@ class RowVM:
 
 
 @dataclass(frozen=True)
+class RingVM:
+    """圓環版的一個圓環（ADR 0014）。"""
+
+    letter: str
+    text: str
+    """圓環下面的百分比，跟外圈是同一個週期。"""
+    filled: float
+    level: Level | None
+    inner_filled: float
+    inner_level: Level | None
+    """長週期；沒有另外的長週期時 None（不畫）。"""
+    style: RowStyle
+
+
+@dataclass(frozen=True)
 class HoverLineVM:
     label: str
     """「5 小時」「7 天」"""
@@ -78,6 +93,7 @@ class ColumnVM:
     note: str | None
     note_kind: NoteKind | None
     rows: tuple[RowVM, ...]
+    ring: RingVM
     hover: HoverVM
     badge: str | None = None
     """欄名旁的方案標籤（「PRO」「MAX 5x」）；放不下時畫面會省略，不撐寬小工具。"""
@@ -300,6 +316,34 @@ def _row(
     )
 
 
+RING_LETTERS = {"codex": "X"}
+"""圓環中間的字母：預設用名稱的第一個字，Codex 會跟 Claude 一樣所以另外指定。"""
+
+
+def _ring(provider: ProviderInfo, usage: Usage | None, style: RowStyle, now: datetime) -> RingVM:
+    """外圈是短週期，沒有短週期的服務用長週期（Antigravity 分組時是最高的那組）。"""
+    pid, title = provider
+    letter = RING_LETTERS.get(pid, title[:1])
+    if usage is None or style in (RowStyle.ERROR, RowStyle.EMPTY):
+        return RingVM(letter, EMPTY, 0, None, 0, None, style)
+
+    def percent(w: Window) -> float:
+        return w.percent if w.available and not reset_passed(w, now) else 0
+
+    session, long = usage.session, usage.long
+    main = percent(session if session.available else long)
+    inner = percent(long) if session.available and long.available else None
+    return RingVM(
+        letter,
+        percent_text(main),
+        segments_for(main),
+        level_of(main),
+        segments_for(inner) if inner is not None else 0,
+        level_of(inner) if inner is not None else None,
+        style,
+    )
+
+
 def _hover(
     title: str, state: ProviderState | None, now: datetime, tz: tzinfo | None, lang: Lang
 ) -> HoverVM:
@@ -371,12 +415,16 @@ def build_column(
     pid, title = provider
     hover = _hover(title, state, now, tz, lang)
 
-    def rows(windows: tuple[Window, Window], style: RowStyle) -> tuple[RowVM, ...]:
-        return tuple(_row(w, i, style, now, tz, lang) for i, w in enumerate(windows))
+    usage = state.usage if state else None
+
+    def drawn(windows: tuple[Window, Window], style: RowStyle) -> tuple[tuple[RowVM, ...], RingVM]:
+        """長條版的兩列和圓環版的圓環。"""
+        rows = tuple(_row(w, i, style, now, tz, lang) for i, w in enumerate(windows))
+        return rows, _ring(provider, usage, style, now)
 
     if state is None:
         return ColumnVM(
-            pid, title, t(lang, "loading"), NoteKind.MUTED, rows(_windows(None), RowStyle.EMPTY),
+            pid, title, t(lang, "loading"), NoteKind.MUTED, *drawn(_windows(None), RowStyle.EMPTY),
             hover,
         )  # fmt: skip
 
@@ -386,22 +434,22 @@ def build_column(
         note = error_note(state.error, lang)  # type: ignore[arg-type]
         badge = "FREE" if is_free_plan(state) else badge
         return ColumnVM(
-            pid, title, note, NoteKind.MUTED, rows(windows, RowStyle.EMPTY), hover, badge
+            pid, title, note, NoteKind.MUTED, *drawn(windows, RowStyle.EMPTY), hover, badge
         )
     if needs_action(state):
         assert state.error is not None
         note = error_note(state.error, lang)
         return ColumnVM(
-            pid, title, note, NoteKind.ERROR, rows(windows, RowStyle.ERROR), hover, badge
+            pid, title, note, NoteKind.ERROR, *drawn(windows, RowStyle.ERROR), hover, badge
         )
 
     if state.stale and state.usage is not None:
         note = timefmt.ago(state.usage.fetched_at, now, lang)
         return ColumnVM(
-            pid, title, note, NoteKind.MUTED, rows(windows, RowStyle.STALE), hover, badge
+            pid, title, note, NoteKind.MUTED, *drawn(windows, RowStyle.STALE), hover, badge
         )
 
-    return ColumnVM(pid, title, None, None, rows(windows, RowStyle.NORMAL), hover, badge)
+    return ColumnVM(pid, title, None, None, *drawn(windows, RowStyle.NORMAL), hover, badge)
 
 
 def build_widget_vm(

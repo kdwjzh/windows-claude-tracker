@@ -42,6 +42,7 @@ def test_defaults_match_spec() -> None:
             "hotkey": "Ctrl+Alt+U",
             "theme": "system",
             "glass": False,
+            "layout": "bars",
         },
         "update_check": {
             "enabled": True,  # CLAUDE.md §7 第 9 題：預設開啟
@@ -362,3 +363,10 @@ def test_write_atomic_cleans_up_on_failure(tmp_path: Path) -> None:
     with pytest.raises(OSError):
         write_atomic(target, "x")
     assert [p.name for p in tmp_path.iterdir()] == ["settings.json"]
+
+
+def test_unknown_widget_layout_falls_back_to_bars() -> None:
+    assert settings_from_dict({"widget": {"layout": "rings"}})[0].widget.layout == "rings"
+    settings, warnings = settings_from_dict({"widget": {"layout": "pie"}})
+    assert settings.widget.layout == "bars"
+    assert len(warnings) == 1

@@ -81,14 +81,16 @@ def snap(
     return x, y
 
 
-def keep_anchor(pos: Point, old_width: int, new_width: int, work: Rect) -> Point:
-    """寬度跟著文字改變時：小工具在螢幕右半邊就固定右緣（往左長），否則固定左緣。
+def keep_anchor(pos: Point, old: Size, new: Size, work: Rect) -> Point:
+    """大小跟著文字或版面改變時：小工具在螢幕右半邊就固定右緣（往左長），否則固定左緣；上下同理。
 
     預設位置在右下角，這樣數字變長時小工具不會慢慢往螢幕外長出去。
     """
     x, y = pos
-    if x + old_width / 2 > work.x + work.w / 2:
-        x += old_width - new_width
+    if x + old[0] / 2 > work.x + work.w / 2:
+        x += old[0] - new[0]
+    if y + old[1] / 2 > work.y + work.h / 2:
+        y += old[1] - new[1]
     return x, y
 
 

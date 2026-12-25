@@ -38,8 +38,9 @@ class FakeBackdrop(QObject):
         super().__init__(parent)
         self.calls: list[str] = []
 
-    def start(self, hwnd: int, *, retry: bool = True) -> None:
+    def start(self, hwnd: int, *, retry: bool = True, radius: float | None = None) -> None:
         self.calls.append("start")
+        self.radius = radius
 
     def pause(self, hwnd: int) -> None:
         self.calls.append("pause")
@@ -256,7 +257,9 @@ class FakeCapture:
 class FakeRenderer:
     def __init__(self, surface: object) -> None: ...
 
-    def render(self, frame: Frame, width: int, height: int, scale: float) -> QImage:
+    def render(
+        self, frame: Frame, width: int, height: int, scale: float, radius: float | None = None
+    ) -> QImage:
         image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
         image.fill(QColor("#ff00ff"))
         return image

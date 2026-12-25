@@ -1,0 +1,30 @@
+# 0014. Optional ring layout for the widget
+
+- Date: 2026-12-25
+- Status: accepted (horizontal version; a vertical one may follow)
+
+## Context
+
+The maintainer wants a smaller, more visual widget that users can choose instead of the bars. ADR 0001 rejected double rings as *the* design because they leave no room for the reset times. This adds them as a choice; the bars stay the default.
+
+## Decision
+
+- `widget.layout` in `settings.json`: `"bars"` (default) or `"rings"`, chosen under Settings → Appearance → "Widget layout". It is separate from the interface style (Normal / Glass) and the theme, and every combination works. It isn't called "theme" because that name already means dark / light
+- One ring per service in a pill-shaped panel, in the shared service order (ADR 0011). The outer ring and the percentage below are the 5-hour window; the thin arc inside is the long window. A service without a 5-hour window shows its long window on the outer ring and has no inner arc
+- The outer ring has the service's title color, then yellow from 70% and red from 90% (the same thresholds as the bars). The inner arc is white (dark in the light theme) with the same yellow and red
+- A letter in the middle (C, X for Codex, A, G) instead of the official logos, whose brand rules haven't been checked
+- The inner arc turns once when new data arrives. It doesn't spin all the time: that would distract and keep redrawing the widget
+- Reset times and error reasons are in the hover card only
+
+## Reasons and alternatives
+
+| Alternative | Why not |
+| --- | --- |
+| Replace the bars | The bars show the reset times at a glance |
+| Average or highest window on the outer ring | Unclear which limit the number means |
+| Put the choice into the interface style list | Every new layout would double the list |
+
+## Costs
+
+- No reset time, plan badge or period label without hovering
+- When the glass can't be drawn and Windows blurs the background instead, the panel has small rounded corners, because Windows can't blur a pill shape

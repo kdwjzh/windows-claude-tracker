@@ -1205,3 +1205,15 @@ def test_group_buttons_choose_the_group(qapp) -> None:
     panel.set_vm(build_service_usage(provider, None, samples[:1], NOW, group="Gem"))
     assert panel.groups_box.isHidden()  # 只剩一組：不用切換
     panel.grab()
+
+
+def test_widget_layout_choice(setup) -> None:
+    controller, store, _ = setup
+    dialog = dialog_of(controller)
+    choice = dialog.layout_choice
+    assert [choice.itemText(i) for i in range(choice.count())] == ["長條", "圓環"]
+    assert choice.currentIndex() == 0
+    choice.setCurrentIndex(1)
+    assert store.current.widget.layout == "rings"
+    dialog.refresh()
+    assert choice.currentIndex() == 1

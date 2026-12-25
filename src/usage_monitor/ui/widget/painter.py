@@ -78,6 +78,8 @@ class Layout:
     height: int
     columns: tuple[QRect, ...]
     """每一欄的範圍（懸停卡判斷滑鼠在哪一欄）。"""
+    radius: float | None = None
+    """圓角；None＝長條版的（一般和玻璃不同）。"""
 
 
 def layout(vm: WidgetVM, m: Metrics = METRICS) -> Layout:
@@ -125,19 +127,21 @@ def paint_panel(
     glass: QImage | None = None,
     blurred: bool = False,
     glow: float = 0.0,
+    radius: float | None = None,
     m: Metrics = METRICS,
 ) -> None:
     """小工具和懸停卡的背景；只有背景套用不透明度，文字與進度條維持清楚。
 
     `glass`：玻璃背景的圖（已含圓角與亮邊），有的話取代面板底色。
     `blurred`：後面的畫面由 Windows 模糊，這裡只畫深色調和亮邊。
-    `glow`：玻璃邊緣的光暈（0–1），代替拖曳時的藍框。"""
+    `glow`：玻璃邊緣的光暈（0–1），代替拖曳時的藍框。
+    `radius`：指定圓角；`blurred` 時不管它，因為 Windows 模糊的範圍只能是小圓角。"""
     panel = QRectF(0.5, 0.5, width - 1, height - 1)
     border = _color(palette.drag_border) if dragging else _color(palette.border)
     p.setPen(QPen(border, 1.5 if dragging else m.border))
     if glass is not None:
         p.drawImage(QRectF(0, 0, width, height), glass)
-        _paint_glow(p, panel, GLASS_METRICS.radius, glow)
+        _paint_glow(p, panel, GLASS_METRICS.radius if radius is None else radius, glow)
     elif blurred:
         p.setPen(QPen(_color("#ffffff", theme.BLUR_EDGE), m.border))
         p.setBrush(_color(palette.bg, theme.BLUR_TINT))
@@ -145,7 +149,8 @@ def paint_panel(
         _paint_glow(p, panel, m.radius, glow)
     else:
         p.setBrush(_color(palette.bg, opacity))
-        p.drawRoundedRect(panel, m.radius, m.radius)
+        corner = m.radius if radius is None else radius
+        p.drawRoundedRect(panel, corner, corner)
 
 
 def paint(
@@ -208,8 +213,11 @@ def _paint_handle(p: QPainter, locked: bool, palette: Palette, height: int, m: M
             QRectF(x, m.pad_t + 2, m.handle_w, height - m.pad_t - m.pad_b - 4), 1.5, 1.5
         )
         return
-    # 鎖頭：U 形鎖環＋方形鎖身
-    cx, cy = x + m.handle_w / 2, height / 2 + 3
+    paint_lock(p, x + m.handle_w / 2, height / 2 + 3, palette)
+
+
+def paint_lock(p: QPainter, cx: float, cy: float, palette: Palette) -> None:
+    """鎖頭：U 形鎖環＋方形鎖身。"""
     pen = QPen(_color(palette.text_secondary), 1.4)
     p.setPen(pen)
     p.setBrush(Qt.BrushStyle.NoBrush)

@@ -64,6 +64,8 @@ from usage_monitor.ui.viewmodel import (
 
 STYLE_CHOICES = ((False, "style_normal"), (True, "style_glass"))
 """(widget.glass, 顯示名稱)"""
+LAYOUT_CHOICES = (("bars", "layout_bars"), ("rings", "layout_rings"))
+"""(widget.layout, 顯示名稱)"""
 THEME_CHOICES = (("system", "theme_system"), ("dark", "theme_dark"), ("light", "theme_light"))
 """(設定值, 翻譯 key)"""
 OPACITY_DEBOUNCE_MS = 150
@@ -276,6 +278,14 @@ class SettingsDialog(QWidget):
     def _build_appearance(self) -> QWidget:
         lang = self._lang
         page, lay = _page(t(lang, "nav_appearance"))
+        self.layout_choice = ComboBox()
+        for _, key in LAYOUT_CHOICES:
+            self.layout_choice.addItem(t(lang, key))
+        self.layout_choice.currentIndexChanged.connect(
+            lambda i: self._widget(layout=LAYOUT_CHOICES[i][0]) if i >= 0 else None
+        )
+        lay.addWidget(SettingCard(t(lang, "layout"), self.layout_choice, t(lang, "layout_hint")))
+
         self.style_choice = ComboBox()
         for _, key in STYLE_CHOICES:
             self.style_choice.addItem(t(lang, key))
@@ -494,6 +504,9 @@ class SettingsDialog(QWidget):
         self.visible.set_checked_silently(w.visible)
         self.locked.set_checked_silently(w.locked)
         self.fullscreen.set_checked_silently(w.hide_on_fullscreen)
+        self.layout_choice.blockSignals(True)
+        self.layout_choice.setCurrentIndex([v for v, _ in LAYOUT_CHOICES].index(w.layout))
+        self.layout_choice.blockSignals(False)
         self.style_choice.blockSignals(True)
         self.style_choice.setCurrentIndex([v for v, _ in STYLE_CHOICES].index(w.glass))
         self.style_choice.blockSignals(False)

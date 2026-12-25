@@ -6,7 +6,9 @@ WS_EX_NOACTIVATE（點擊不搶焦點）。
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRect, Qt, QTimer, QVariantAnimation, Signal
+from functools import partial
+
+from PySide6.QtCore import QEasingCurve, QPoint, QRect, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QContextMenuEvent, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QWidget
 
@@ -14,7 +16,7 @@ from usage_monitor.platform import topmost
 from usage_monitor.ui import theme
 from usage_monitor.ui.theme import Palette
 from usage_monitor.ui.viewmodel import ColumnVM, WidgetVM
-from usage_monitor.ui.widget import painter, placement
+from usage_monitor.ui.widget import painter, placement, rings
 from usage_monitor.ui.widget.glass import GlassBackdrop, WindowGlass
 
 DRAG_START_PX = 3
@@ -27,7 +29,9 @@ class UsageWidget(QWidget):
     hover_column = Signal(object, QRect)
     """(ColumnVM | None, 該欄的全域範圍)：滑鼠停留 0.5 秒後送出；離開時送出 None。"""
 
-    def __init__(self, vm: WidgetVM, palette: Palette, opacity: float = 0.9) -> None:
+    def __init__(
+        self, vm: WidgetVM, palette: Palette, opacity: float = 0.9, layout: str = "bars"
+    ) -> None:
         super().__init__(
             None,
             Qt.WindowType.FramelessWindowHint
@@ -51,7 +55,11 @@ class UsageWidget(QWidget):
         self._glow_fade = QVariantAnimation(self)
         self._glow_fade.setDuration(theme.GLOW_FADE_MS)
         self._glow_fade.valueChanged.connect(self._set_glow)
-        self._layout = painter.layout(vm)
+        self._rings = layout == "rings"
+        self._spin: dict[str, float] = {}
+        self._spins: dict[str, QVariantAnimation] = {}
+        self._layout = self._measure(vm)
+        self._glass.set_radius(self._layout.radius)
         self._press: QPoint | None = None
         self._press_window: QPoint | None = None
         self._dragging = False
@@ -70,17 +78,42 @@ class UsageWidget(QWidget):
 
     def set_vm(self, vm: WidgetVM) -> None:
         self._vm = vm
-        self._layout = painter.layout(vm)
-        old_width = self.width()
-        if (old_width, self.height()) != (self._layout.width, self._layout.height):
+        self._layout = self._measure(vm)
+        self._glass.set_radius(self._layout.radius)
+        old, new = (self.width(), self.height()), (self._layout.width, self._layout.height)
+        if old != new:
             self.setFixedSize(self._layout.width, self._layout.height)
             if not self._dragging and self.screen() is not None:
                 g = self.screen().availableGeometry()
                 work = placement.Rect(g.x(), g.y(), g.width(), g.height())
-                x, y = placement.keep_anchor(
-                    (self.x(), self.y()), old_width, self._layout.width, work
-                )
+                x, y = placement.keep_anchor((self.x(), self.y()), old, new, work)
                 self.move(x, y)
+        self.update()
+
+    def _measure(self, vm: WidgetVM) -> painter.Layout:
+        return rings.layout(vm) if self._rings else painter.layout(vm)
+
+    def set_layout(self, layout: str) -> None:
+        self._rings = layout == "rings"
+        self._cancel_hover()
+        self.set_vm(self._vm)
+
+    def spin(self, provider_id: str) -> None:
+        """圓環版：這個服務剛拿到新資料，內圈弧線轉一圈。"""
+        if not self._rings or not self.isVisible():
+            return
+        turn = self._spins.get(provider_id)
+        if turn is None:
+            turn = self._spins[provider_id] = QVariantAnimation(self)
+            turn.setDuration(theme.RING_SPIN_MS)
+            turn.setStartValue(0.0)
+            turn.setEndValue(360.0)
+            turn.setEasingCurve(QEasingCurve.Type.InOutCubic)
+            turn.valueChanged.connect(lambda angle: self._set_spin(provider_id, angle))
+        turn.start()
+
+    def _set_spin(self, provider_id: str, angle: float) -> None:
+        self._spin[provider_id] = angle
         self.update()
 
     def set_palette(self, palette: Palette) -> None:
@@ -152,10 +185,12 @@ class UsageWidget(QWidget):
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         p = QPainter(self)
-        painter.paint(
+        palette = theme.GLASS if self._glass.active else self._palette
+        paint = partial(rings.paint, spin=self._spin) if self._rings else painter.paint
+        paint(
             p,
             self._vm,
-            theme.GLASS if self._glass.active else self._palette,
+            palette,
             opacity=self._opacity,
             dragging=self._dragging,
             glass=self._glass.image,

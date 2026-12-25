@@ -40,12 +40,14 @@ SCALE = 2
 pad = math.ceil(GLASS_METRICS.pad * SCALE)
 common = [GLASS.text, GLASS.text_secondary, GLASS.text_dim, GLASS.error_text, GLASS.error_mark,
          *GLASS.provider_titles.values()]
-# 視窗、大小、有文字的範圍（左、上、右、下留多少）、文字顏色；懸停卡的百分比用綠色和黃色寫
-CASES = (("widget", 400, 59, (20, 8, 10, 9), common),
-         ("card", 320, 140, (13, 15, 13, 12), [*common, GLASS.ok, GLASS.warn]))
+# 視窗、大小、有文字的範圍（左、上、右、下留多少）、文字顏色、圓角；懸停卡的百分比用綠色和黃色寫
+CASES = (("widget", 400, 59, (20, 8, 10, 9), common, None),
+         ("card", 320, 140, (13, 15, 13, 12), [*common, GLASS.ok, GLASS.warn], None),
+         ("rings", 197, 69, (39, 20, 24, 9), common, 34.5))
 BACKS = ("white", "black", "#ffb400", "#fff3c4", "#5b9cff", "#f1d9d3", "stripes")
 bad = 0
-for (window, W, H, (left, top, right, bottom), texts), name in itertools.product(CASES, BACKS):
+for case, name in itertools.product(CASES, BACKS):
+    window, W, H, (left, top, right, bottom), texts, radius = case
     w, h = W * SCALE + 2 * pad, H * SCALE + 2 * pad
     darkest = min(luminance(QColor(c)) for c in texts)
     back = QImage(w, h, QImage.Format.Format_RGB32)
@@ -56,7 +58,7 @@ for (window, W, H, (left, top, right, bottom), texts), name in itertools.product
             p.fillRect(x, 0, 48, h, QColor("#101820"))
         p.end()
     frame = Frame(bytes(back.constBits()), w, h, back.bytesPerLine())
-    glass = renderer.render(frame, W * SCALE, H * SCALE, SCALE)
+    glass = renderer.render(frame, W * SCALE, H * SCALE, SCALE, radius)
     brightest = max(luminance(glass.pixelColor(x, y))
                     for x in range(left * SCALE, (W - right) * SCALE, 5)
                     for y in range(top * SCALE, (H - bottom) * SCALE, 2))

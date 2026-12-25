@@ -1,0 +1,122 @@
+"""圓環版的繪製和切換（ADR 0014）。"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("pytestqt")
+pytest.importorskip("PySide6.QtGui", exc_type=ImportError)
+
+from PySide6.QtCore import QRect
+from PySide6.QtGui import QColor, QImage, QPainter
+
+from fakes import FakeClock
+from usage_monitor.core.models import ProviderState, Usage, Window
+from usage_monitor.services.settings.store import SettingsStore
+from usage_monitor.services.state_store import StateStore
+from usage_monitor.ui import theme
+from usage_monitor.ui.controller import Controller
+from usage_monitor.ui.viewmodel import build_widget_vm
+from usage_monitor.ui.widget import rings
+
+pytestmark = pytest.mark.qt
+
+NOW = datetime(2026, 12, 25, 8, tzinfo=UTC)
+M = theme.RING_METRICS
+CATALOG = [("claude", "Claude"), ("codex", "Codex")]
+
+
+def state(percent: float, long: float = 0) -> ProviderState:
+    reset = NOW + timedelta(hours=2)
+    u = Usage(Window(True, percent, reset, "5h"), Window(True, long, reset, "7d"), NOW)
+    return ProviderState("claude", u, None, False, None)
+
+
+def draw(s: ProviderState | None, palette: theme.Palette, *, locked: bool = False) -> QImage:
+    states = {"claude": s} if s else {}
+    vm = build_widget_vm(CATALOG[:1], states, NOW, locked=locked)
+    lay = rings.layout(vm)
+    image = QImage(lay.width, lay.height, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(QColor(0, 0, 0, 0))
+    p = QPainter(image)
+    rings.paint(p, vm, palette)
+    p.end()
+    return image
+
+
+def right_of_ring(image: QImage) -> str:
+    """3 點鐘方向的外圈：用量超過 25% 才會亮。"""
+    x = M.grip_pad_l + M.grip_w + M.grip_pad_r + M.size - 2
+    return image.pixelColor(x, M.pad_t + M.size // 2).name()
+
+
+@pytest.mark.usefixtures("qapp")
+@pytest.mark.parametrize("palette", [theme.DARK, theme.LIGHT, theme.GLASS])
+@pytest.mark.parametrize("locked", [True, False])
+def test_ring_uses_service_colour_until_warning(palette: theme.Palette, locked: bool) -> None:
+    def colour(percent: float) -> str:
+        return right_of_ring(draw(state(percent), palette, locked=locked))
+
+    assert colour(60) == palette.title_color("claude")
+    assert colour(70) == palette.warn
+    assert colour(90) == palette.crit
+    assert colour(10) not in (palette.title_color("claude"), palette.warn, palette.crit)
+    draw(None, palette)  # 讀取中也要畫得出來
+
+
+@pytest.mark.usefixtures("qapp")
+def test_columns_do_not_overlap_and_fit() -> None:
+    lay = rings.layout(build_widget_vm(CATALOG, {}, NOW))
+    first, second = lay.columns
+    assert first.right() < second.left()
+    assert QRect(0, 0, lay.width, lay.height).contains(second)
+    assert lay.radius == lay.height / 2
+
+
+@pytest.fixture
+def setup(qapp, tmp_path: Path) -> Iterator[tuple[Controller, SettingsStore, StateStore]]:
+    store = SettingsStore(tmp_path / "settings.json")
+    store.load()
+    states = StateStore()
+    controller = Controller(
+        qapp, store, states, CATALOG, FakeClock(NOW), refresh=lambda: None,
+        log_file=tmp_path / "monitor.log", on_quit=lambda: None,
+    )  # fmt: skip
+    controller.start()
+    yield controller, store, states
+    controller.shutdown()
+
+
+def switch(store: SettingsStore, layout: str) -> None:
+    store.update(lambda s: replace(s, widget=replace(s.widget, layout=layout)))
+
+
+def test_switching_layout_keeps_the_default_corner(setup, qtbot) -> None:
+    controller, store, _ = setup
+    widget = controller.widget
+    before = widget.geometry()
+    switch(store, "rings")
+    qtbot.waitUntil(lambda: widget.height() != before.height())
+    assert (widget.geometry().right(), widget.geometry().bottom()) == (
+        before.right(),
+        before.bottom(),
+    )
+    assert store.current.widget.pos is None  # 沒拖過就不存位置
+    assert widget.grab().width() > 0
+    switch(store, "bars")
+    qtbot.waitUntil(lambda: widget.geometry() == before)
+
+
+def test_new_data_turns_the_arc_once(setup, qtbot) -> None:
+    controller, store, states = setup
+    switch(store, "rings")
+    qtbot.waitUntil(lambda: controller.widget.height() == rings.layout(controller.widget.vm).height)
+    spin = controller.widget._spin  # pyright: ignore[reportPrivateUsage]
+    states.update(state(36, 18))
+    qtbot.waitUntil(lambda: 0 < spin.get("claude", 0) < 360)
+    qtbot.waitUntil(lambda: spin["claude"] == 360)

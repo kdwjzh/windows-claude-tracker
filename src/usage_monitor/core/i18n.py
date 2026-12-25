@@ -118,6 +118,10 @@ _ZH_TW: dict[str, str] = {
     "visible": "顯示小工具",
     "locked": "鎖定位置",
     "locked_hint": "避免不小心拖動",
+    "layout": "小工具版面",
+    "layout_hint": "圓環：外圈和百分比是 5 小時用量，裡面的細弧線是 7 天；重置時間移到圓環上看",
+    "layout_bars": "長條",
+    "layout_rings": "圓環",
     "style": "介面樣式",
     "style_hint": "玻璃會透出後面模糊的畫面；讀到的畫面只留在記憶體，不存檔、不上傳",
     "style_normal": "一般",
@@ -404,6 +408,11 @@ _EN: dict[str, str] = {
     "visible": "Show widget",
     "locked": "Lock position",
     "locked_hint": "Prevents accidental dragging",
+    "layout": "Widget layout",
+    "layout_hint": "Rings: the outer ring and the percentage are the 5-hour usage, "
+    "the thin arc inside is the 7-day usage; hover a ring for reset times",
+    "layout_bars": "Bars",
+    "layout_rings": "Rings",
     "style": "Interface style",
     "style_hint": "Glass shows what is behind it, blurred. "
     "What it reads from the screen stays in memory and is never saved or sent",

@@ -21,6 +21,7 @@ A small always-on-top widget that sits just above the Windows taskbar and shows 
 - Green below 70%, yellow 70–89%, red 90% and above; hover over the widget to see the exact reset time and per-model weekly limits such as Fable
 - Dashboard "Usage" page: whether this period's quota will last (pace and a run-out estimate), when you used it and hit the 5-hour limit over the last 8 days, and how this period compares with earlier ones, counting early resets. Hover over a line chart to see the values at that moment. Drag a card's handle (or use its ⋯ menu) to change the order; the widget columns follow the same order
 - Tray icon (check it when the widget is hidden), auto-hide in full screen, `Ctrl+Alt+U` to show/hide
+- Optional ring layout (Settings → Appearance → "Widget layout"): one ring per service in a smaller widget. The outer ring and the percentage are the 5-hour usage (the long window for services without one), the thin arc inside is the 7-day usage; hover a ring for the reset times
 - Optional glass style (experimental; Settings → Appearance → "Interface style"): the widget and its hover card blur and bend what is behind them, and the dashboard gets a blurred see-through background drawn by Windows. For the widget and hover card the app reads the part of the screen behind them; it stays in memory and is never saved or sent
 - Supports the **Microsoft Store version of Claude Desktop** (data in `%LOCALAPPDATA%\Claude-Data\`)
 - English and Traditional Chinese; follows your Windows display language by default and can be switched in Settings
@@ -85,6 +86,7 @@ Location: `%APPDATA%\MyUsageMonitor\settings.json`. Prefer the Settings window (
 | `widget.hide_on_fullscreen` | `true` | Hide automatically while a video or game is full screen |
 | `widget.hotkey` | `"Ctrl+Alt+U"` | Show/hide shortcut (modifiers + A–Z / 0–9 / F1–F24) |
 | `widget.theme` | `"system"` | `"system"` (follow Windows), `"dark"`, `"light"` |
+| `widget.layout` | `"bars"` | Widget layout: `"bars"` or `"rings"` |
 | `widget.glass` | `false` | Interface style: `false` = Normal, `true` = Glass (experimental, dark in both themes; `widget.opacity` isn't used) |
 | `update_check.enabled` | `true` | Check GitHub for the latest version 30 seconds after start and every 24 hours (connects only to `api.github.com` and sends no personal data); when off, it checks only when you press "Check for updates" in About or choose it from the right-click menu |
 | `update_check.skipped_version` | `null` | Version saved by "Skip this version"; you won't be reminded about it again |

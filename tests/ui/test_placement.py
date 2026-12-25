@@ -52,11 +52,11 @@ def test_snap_on_secondary_screen_with_offset_origin() -> None:
     ],
 )
 def test_keep_anchor_when_width_grows(pos: tuple[int, int], expected: tuple[int, int]) -> None:
-    assert keep_anchor(pos, 500, 530, PRIMARY.work) == expected
+    assert keep_anchor(pos, (500, 59), (530, 59), PRIMARY.work) == expected
 
 
 def test_keep_anchor_when_width_shrinks_on_right() -> None:
-    assert keep_anchor((1412, 962), 500, 470, PRIMARY.work) == (1442, 962)
+    assert keep_anchor((1412, 962), (500, 59), (470, 59), PRIMARY.work) == (1442, 962)
 
 
 def test_screen_for_uses_center_and_falls_back_to_primary() -> None:

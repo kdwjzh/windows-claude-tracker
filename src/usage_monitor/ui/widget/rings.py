@@ -1,0 +1,138 @@
+"""圓環版的小工具（ADR 0014）：每個服務一個圓環，排成膠囊形。只畫，不處理事件。
+
+外圈和下面的百分比是短週期，內圈的細弧線是長週期；重置時間看懸停卡。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from PySide6.QtCore import QPointF, QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QImage, QPainter, QPen
+
+from usage_monitor.core.levels import Level
+from usage_monitor.ui.theme import RING_METRICS, Palette, RingMetrics
+from usage_monitor.ui.viewmodel import ColumnVM, RowStyle, WidgetVM
+from usage_monitor.ui.widget.painter import Layout, draw_text, font, paint_lock, paint_panel
+
+CENTER = Qt.AlignmentFlag.AlignCenter
+TOP = 90 * 16
+"""QPainter 的角度：從 3 點鐘方向逆時針算，單位 1/16 度；圓環從 12 點鐘開始。"""
+
+
+def layout(vm: WidgetVM, m: RingMetrics = RING_METRICS) -> Layout:
+    height = m.pad_t + m.size + m.text_gap + m.text_h + m.pad_b
+    x = m.grip_pad_l + m.grip_w + m.grip_pad_r
+    rects: list[QRect] = []
+    for i in range(len(vm.columns)):
+        if i:
+            x += m.col_gap
+        rects.append(QRect(x, 0, m.size, height))
+        x += m.size
+    return Layout(width=x + m.pad_r, height=height, columns=tuple(rects), radius=height / 2)
+
+
+def paint(
+    p: QPainter,
+    vm: WidgetVM,
+    palette: Palette,
+    *,
+    opacity: float = 1.0,
+    dragging: bool = False,
+    glass: QImage | None = None,
+    blurred: bool = False,
+    glow: float = 0.0,
+    spin: Mapping[str, float] | None = None,
+    m: RingMetrics = RING_METRICS,
+) -> None:
+    """`spin`：provider id → 內圈弧線轉到幾度（剛拿到新資料時轉一圈）。"""
+    lay = layout(vm, m)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+    paint_panel(
+        p,
+        lay.width,
+        lay.height,
+        palette,
+        opacity=opacity,
+        dragging=dragging,
+        glass=glass,
+        blurred=blurred,
+        glow=glow,
+        radius=lay.radius,
+    )
+    _paint_grip(p, vm.locked, palette, lay.height, m)
+    for column, rect in zip(vm.columns, lay.columns, strict=True):
+        _paint_ring(p, column, rect, palette, (spin or {}).get(column.provider_id, 0.0), m)
+
+
+def _paint_grip(p: QPainter, locked: bool, palette: Palette, height: int, m: RingMetrics) -> None:
+    cx, cy = m.grip_pad_l + m.grip_w / 2, height / 2
+    if locked:
+        paint_lock(p, cx, cy + 3, palette)
+        return
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(palette.handle))
+    off, r = (m.grip_w - m.grip_dot) / 2, m.grip_dot / 2
+    for dx in (-off, off):
+        for dy in (-off, off):
+            p.drawEllipse(QPointF(cx + dx, cy + dy), r, r)
+
+
+def _arc(p: QPainter, box: QRectF, width: float, color: QColor, part: float, turn: float) -> None:
+    """從 12 點鐘順時針畫 part（0–1）圈。"""
+    if part <= 0:
+        return
+    pen = QPen(color, width)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap if part < 1 else Qt.PenCapStyle.FlatCap)
+    p.setPen(pen)
+    p.drawArc(box, round(TOP - turn * 16), round(-360 * 16 * part))
+
+
+def _paint_ring(
+    p: QPainter, c: ColumnVM, rect: QRect, palette: Palette, turn: float, m: RingMetrics
+) -> None:
+    ring = c.ring
+    stale = ring.style is RowStyle.STALE
+    failed = ring.style is RowStyle.ERROR
+    p.setBrush(Qt.BrushStyle.NoBrush)
+
+    half = m.ring_w / 2
+    outer = QRectF(rect.x(), m.pad_t, m.size, m.size).adjusted(half, half, -half, -half)
+    if failed:
+        track = QColor(palette.seg_error)
+    elif palette.seg_edge > 0:  # 玻璃：跟長條版的空格子一樣透出後面，不填深色
+        track = QColor("#ffffff")
+        track.setAlphaF(m.glass_track)
+    else:
+        track = QColor(palette.seg_empty)
+    p.setPen(QPen(track, m.ring_w))
+    p.drawEllipse(outer)
+    if ring.level is not None:
+        normal = ring.level is Level.OK and not stale
+        color = (
+            palette.title_color(c.provider_id)
+            if normal
+            else palette.level_color(ring.level, stale=stale)
+        )
+        _arc(p, outer, m.ring_w, QColor(color), ring.filled / 10, 0)
+    if ring.inner_level is not None:
+        if ring.inner_level is not Level.OK:
+            color = palette.level_color(ring.inner_level, stale=stale)
+        else:
+            color = palette.text_dim if stale else palette.text
+        inset = m.ring_w + m.inner_gap
+        inner = outer.adjusted(inset, inset, -inset, -inset)
+        _arc(p, inner, m.inner_w, QColor(color), ring.inner_filled / 10, turn)
+
+    dim = ring.style in (RowStyle.STALE, RowStyle.EMPTY)
+    p.setFont(font(m.letter_px, bold=True))
+    letter_color = palette.text_dim if dim or failed else palette.text
+    draw_text(p, outer, ring.letter, letter_color, palette, CENTER)
+
+    p.setFont(font(m.text_px, bold=True))
+    text_rect = QRectF(rect.x() - 4, m.pad_t + m.size + m.text_gap, rect.width() + 8, m.text_h)
+    text, color = (ring.text, palette.text_dim if dim else palette.text)
+    if failed:
+        text, color = "!", palette.error_mark
+    draw_text(p, text_rect, text, color, palette, CENTER)

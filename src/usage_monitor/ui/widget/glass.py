@@ -129,8 +129,10 @@ class GlassRenderer:
         self._vao.create()
         self._target: QOpenGLFramebufferObject | None = None
 
-    def render(self, frame: Frame, width: int, height: int, scale: float) -> QImage:
-        """`frame` 比玻璃每邊多 pad；width、height 是玻璃的實體像素。"""
+    def render(
+        self, frame: Frame, width: int, height: int, scale: float, radius: float | None = None
+    ) -> QImage:
+        """`frame` 比玻璃每邊多 pad；width、height 是玻璃的實體像素；`radius` 是邏輯像素。"""
         m = self._m
         size = QSize(width, height)
         if self._target is None or self._target.size() != size:
@@ -152,7 +154,8 @@ class GlassRenderer:
         texture.bind(0)
         program.setUniformValue1i(program.uniformLocation("back"), 0)
         for name, value in (
-            ("pad", m.pad), ("radius", m.radius), ("bezel", m.bezel), ("bend", m.bend),
+            ("pad", m.pad), ("radius", m.radius if radius is None else radius),
+            ("bezel", m.bezel), ("bend", m.bend),
             ("blur", m.blur), ("tint", m.tint_alpha), ("maxBright", m.max_bright), ("scale", scale),
         ):  # fmt: skip
             program.setUniformValue1f(program.uniformLocation(name), float(value))
@@ -208,16 +211,19 @@ class GlassBackdrop(QObject):
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._shown: set[int] = set()
+        self._radius: dict[int, float | None] = {}
         self._fresh: set[int] = set()
         """剛顯示的視窗：後面的畫面就算沒變也一定重畫一張。"""
         self._broken = False
         self._thread: threading.Thread | None = None
 
-    def start(self, hwnd: int, *, retry: bool = True) -> None:
-        """`hwnd` 要已經顯示在畫面上（見 BackdropCapture）。`retry`：之前失敗過也再試一次。"""
+    def start(self, hwnd: int, *, retry: bool = True, radius: float | None = None) -> None:
+        """`hwnd` 要已經顯示在畫面上（見 BackdropCapture）。`retry`：之前失敗過也再試一次。
+        `radius`：圓角，None＝GLASS_METRICS 的。"""
         if self._broken and not retry:
             self.failed.emit()
             return
+        self._radius[hwnd] = radius
         self._fresh.add(hwnd)
         self._shown.add(hwnd)
         running = self._thread is not None and self._thread.is_alive()
@@ -306,7 +312,7 @@ class GlassBackdrop(QObject):
                 raise OSError("抓不到視窗後面的畫面")
             return
         if pane.last is None or frame != pane.last[0]:  # 沒變就不重算
-            image = renderer.render(frame, width, height, scale)
+            image = renderer.render(frame, width, height, scale, self._radius.get(hwnd))
             if not stop.is_set():
                 self.ready.emit(hwnd, image)
         elif rect == pane.last[1]:
@@ -330,6 +336,7 @@ class WindowGlass(QObject):
         self.blurred = False
         """折射做不到，改由 Windows 模糊後面的畫面。"""
         self._failed = False
+        self._radius: float | None = None
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(GLASS_START_MS)
@@ -361,6 +368,12 @@ class WindowGlass(QObject):
             self.shown()
         self._redraw()
 
+    def set_radius(self, radius: float | None) -> None:
+        """版面換了：用新的圓角重畫。"""
+        if radius != self._radius:
+            self._radius = radius
+            self.shown()
+
     def shown(self) -> None:
         if self._backdrop is not None and self._window.isVisible():
             self._timer.start()
@@ -379,7 +392,7 @@ class WindowGlass(QObject):
 
     def _start(self) -> None:
         if self._backdrop is not None and self._window.isVisible():
-            self._backdrop.start(self._hwnd, retry=self._main)
+            self._backdrop.start(self._hwnd, retry=self._main, radius=self._radius)
 
     def _on_ready(self, hwnd: int, image: QImage) -> None:
         # 停掉或隱藏之後，可能還有一張在路上

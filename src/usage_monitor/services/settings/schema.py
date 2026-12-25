@@ -20,6 +20,7 @@ MIN_INTERVAL_MINUTES = 1
 MAX_INTERVAL_MINUTES = 24 * 60
 MIN_OPACITY = 0.3
 THEMES = ("system", "dark", "light")
+LAYOUTS = ("bars", "rings")
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,8 @@ class WidgetSettings:
     """"system"（跟隨 Windows）、"dark"、"light"。"""
     glass: bool = False
     """實驗性的玻璃背景（ADR 0013）：會持續讀取小工具後面的螢幕畫面，所以預設關閉。"""
+    layout: str = "bars"
+    """小工具版面："bars"（長條）、"rings"（圓環，ADR 0014）。"""
 
 
 @dataclass(frozen=True)
@@ -179,6 +182,7 @@ def _widget_from_dict(raw: object, warnings: list[str]) -> WidgetSettings:
         hotkey=r.text("hotkey", default.hotkey),
         theme=r.text("theme", default.theme, THEMES),
         glass=r.boolean("glass", default.glass),
+        layout=r.text("layout", default.layout, LAYOUTS),
     )
 
 

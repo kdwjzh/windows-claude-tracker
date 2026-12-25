@@ -178,6 +178,35 @@ METRICS = Metrics()
 
 
 @dataclass(frozen=True)
+class RingMetrics:
+    """圓環版的尺寸（ADR 0014）。"""
+
+    size: int = 38
+    ring_w: float = 4
+    inner_gap: float = 1
+    inner_w: float = 1.75
+    glass_track: float = 0.28
+    """玻璃上圓環還沒填到的部分：白色的濃度。"""
+    letter_px: int = 13
+    text_px: int = 12
+    text_h: int = 15
+    text_gap: int = 2
+    pad_t: int = 8
+    pad_b: int = 6
+    pad_r: int = 20
+    col_gap: int = 14
+    grip_pad_l: int = 15
+    grip_w: int = 9
+    grip_dot: int = 3
+    grip_pad_r: int = 11
+
+
+RING_METRICS = RingMetrics()
+RING_SPIN_MS = 900
+"""拿到新資料時，內圈弧線轉一圈的時間；不一直轉，才不會分心又耗電。"""
+
+
+@dataclass(frozen=True)
 class GlassMetrics:
     """玻璃背景（ADR 0013）。改了要在各種背景重量文字對比。"""
 

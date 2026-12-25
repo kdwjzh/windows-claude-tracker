@@ -174,7 +174,9 @@ class Controller(QObject):
         self._lang = self._resolve_lang(self._settings)
 
         palette = self._palette()
-        self.widget = UsageWidget(self._widget_vm(), palette, self.opacity)
+        self.widget = UsageWidget(
+            self._widget_vm(), palette, self.opacity, self._settings.widget.layout
+        )
         self.card = HoverCard(palette)
         self._set_glass(self._settings.widget.glass)
         self.card.set_lang(self._lang)
@@ -588,6 +590,8 @@ class Controller(QObject):
         self._providers = self._enabled_providers(settings)
         if new.opacity != old.opacity:
             self.widget.set_opacity(new.opacity)
+        if new.layout != old.layout:
+            self.widget.set_layout(new.layout)
         if new.glass != old.glass:
             self._set_glass(new.glass)
         if new.theme != old.theme:
@@ -605,6 +609,11 @@ class Controller(QObject):
             self._updates.settings_changed()
         if self._dialog is not None:
             self._dialog.refresh()
+        if new.layout != old.layout:  # 大小變了：沒拖過就回預設位置，拖過就貼齊並存新位置
+            if new.pos is None:
+                self._place()
+            else:
+                self._on_drag_finished()
 
     # ---------------------------------------------------------------- 重畫
 
@@ -635,6 +644,8 @@ class Controller(QObject):
     def _on_state(self, state: ProviderState) -> None:
         self._recent.update(state)
         self._render()
+        if state.error is None:
+            self.widget.spin(state.provider_id)
         for n in self._notifier.update(self._providers, self._states.all(), self._lang):
             self._on_notification_click = self.run_diagnose
             self.tray.notify(n.title, f"{n.body}\n{t(self._lang, 'notify_click')}")
