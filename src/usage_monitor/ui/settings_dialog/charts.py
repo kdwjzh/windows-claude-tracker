@@ -428,7 +428,8 @@ class WindowCalendarChart(_DayGrid):
             inner = row_h - 2
             p.setPen(Qt.PenStyle.NoPen)
             ends = [h for h, _ in bar.steps[1:]] + [bar.end]
-            for (start, percent), end in zip(bar.steps, ends, strict=True):
+            # 跨午夜、午夜前還沒有紀錄的那段沒有數值（ends 會多一個），只畫灰框
+            for (start, percent), end in zip(bar.steps, ends, strict=False):
                 height = inner * min(max(percent, 0.0), 100.0) / 100
                 rect = QRectF(x_of(start), top + inner - height, x_of(end) - x_of(start), height)
                 # 對齊像素：相鄰色塊之間才不會有反鋸齒造成的細縫

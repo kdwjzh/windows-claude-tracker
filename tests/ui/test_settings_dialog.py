@@ -1098,6 +1098,29 @@ def test_today_is_highlighted_in_dates(qapp, monkeypatch) -> None:
     assert drawn == [("昨天", False), ("今天", True), ("明天", False)]
 
 
+def test_calendar_draws_a_window_without_samples_before_midnight(qtbot) -> None:
+    """視窗跨午夜、第一筆紀錄在午夜之後（程式剛開）：前一天那段沒有數值，只畫灰框。
+
+    以前會丟 ValueError，整張圖畫到一半（2026-12-26 實機的 log）。
+    """
+    from usage_monitor.services.history import Sample
+    from usage_monitor.ui.settings_dialog.charts import WindowCalendarChart
+    from usage_monitor.ui.usage_vm import window_calendar_vm
+
+    midnight = datetime(2026, 11, 17, tzinfo=UTC)
+    first = Sample("claude", "session", "5h", midnight + timedelta(hours=1), 40, None)
+    sample = replace(first, resets_at=midnight + timedelta(hours=3))
+    vm = window_calendar_vm([sample], [], midnight + timedelta(hours=2), UTC)
+    assert [bar.steps for bar in vm.bars] == [(), ((1.0, 40),)]
+    chart = WindowCalendarChart(theme.DIALOG_DARK, "", Lang.ZH_TW)
+    qtbot.addWidget(chart)
+    chart.resize(300, theme.HEAT_HEIGHT)
+    chart.set_vm(vm)
+    with qtbot.captureExceptions() as errors:
+        chart.grab()
+    assert errors == []
+
+
 def test_hour_charts_tips_and_long_only_view(qapp) -> None:
     """熱力圖與 5h 視窗：滑鼠停在格子上有說明；只有長週期的服務沒有切換鈕。"""
     from PySide6.QtCore import QPointF

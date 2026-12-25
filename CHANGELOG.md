@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - A new refresh interval takes effect at once, counted from the last update; before, the app first waited for the old interval to pass, so changing 5 minutes to 1 minute seemed to do nothing
 - The hover card has the same width for every service and a fitting place: with bars centered above the service under the mouse, with rings always centered above the widget (pushed inward at a screen edge)
+- The Usage page's "5h windows" chart was drawn only in part when a window began before midnight but was first recorded after it, for example when the app was started past midnight
 
 ## [2.5.0] - 2026-12-25
 
