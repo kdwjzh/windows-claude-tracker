@@ -39,6 +39,8 @@ class UsageGrid(QWidget):
         self.indicator.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.indicator.hide()
         self._flow: CardFlow | None = None
+        self._going: CardFlow | None = None
+        """換順序的當下還沒流完的那一次。"""
         self._scroll_by = 0
         self._dragging: str | None = None
         self._last = QPoint()
@@ -49,6 +51,8 @@ class UsageGrid(QWidget):
     def set_cards(self, cards: Sequence[tuple[str, QWidget]]) -> None:
         """要顯示的卡片（監控對象代碼, 卡片），依順序；不在清單裡的卡片由呼叫端隱藏。"""
         if list(cards) != self._cards:
+            busy = self._flow is not None and not self._flow.finished
+            self._going = self._flow if busy else None
             self._stop_flow()
             self._cards = list(cards)
             self._relayout(force=True)
@@ -58,7 +62,7 @@ class UsageGrid(QWidget):
         """每張卡片現在看起來在哪裡（正在流動的話，是流到一半的位置），依順序。"""
         flow = self._flow if self._flow is not None and not self._flow.finished else None
         return {
-            pid: flow.rect_of(pid).toRect() if flow else card.geometry()
+            pid: flow.drops[pid].rect().toRect() if flow and pid in flow.drops else card.geometry()
             for pid, card in self._cards
         }
 
@@ -66,7 +70,15 @@ class UsageGrid(QWidget):
         """換了順序、卡片也已經就位：從 `before`（換之前的 places）流過來。"""
         cards = dict(self._cards)
         if self.isVisible() and list(before) != list(cards) and before.keys() == cards.keys():
-            self._flow = CardFlow(self, self._cards, before, background)
+            going, self._going = self._going, None
+            view, area = self.rect(), self._scroll_area()
+            if area is not None:
+                port = area.viewport()
+                view &= QRect(self.mapFrom(port.window(), port.mapTo(port.window(), QPoint())),
+                              port.size())  # fmt: skip
+            self._flow = CardFlow(self, self._cards, before, background, view, going)
+            if area is not None:  # 只演看得到的部分：捲動了就直接就位
+                area.verticalScrollBar().valueChanged.connect(self._flow.stop)
 
     def _stop_flow(self) -> None:
         if self._flow is not None and not self._flow.finished:

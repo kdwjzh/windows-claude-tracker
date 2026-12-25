@@ -19,7 +19,7 @@ pytest.importorskip("pytestqt")
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent, QRegion, QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QScrollArea, QWidget
 from shiboken6 import isValid
 
 from fakes import FakeClock
@@ -39,6 +39,7 @@ from usage_monitor.ui.settings_dialog.dialog import THEME_CHOICES, SettingsDialo
 from usage_monitor.ui.settings_dialog.glass_panes import paint_glass
 from usage_monitor.ui.settings_dialog.layout_sample import LayoutSample
 from usage_monitor.ui.settings_dialog.style import stylesheet
+from usage_monitor.ui.settings_dialog.usage_grid import UsageGrid
 from usage_monitor.ui.settings_dialog.usage_page import UsagePanel
 from usage_monitor.ui.settings_dialog.widgets import NavList, hotkey_text
 from usage_monitor.ui.widget import widget as widget_module
@@ -1437,57 +1438,78 @@ def flowing(dialog: SettingsDialog) -> CardFlow | None:
     return flow if flow is not None and not flow.finished else None
 
 
-@pytest.mark.parametrize(
-    "order",
-    [
-        "codex claude antigravity grok_build",
-        "codex grok_build claude antigravity",
-        "grok_build claude codex antigravity",
-    ],
-)
-@pytest.mark.parametrize("width", [860, 1100])
-@pytest.mark.parametrize("setup", [FOUR], indirect=True)
-def test_cards_flow_to_their_new_order(setup, monkeypatch, order: str, width: int) -> None:
-    dialog = glass_dialog(setup, monkeypatch)
-    store = setup[1]
-    first = ("claude", "codex", "antigravity", "grok_build")
-    store.update(lambda s: replace(s, providers=first))
-    dialog.resize(width, 600)
-    for _ in range(3):
-        QApplication.processEvents()
-    grid = dialog.usage_grid
+@pytest.mark.parametrize("width", [400, 800])
+@pytest.mark.parametrize("scroll", [0, 700])
+@pytest.mark.parametrize("order", ["bacd", "dabc", "bcda", "acbd"])
+def test_cards_pass_each_other_in_sight(qtbot, order: str, scroll: int, width: int) -> None:
+    """2026-12-26：卡片比視窗高。錯身要在看得到的地方，內容不能疊在一起，畫面不能空掉。"""
+    area = QScrollArea()
+    qtbot.addWidget(area)
+    area.setWidgetResizable(True)
+    area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    grid = UsageGrid()
+    area.setWidget(grid)
+    cards = {pid: QWidget() for pid in "abcd"}
+    for card in cards.values():
+        card.setFixedHeight(870)
+    grid.set_cards(list(cards.items()))
+    area.resize(width, 500)
+    area.show()
+    QApplication.processEvents()
+    area.verticalScrollBar().setValue(scroll)
     before = grid.places()
     screen = QApplication.primaryScreen()
-    store.update(lambda s: replace(s, providers=tuple(order.split())))
-    flow = flowing(dialog)
+    grid.set_cards([(pid, cards[pid]) for pid in order])
+    QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest.value)
+    grid.flow_from(before, QColor("#80202020"))
+    flow = grid._flow  # pyright: ignore[reportPrivateUsage]
     assert flow is not None
-    # 還沒有資料的卡片也看得到
-    assert min(card.height() for _, card in grid._cards) > 40  # pyright: ignore[reportPrivateUsage]
     flow._timer.stop()  # pyright: ignore[reportPrivateUsage]
-    for pid, place in grid.places().items():  # 從舊的位置開始
-        assert place.topLeft() == before[pid].topLeft()
-    last = {pid: flow.rect_of(pid) for pid in before}
-    steps = 0
+    view = QRectF(0, scroll, width, 500)
+    for pid, drop in flow.drops.items():  # 看得到的部分從原本的位置、原本的大小開始
+        seen = QRectF(before[pid]).intersected(view)
+        assert drop.rect().intersected(view) == seen
+    last = {pid: drop.rect().center() for pid, drop in flow.drops.items()}
+    frames = 0
     while not flow.finished:
+        rects = {pid: drop.rect() for pid, drop in flow.drops.items()}
         shown = flow.shown()
-        for a, b in combinations(shown, 2):
-            r, q = flow.rect_of(a), flow.rect_of(b)
-            both = r.intersected(q)
-            if both.width() * both.height() > 0.35 * r.width() * r.height():
-                assert shown[a] + shown[b] < 1.11  # 蓋在一起時，一張淡出、另一張才淡入
-        flow.grab()  # 每一格都畫得出來
-        flow.advance(1 / 50)
-        steps += 1
-        assert steps < 200
-        for pid in before:
-            now = flow.rect_of(pid)
-            assert (now.topLeft() - last[pid].topLeft()).manhattanLength() < 700  # 不會瞬間跳過去
+        for p, q in combinations(rects, 2):
+            both = rects[p].intersected(rects[q])
+            if both.width() * both.height() > 0.35 * rects[p].width() * rects[p].height():
+                assert shown[p] + shown[q] < 1.11, (frames, p, q)  # 一張淡出、另一張才淡入
+        if len(rects) == 2:  # 只有兩張：完全不用淡掉
+            assert min(shown.values()) > 0.7, frames
+        assert any(
+            r.intersected(view).height() > 60 and r.intersected(view).width() > 60
+            for r in rects.values()
+        ) or not rects, frames  # fmt: skip
+        flow.grab()
+        flow.advance(1 / 60)
+        frames += 1
+        assert frames < 200
+        for pid, drop in flow.drops.items():
+            now = drop.rect().center()
+            assert (now - last[pid]).manhattanLength() < 110, (frames, pid)  # 不會瞬間跳過去
             last[pid] = now
-    assert steps > 20
-    assert grid.places() == {pid: card.geometry() for pid, card in grid._cards}  # pyright: ignore[reportPrivateUsage]
-    assert list(grid.places()) == order.split()
+    if any(before[pid] != cards[pid].geometry() for pid in flow.drops):
+        assert frames > 20
+    assert grid.places() == {pid: cards[pid].geometry() for pid in order}
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
     assert screen.geometry().isValid()  # 刪掉動畫元件不能連 QScreen 一起失效
+
+
+@pytest.mark.parametrize("setup", [FOUR], indirect=True)
+def test_new_order_makes_the_cards_flow(setup, monkeypatch) -> None:
+    dialog = glass_dialog(setup, monkeypatch)
+    store = setup[1]
+    store.update(lambda s: replace(s, providers=("claude", "codex", "antigravity", "grok_build")))
+    QApplication.processEvents()
+    cards = dialog.usage_grid._cards  # pyright: ignore[reportPrivateUsage]
+    assert flowing(dialog) is None
+    store.update(lambda s: replace(s, providers=("codex", "claude", "antigravity", "grok_build")))
+    assert flowing(dialog) is not None
+    assert min(card.height() for _, card in cards) > 40  # 還沒有資料的卡片也看得到
 
 
 def test_card_flow_can_be_interrupted(setup, monkeypatch) -> None:
@@ -1521,12 +1543,16 @@ def test_card_flow_can_be_interrupted(setup, monkeypatch) -> None:
     assert flowing(dialog) is None
     order("claude", "codex")
     assert flowing(dialog) is not None
+    dialog.usage_grid._scroll_area().verticalScrollBar().valueChanged.emit(5)  # pyright: ignore
+    assert flowing(dialog) is None  # 捲動了：直接就位
+    order("codex", "claude")
+    assert flowing(dialog) is not None
     dialog.hide()
     assert flowing(dialog) is None
 
     dialog.show()
     store.update(lambda s: replace(s, widget=replace(s.widget, glass=False)))
-    order("codex", "claude")
+    order("claude", "codex")
     assert flowing(dialog_of(controller)) is None  # 一般樣式：直接換位置
 
 
