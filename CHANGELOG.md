@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-26
+
+The glass style now moves like a liquid and turns bright on bright backgrounds, and everything in the dashboard is glass. The normal style looks the same as before. Also fixes a new refresh interval not taking effect at once, and short freezes when changing settings. From v2.0.0, use Settings → About → "Update now".
+
 ### Added
 
 - With the glass style, the hover card grows out of the widget like a drop of liquid: it rises from the service under the mouse, stretches a thin neck, breaks off and spreads into the card (0.6 seconds). The normal style shows the card at once, as before
@@ -419,7 +423,8 @@ First public release. The app works the same as 0.11.2; this version marks the m
 - `pre-commit`: ruff, gitleaks
 - ADRs 0001–0003
 
-[Unreleased]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.3.0...v2.3.1

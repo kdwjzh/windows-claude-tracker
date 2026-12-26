@@ -1,7 +1,7 @@
 # CLAUDE.md: Claude / Codex / Antigravity / Grok Build usage monitor (Python) — handover notes
 
 > For Claude Code: read this whole file before starting any work. This file holds the specs, decisions and rules; algorithm details (tokens, decryption, API formats) are in `docs/algorithms.md`. If the two disagree, this file wins.
-> Version: matches app v2.5.0 | Maintainer: kdwjzh | **Reply to the maintainer in Traditional Chinese**
+> Version: matches app v2.6.0 | Maintainer: kdwjzh | **Reply to the maintainer in Traditional Chinese**
 
 ---
 
@@ -39,7 +39,7 @@ The Microsoft Store version of Claude Desktop moved its data to `%LOCALAPPDATA%\
 | Architecture | Layers (core → providers/platform → services → ui) + a service plug-in interface; dependency direction enforced by import-linter | Changing one feature doesn't ripple into others, see §4 and §5 |
 | HTTP | `requests` + `truststore.inject_into_ssl()`, behind a `Transport` interface | Uses the Windows certificate store; tests can swap in a fake Transport |
 | Decryption | `ctypes` calling `crypt32.CryptUnprotectData` + `cryptography.AESGCM` | No pywin32 dependency |
-| UI framework | **PySide6 (Qt 6)**: `QWidget` for the widget, `QSystemTrayIcon` for the tray | Native rounded translucent frameless windows, dragging and per-monitor DPI; the cost is an exe of about 57 MB (v2.5.0) |
+| UI framework | **PySide6 (Qt 6)**: `QWidget` for the widget, `QSystemTrayIcon` for the tray | Native rounded translucent frameless windows, dragging and per-monitor DPI; the cost is an exe of about 57 MB (v2.6.0) |
 | UI look | **Design v1** (`docs/design/v1-*.png`: 10-segment bars, green/yellow/red). The two other directions (double rings, big numbers) are **not used** as the design; a ring layout is an optional choice (ADR 0014) | Decided 2026-10-29, see ADR 0001 |
 | Default poll interval | 5 minutes, minimum 1 minute | |
 | Token source order | CLI `.credentials.json` (only if not expired) → desktop new path → desktop old path (regular install) → desktop old path (Store) | See §3.1 |
@@ -696,6 +696,7 @@ Progress and per-version details are in `CHANGELOG.md`.
 | 17 Chart hover and one service order | Values under the mouse on the Usage page line charts; the widget, tray tooltip and Usage page share one service order (ADR 0011); today's date highlighted on the Usage page charts; "Check for updates" in the widget and tray menus | v2.4.0 |
 | 18 Grok Build | Grok Build (formerly Cursor) usage from its own `GetCurrentPeriodUsage` RPC, Auto / API in the hover card, plan badge (ADR 0012) | v2.4.0 |
 | 19 Glass style and ring layout | Optional glass background for the widget, hover card and dashboard (ADR 0013); optional ring layout with service logos, in a row or upright (ADR 0014); Appearance page; the widget stays below other menus | v2.5.0 |
+| 20 Liquid glass | With the glass style: the hover card, lists, side bar, switches and order changes flow like a liquid, the whole dashboard is glass, bright glass on bright backgrounds (ADR 0013); the Usage page is recalculated only when needed | v2.6.0 |
 
 ### Possible future work
 
