@@ -12,7 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
-- With the glass style, the widget and its hover card turn into clear, bright glass with dark text when most of what is behind them is bright, such as a white desktop or a web page; before, they looked like a dark block there. On dark or mixed backgrounds nothing changes
+- With the glass style, the widget and its hover card turn into bright glass with dark text and a shaded edge when most of what is behind them is bright, such as a white desktop or a web page; before, they looked like a dark block there. On dark or mixed backgrounds nothing changes
 - With the glass style, the rings of the ring layout glow in brighter colors, and the widget's edge is brighter under the mouse and while dragging
 - The theme setting moved from General to Appearance, below the interface style; it is hidden while Glass is chosen, because Glass has its own colors
 

@@ -303,9 +303,12 @@ class GlassMetrics:
     tint_alpha: float = 0.40
     max_bright: float = 0.31
     """玻璃中間最亮到哪（0–1）：只壓太亮的背景，小字才讀得到。"""
-    bright_tint_alpha: float = 0.08
-    """淺色玻璃：加多少白。"""
-    bright_floor: float = 0.83
+    bright_tint: str = "#b9bfc9"
+    bright_tint_alpha: float = 0.38
+    """淺色玻璃：帶一點灰，不然在白色背景上看不出小工具在哪。"""
+    bright_shade: float = 0.32
+    """淺色玻璃邊緣的陰影和外框多深（0–1）。"""
+    bright_floor: float = 0.84
     """淺色玻璃中間最暗到哪（0–1）：只提亮太暗的地方，深色字才讀得到。"""
     bright_on: float = 0.75
     """後面有這麼多是亮的，就換成淺色玻璃；少於 bright_off 才換回來，不會在交界處一直閃。"""

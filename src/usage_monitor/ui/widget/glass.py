@@ -67,8 +67,8 @@ uniform vec2 size;      // 視窗大小（邏輯像素）
 uniform vec4 card, neck, widget;   // 左上右下，從視窗中心算；neck 是線段的兩端
 uniform float neckWidth, merge, widgetRadius;   // merge 0＝只有卡片（見 liquid.py）
 uniform float pad, radius, bezel, bend, blur, tint, scale, maxBright;
-uniform float light, brightTint, brightFloor;   // light 0＝深色玻璃，1＝亮背景上的淺色玻璃
-uniform vec3 tintColor;
+uniform float light, brightTint, brightFloor, brightShade;   // light 0＝深色玻璃，1＝淺色
+uniform vec3 tintColor, brightColor;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
 float box(vec2 p, vec4 b, float r) {     // 圓角矩形的距離：負的在裡面
@@ -97,14 +97,14 @@ vec3 darkGlass(vec3 c, float curve, float shine, float rim) {
     return c + rim * (0.10 + shine);
 }
 vec3 brightGlass(vec3 c, float curve, float shine, float rim) {
-    c = mix(c, vec3(1.0), brightTint);
+    c = mix(c, brightColor, brightTint);
     float gray = dot(c, LUMA);                           // 反過來：太暗的平滑提到 brightFloor 以上
     float knee = mix(brightFloor, 1.0, 0.4);
     float room = knee - brightFloor;
     float wanted = gray > knee ? gray : knee - room * (1.0 - exp(-(knee - gray) / room));
     c = mix(c, vec3(1.0), (wanted - gray) / max(1.0 - gray, 1e-4) * (1.0 - 0.3 * curve));
-    c *= 1.0 - 0.16 * curve;                             // 白色上看不到亮邊，要靠陰影才有厚度
-    return c + rim * (shine - 0.16);
+    c *= 1.0 - brightShade * curve;   // 白色上看不到亮邊，要靠陰影才有厚度
+    return c + rim * (0.5 * shine - brightShade);
 }
 vec3 take(vec2 p, float lod) {     // p 是離中心的位置；九個點的 mipmap 平均，便宜又夠平滑
     vec2 full = size + 2.0 * pad;
@@ -216,6 +216,7 @@ class GlassRenderer:
             ("bezel", m.bezel * thin), ("bend", m.bend * thin),
             ("blur", m.blur), ("tint", m.tint_alpha), ("maxBright", m.max_bright), ("scale", scale),
             ("light", light), ("brightTint", m.bright_tint_alpha), ("brightFloor", m.bright_floor),
+            ("brightShade", m.bright_shade),
             ("neckWidth", shape.neck_width), ("merge", shape.merge),
             ("widgetRadius", growth.widget_radius if growth else 0),
         ):  # fmt: skip
@@ -229,10 +230,9 @@ class GlassRenderer:
             program.setUniformValue(
                 program.uniformLocation(name), box[0] - cx, box[1] - cy, box[2] - cx, box[3] - cy
             )
-        tint = QColor(m.tint)
-        program.setUniformValue(
-            program.uniformLocation("tintColor"), tint.redF(), tint.greenF(), tint.blueF()
-        )
+        for name, value in (("tintColor", m.tint), ("brightColor", m.bright_tint)):
+            c = QColor(value)
+            program.setUniformValue(program.uniformLocation(name), c.redF(), c.greenF(), c.blueF())
         self._vao.bind()
         gl.glDrawArrays(GL_TRIANGLES, 0, 3)
         self._vao.release()
