@@ -67,7 +67,7 @@ uniform vec2 size;      // 視窗大小（邏輯像素）
 uniform vec4 card, neck, widget;   // 左上右下，從視窗中心算；neck 是線段的兩端
 uniform float neckWidth, merge, widgetRadius;   // merge 0＝只有卡片（見 liquid.py）
 uniform float pad, radius, bezel, bend, blur, tint, scale, maxBright;
-uniform float light, brightTint, brightFloor, brightShade;   // light 0＝深色玻璃，1＝淺色
+uniform float light, brightTint, brightFloor, brightShade, brightLens;   // light 1＝淺色玻璃
 uniform vec3 tintColor, brightColor;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
@@ -96,15 +96,17 @@ vec3 darkGlass(vec3 c, float curve, float shine, float rim) {
     c *= mix(wanted / max(gray, 1e-4), 1.0, 0.55 * curve);
     return c + rim * (0.10 + shine);
 }
+float lensAt(float curve) { return smoothstep(0.12, 0.55, curve); }   // 沒有文字的邊緣那一圈
 vec3 brightGlass(vec3 c, float curve, float shine, float rim) {
-    c = mix(c, brightColor, brightTint);
+    float lens = lensAt(curve);                          // 這一圈幾乎不蓋灰也不提亮，才看得到折射
+    c = mix(c, brightColor, brightTint * (1.0 - 0.85 * lens));
     float gray = dot(c, LUMA);                           // 反過來：太暗的平滑提到 brightFloor 以上
     float knee = mix(brightFloor, 1.0, 0.4);
     float room = knee - brightFloor;
     float wanted = gray > knee ? gray : knee - room * (1.0 - exp(-(knee - gray) / room));
-    c = mix(c, vec3(1.0), (wanted - gray) / max(1.0 - gray, 1e-4) * (1.0 - 0.3 * curve));
-    c *= 1.0 - brightShade * curve;   // 白色上看不到亮邊，要靠陰影才有厚度
-    return c + rim * (0.5 * shine - brightShade);
+    c = mix(c, vec3(1.0), (wanted - gray) / max(1.0 - gray, 1e-4) * (1.0 - 0.9 * lens));
+    c *= 1.0 - 0.7 * brightShade * curve;   // 白色上看不到亮邊，要靠陰影才有厚度
+    return c + rim * (0.8 * shine - brightShade);
 }
 vec3 take(vec2 p, float lod) {     // p 是離中心的位置；九個點的 mipmap 平均，便宜又夠平滑
     vec2 full = size + 2.0 * pad;
@@ -133,6 +135,11 @@ void main() {
     float toLight = dot(normal, normalize(vec2(-0.6, -0.8)));  // 光從左上來
     float rim = smoothstep(-1.6, -0.4, d);
     float shine = 0.60 * pow(max(toLight, 0.0), 2.0) + 0.32 * pow(max(-toLight, 0.0), 3.0);
+    if (light > 0.0) {
+        vec3 around = take(p + shift, lod + 2.5);
+        float more = mix(1.0, brightLens, light * lensAt(curve));
+        c = clamp(around + (c - around) * more, 0.0, 1.0);
+    }
     c = mix(darkGlass(c, curve, shine, rim), brightGlass(c, curve, shine, rim), light);
     float alpha = clamp(0.5 - d * scale, 0.0, 1.0);
     color = vec4(clamp(c, 0.0, 1.0) * alpha, alpha);
@@ -216,7 +223,7 @@ class GlassRenderer:
             ("bezel", m.bezel * thin), ("bend", m.bend * thin),
             ("blur", m.blur), ("tint", m.tint_alpha), ("maxBright", m.max_bright), ("scale", scale),
             ("light", light), ("brightTint", m.bright_tint_alpha), ("brightFloor", m.bright_floor),
-            ("brightShade", m.bright_shade),
+            ("brightShade", m.bright_shade), ("brightLens", m.bright_lens),
             ("neckWidth", shape.neck_width), ("merge", shape.merge),
             ("widgetRadius", growth.widget_radius if growth else 0),
         ):  # fmt: skip

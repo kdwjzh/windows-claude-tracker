@@ -14,7 +14,7 @@ import pytest
 pytestmark = pytest.mark.windows
 
 NO_OPENGL = 77
-SCRIPT = r"""
+SETUP = r"""
 import itertools, math, sys
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QOffscreenSurface, QPainter
 from usage_monitor.ui import theme
@@ -39,6 +39,9 @@ def luminance(c):
     return 0.2126 * linear(c.redF()) + 0.7152 * linear(c.greenF()) + 0.0722 * linear(c.blueF())
 
 SCALE = 2
+"""
+
+CONTRAST = r"""
 pad = math.ceil(GLASS_METRICS.pad * SCALE)
 def common(g):
     return [g.text, g.text_secondary, g.text_dim, g.error_text, g.error_mark,
@@ -88,10 +91,31 @@ renderer.close()
 sys.exit(1 if bad else 0)
 """
 
+# 淡色直條的背景：玻璃中間會糊掉，最外緣要看得到彎過來的直條
+REFRACTION = r"""
+W, H = 163, 40
+w, h, pad = W * SCALE, H * SCALE, math.ceil(GLASS_METRICS.pad * SCALE)
+back = QImage(w + 2 * pad, h + 2 * pad, QImage.Format.Format_RGB32)
+back.fill(QColor("#ece7e6"))
+p = QPainter(back)
+for x in range(0, back.width(), 48):
+    p.fillRect(x, 0, 16, back.height(), QColor("#c9b9b3"))
+p.end()
+frame = Frame(bytes(back.constBits()), back.width(), back.height(), back.bytesPerLine())
+glass = renderer.render(frame, w, h, SCALE, 20, light=1.0)
+def spread(image, y, dx=0):
+    row = [luminance(image.pixelColor(x + dx, y)) for x in range(50 * SCALE, 110 * SCALE)]
+    return max(row) - min(row)
+part = spread(glass, h - 5) / spread(back, pad + h - 5, pad)
+print(f"{part:.2f}")
+renderer.close()
+sys.exit(0 if part > 0.6 else 1)
+"""
 
-def test_text_is_readable_on_any_background() -> None:
+
+def run(script: str) -> None:
     result = subprocess.run(
-        [sys.executable, "-c", SCRIPT],
+        [sys.executable, "-c", SETUP + script],
         env={**os.environ, "QT_QPA_PLATFORM": "windows", "PYTHONUTF8": "1"},
         capture_output=True,
         text=True,
@@ -101,3 +125,12 @@ def test_text_is_readable_on_any_background() -> None:
     if result.returncode == NO_OPENGL:
         pytest.skip(f"這台電腦沒有 OpenGL 3.3：{result.stdout}")
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_text_is_readable_on_any_background() -> None:
+    run(CONTRAST)
+
+
+def test_bright_glass_shows_the_bent_background_at_its_edge() -> None:
+    """2026-12-26 bug：淺色玻璃提亮又蓋一層灰，連邊緣也洗掉，看不出折射。"""
+    run(REFRACTION)
