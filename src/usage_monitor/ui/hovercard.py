@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QWidget
 
 from usage_monitor.core.i18n import Lang, t
-from usage_monitor.ui.theme import GLASS, GLASS_METRICS, Level, Palette
+from usage_monitor.ui.theme import BRIGHT_LEVEL_TEXT, GLASS_METRICS, Level, Palette
 from usage_monitor.ui.viewmodel import HoverVM
 from usage_monitor.ui.widget.glass import GlassBackdrop, WindowGlass
 from usage_monitor.ui.widget.liquid import DROP, Box, Growth
@@ -41,7 +41,7 @@ class HoverCard(QWidget):
         self._palette = palette
         self._lang = Lang.ZH_TW
         self._vm: HoverVM | None = None
-        self._glass = WindowGlass(self, main=False)
+        self._glass = WindowGlass(self, main=False, adapt=True)
         self._glass.fell_back.connect(self._drop_margin)
         self._margin = 0
 
@@ -163,7 +163,7 @@ class HoverCard(QWidget):
         vm, glass = self._vm, self._glass
         if vm is None or glass.waiting:  # 等玻璃好了再整張出現，不先閃一般的底
             return
-        pal = GLASS if glass.active else self._palette
+        pal = glass.palette if glass.active else self._palette
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = self.card_rect.size().toTuple()
@@ -195,6 +195,8 @@ class HoverCard(QWidget):
             color = pal.level_color(line.level) if line.level is not None else pal.text_dim
             if glass.active and line.level is Level.CRIT:
                 color = pal.error_text  # 進度條的紅色當文字，在亮的玻璃上對比不到 4.5
+            elif pal.bright and line.level is not None:
+                color = BRIGHT_LEVEL_TEXT[line.level]
             text(PAD + LABEL_W, y, PERCENT_W, LINE_H, line.percent, color, left)
             p.setFont(font(13))
             text(PAD + LABEL_W + PERCENT_W, y, w, LINE_H, line.detail, pal.text, left)

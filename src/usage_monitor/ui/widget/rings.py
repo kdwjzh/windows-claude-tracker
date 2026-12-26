@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from functools import lru_cache
+from functools import lru_cache, partial
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
@@ -111,7 +111,7 @@ def paint(
         else QPointF(m.grip_pad_l + half, lay.height / 2)
     )
     _paint_grip(p, vm.locked, palette, grip, m)
-    paint_drops(p, swap, upright=upright)
+    paint_drops(p, swap, palette, upright=upright)
     for column, rect in zip(vm.columns, lay.columns, strict=True):
         turn = (spin or {}).get(column.provider_id, (0.0, 0.0))
         with moved(p, rect, column.provider_id, swap, upright=upright):
@@ -151,18 +151,21 @@ def core_color(color: QColor) -> QColor:
 
 
 def _light_arc(
-    p: QPainter, box: QRectF, width: float, color: QColor, part: float, turn: float
+    p: QPainter, box: QRectF, width: float, color: QColor, part: float, turn: float, core: bool
 ) -> None:
-    """會發光的弧線：外面一圈光暈，中間一條快要變白的亮線。"""
+    """會發光的弧線：外面一圈光暈，中間一條快要變白的亮線（`core`）。"""
     halo = QColor(color)
     for wider, alpha in theme.RING_HALO:
         halo.setAlphaF(alpha)
         _arc(p, box, width + wider, halo, part, turn)
     _arc(p, box, width, color, part, turn)
-    _arc(p, box, width * 0.4, core_color(color), part, turn)
+    if core:
+        _arc(p, box, width * 0.4, core_color(color), part, turn)
 
 
-def _light_color(level: Level, normal: str) -> str:
+def _light_color(level: Level, normal: str, palette: Palette) -> str:
+    if palette.bright:
+        return normal if level is Level.OK else palette.level_color(level)
     return {Level.WARN: theme.RING_LIGHT_WARN, Level.CRIT: theme.RING_LIGHT_CRIT}.get(level, normal)
 
 
@@ -186,14 +189,14 @@ def _paint_ring(
     if failed:
         track = QColor(palette.seg_error)
     elif palette.seg_edge > 0:  # 玻璃：跟長條版的空格子一樣透出後面，不填深色
-        track = QColor("#ffffff")
-        track.setAlphaF(m.glass_track)
+        track = QColor(palette.edge)
+        track.setAlphaF(m.bright_track if palette.bright else m.glass_track)
     else:
         track = QColor(palette.seg_empty)
     p.setPen(QPen(track, m.ring_w))
     p.drawEllipse(outer)
     light = palette.seg_edge > 0 and not stale  # 玻璃樣式才發光
-    arc = _light_arc if light else _arc
+    arc = partial(_light_arc, core=not palette.bright) if light else _arc
     if ring.level is not None:
         normal = ring.level is Level.OK and not stale
         color = (
@@ -202,7 +205,8 @@ def _paint_ring(
             else palette.level_color(ring.level, stale=stale)
         )
         if light:
-            color = _light_color(ring.level, theme.RING_LIGHT.get(c.provider_id, color))
+            lights = theme.RING_LIGHT_BRIGHT if palette.bright else theme.RING_LIGHT
+            color = _light_color(ring.level, lights.get(c.provider_id, color), palette)
         arc(p, outer, m.ring_w, QColor(color), ring.filled / 10, outer_turn)
     if ring.inner_level is not None:
         if ring.inner_level is not Level.OK:
@@ -210,7 +214,7 @@ def _paint_ring(
         else:
             color = palette.text_dim if stale else palette.text
         if light:
-            color = _light_color(ring.inner_level, color)
+            color = _light_color(ring.inner_level, color, palette)
         inset = m.ring_w + m.inner_gap
         inner = outer.adjusted(inset, inset, -inset, -inset)
         arc(p, inner, m.inner_w, QColor(color), ring.inner_filled / 10, inner_turn)

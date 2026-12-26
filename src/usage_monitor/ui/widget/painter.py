@@ -144,9 +144,10 @@ def paint_panel(
     border = _color(palette.drag_border) if dragging else _color(palette.border)
     p.setPen(QPen(border, 1.5 if dragging else m.border))
     if glass is not None:
+        glow *= theme.GLOW_BRIGHT if palette.bright else 1
         p.drawImage(QRectF(0, 0, width, height), glass)
         corner = GLASS_METRICS.radius if radius is None else radius
-        paint_glow(p, rounded(panel, corner), glow, glow_size)
+        paint_glow(p, rounded(panel, corner), glow, glow_size, palette.edge)
     elif blurred:
         p.setPen(QPen(_color("#ffffff", theme.BLUR_EDGE), m.border))
         p.setBrush(_color(palette.bg, theme.BLUR_TINT))
@@ -194,13 +195,13 @@ def paint(
         p.setPen(QPen(_color(palette.divider), 1))
         p.drawLine(QPointF(x, m.pad_t + 2), QPointF(x, lay.height - m.pad_b - 2))
     p.setOpacity(1)
-    paint_drops(p, swap)
+    paint_drops(p, swap, palette)
     for column, rect in zip(vm.columns, lay.columns, strict=True):
         with moved(p, rect, column.provider_id, swap):
             _paint_column(p, column, rect, palette, m)
 
 
-def paint_drops(p: QPainter, swap: Swap | None, *, upright: bool = False) -> None:
+def paint_drops(p: QPainter, swap: Swap | None, palette: Palette, *, upright: bool = False) -> None:
     """換順序時包著各欄的水滴。"""
     if swap is None:
         return
@@ -209,8 +210,8 @@ def paint_drops(p: QPainter, swap: Swap | None, *, upright: bool = False) -> Non
         points = [(x, middle - h) for x, h in piece] + [(x, middle + h) for x, h in piece[::-1]]
         path.addPolygon([QPointF(y, x) if upright else QPointF(x, y) for x, y in points])
         path.closeSubpath()
-    p.fillPath(path, _color("#ffffff", theme.SWAP_FILL * swap.strength))
-    paint_glow(p, path, theme.SWAP_GLOW * swap.strength, theme.SWAP_GLOW_SIZE)
+    p.fillPath(path, _color(palette.edge, theme.SWAP_FILL * swap.strength))
+    paint_glow(p, path, theme.SWAP_GLOW * swap.strength, theme.SWAP_GLOW_SIZE, palette.edge)
 
 
 @contextmanager
@@ -235,7 +236,9 @@ def rounded(r: QRectF, radius: float) -> QPainterPath:
     return path
 
 
-def paint_glow(p: QPainter, path: QPainterPath, glow: float, size: int) -> None:
+def paint_glow(
+    p: QPainter, path: QPainterPath, glow: float, size: int, color: str = "#ffffff"
+) -> None:
     """邊框亮起來，再往內漸漸變淡；只畫裡面，視窗大小和吸邊都不用變。"""
     if glow <= 0:
         return
@@ -244,9 +247,9 @@ def paint_glow(p: QPainter, path: QPainterPath, glow: float, size: int) -> None:
     p.setClipPath(path)
     for reach in range(1, size + 1):  # 線有一半在外面，所以寬度是兩倍
         alpha = theme.GLOW_INNER * glow * (size + 1 - reach) / total
-        p.strokePath(path, QPen(_color("#ffffff", alpha), 2 * reach))
+        p.strokePath(path, QPen(_color(color, alpha), 2 * reach))
     p.restore()
-    p.strokePath(path, QPen(_color("#ffffff", theme.GLOW_RING * glow), theme.GLOW_WIDTH))
+    p.strokePath(path, QPen(_color(color, theme.GLOW_RING * glow), theme.GLOW_WIDTH))
 
 
 def _paint_handle(p: QPainter, locked: bool, palette: Palette, height: int, m: Metrics) -> None:
@@ -333,7 +336,7 @@ def _paint_row(
         fraction = min(1.0, max(0.0, row.filled - i))
         if palette.seg_edge > 0 and row.style is not RowStyle.ERROR:
             if fraction < 1:  # 只有細邊，裡面透出玻璃；先畫，亮的部分會蓋過去
-                p.setPen(QPen(_color("#ffffff", palette.seg_edge), 1))
+                p.setPen(QPen(_color(palette.edge, palette.seg_edge), 1))
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawRoundedRect(seg.adjusted(0.5, 0.5, -0.5, -0.5), m.seg_radius, m.seg_radius)
                 p.setPen(Qt.PenStyle.NoPen)

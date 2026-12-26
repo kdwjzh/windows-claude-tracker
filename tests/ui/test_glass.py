@@ -32,7 +32,7 @@ NOW = datetime(2026, 12, 25, tzinfo=UTC)
 
 
 class FakeBackdrop(QObject):
-    ready = Signal(object, QImage)
+    ready = Signal(object, QImage, float, float)
     failed = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
@@ -48,6 +48,7 @@ class FakeBackdrop(QObject):
         radius: float | None = None,
         growth: object = None,
         skip: tuple[int, ...] = (),
+        adapt: bool = False,
     ) -> None:
         self.calls.append("start")
         self.radius = radius
@@ -117,7 +118,7 @@ def test_glass_image_replaces_background_and_failure_restores_it(widget: UsageWi
     widget.set_glass(True)
     assert corner(widget) == plain  # 第一張圖來之前照舊
     backdrop = backdrop_of(widget)
-    backdrop.ready.emit(widget.hwnd, glass_image(widget))
+    backdrop.ready.emit(widget.hwnd, glass_image(widget), 1.0, 0.0)
     assert corner(widget) == "#ff00ff"
     backdrop.failed.emit()
     assert corner(widget) == plain
@@ -136,7 +137,7 @@ def test_failed_glass_falls_back_to_blur_until_glass_works(
     backdrop.failed.emit()
     assert corner(widget) != plain
     assert disabled == []
-    backdrop.ready.emit(widget.hwnd, glass_image(widget))  # 之後又能折射了
+    backdrop.ready.emit(widget.hwnd, glass_image(widget), 1.0, 0.0)  # 之後又能折射了
     assert corner(widget) == "#ff00ff"
     assert disabled == [widget.hwnd]
 
@@ -152,7 +153,7 @@ def test_reshown_widget_keeps_last_glass_until_new_image(widget: UsageWidget) ->
     """2026-12-25 bug：按快捷鍵隱藏再顯示，新圖來之前露出深色底，看起來閃黑一下。"""
     widget.show()
     widget.set_glass(True)
-    backdrop_of(widget).ready.emit(widget.hwnd, glass_image(widget))
+    backdrop_of(widget).ready.emit(widget.hwnd, glass_image(widget), 1.0, 0.0)
     widget.hide()
     widget.show()
     assert corner(widget) == "#ff00ff"
@@ -168,7 +169,7 @@ def test_glass_glows_on_hover_and_brighter_while_dragging(widget: UsageWidget, q
     backdrop = backdrop_of(widget)
     black = glass_image(widget)
     black.fill(QColor("#000000"))
-    backdrop.ready.emit(widget.hwnd, black)
+    backdrop.ready.emit(widget.hwnd, black, 1.0, 0.0)
     assert edge(widget).lightness() == 0
 
     p = QPointF(20, 20)
@@ -206,7 +207,7 @@ def test_columns_flow_to_their_new_order(
     w.set_glass(on_glass)
     w.show()
     if on_glass:
-        backdrop_of(w).ready.emit(w.hwnd, glass_image(w))
+        backdrop_of(w).ready.emit(w.hwnd, glass_image(w), 1.0, 0.0)
 
     def order(*columns: tuple[str, str]) -> None:
         w.set_vm(build_widget_vm(list(columns), {}, NOW))
@@ -383,11 +384,11 @@ def test_hover_card_waits_for_its_glass(widget: UsageWidget, card: HoverCard) ->
     backdrop = backdrop_of(widget)
     show_card(card)
     assert card_corner(card).alpha() == 0  # 不先閃一般的底
-    backdrop.ready.emit(widget.hwnd, glass_image(widget))  # 小工具的圖不是給懸停卡的
+    backdrop.ready.emit(widget.hwnd, glass_image(widget), 1.0, 0.0)  # 小工具的圖不是給懸停卡的
     assert card_corner(card).alpha() == 0
     image = QImage(card.size(), QImage.Format.Format_ARGB32_Premultiplied)
     image.fill(QColor("#ff00ff"))
-    backdrop.ready.emit(int(card.winId()), image)
+    backdrop.ready.emit(int(card.winId()), image, 1.0, 0.0)
     assert card_corner(card).name() == "#ff00ff"
     card.hide()
     show_card(card)
@@ -403,7 +404,7 @@ def test_reshown_hover_card_never_shows_its_old_content(
     backdrop = backdrop_of(widget)
     show_card(card)
     assert card.windowOpacity() == 0
-    backdrop.ready.emit(int(card.winId()), glass_image(widget))
+    backdrop.ready.emit(int(card.winId()), glass_image(widget), 1.0, 0.0)
     assert card.windowOpacity() == 1
     card.hide()
     assert card.windowOpacity() == 0  # 顯示之前就要是全透明
@@ -478,7 +479,7 @@ def test_growing_stops_when_the_card_hides(qtbot, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(FakeCapture, "overlapped", False)
     backdrop = glass_module.GlassBackdrop()
     seen: list[float] = []
-    backdrop.ready.connect(lambda _hwnd, _image, progress: seen.append(progress))
+    backdrop.ready.connect(lambda _hwnd, _image, progress, _light: seen.append(progress))
     growth = Growth((6, 6, 106, 56), (0, 62, 100, 100), 20, (50, 62))
     backdrop.start(1, growth=growth)
     qtbot.waitUntil(lambda: len(seen) > 3)
@@ -503,7 +504,7 @@ def test_shrinks_back_from_where_it_is(qtbot, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(glass_module, "GlassRenderer", FakeRenderer)
     backdrop = glass_module.GlassBackdrop()
     seen: list[float] = []
-    backdrop.ready.connect(lambda _hwnd, _image, progress: seen.append(progress))
+    backdrop.ready.connect(lambda _hwnd, _image, progress, _light: seen.append(progress))
     growth = Growth((6, 6, 106, 56), (0, 62, 100, 100), 20, (50, 62), ms=300)
     backdrop.start(1, growth=growth)
     qtbot.waitUntil(lambda: len(seen) > 5)
@@ -561,10 +562,10 @@ def test_turning_glass_off_ignores_late_images(widget: UsageWidget) -> None:
     plain = corner(widget)
     widget.set_glass(True)
     backdrop = backdrop_of(widget)
-    backdrop.ready.emit(widget.hwnd, glass_image(widget))
+    backdrop.ready.emit(widget.hwnd, glass_image(widget), 1.0, 0.0)
     widget.set_glass(False)
     assert backdrop.calls[-1] == "stop"
-    backdrop.ready.emit(widget.hwnd, glass_image(widget))
+    backdrop.ready.emit(widget.hwnd, glass_image(widget), 1.0, 0.0)
     assert corner(widget) == plain
 
 
@@ -574,15 +575,15 @@ def test_layout_switch_stays_invisible_until_the_new_glass(widget: UsageWidget, 
     widget.set_glass(True)
     backdrop = backdrop_of(widget)
     old = glass_image(widget)
-    backdrop.ready.emit(widget.hwnd, old)
+    backdrop.ready.emit(widget.hwnd, old, 1.0, 0.0)
 
     with widget.switching():
         assert widget.windowOpacity() == 0
         widget.set_layout("rings")
     assert widget.windowOpacity() == 0
-    backdrop.ready.emit(widget.hwnd, old)  # 換之前就在路上的舊圖，大小不對
+    backdrop.ready.emit(widget.hwnd, old, 1.0, 0.0)  # 換之前就在路上的舊圖，大小不對
     assert widget.windowOpacity() == 0
-    backdrop.ready.emit(widget.hwnd, glass_image(widget))
+    backdrop.ready.emit(widget.hwnd, glass_image(widget), 1.0, 0.0)
     assert widget.windowOpacity() == 1
 
     with widget.switching():
@@ -596,3 +597,75 @@ def test_layout_switch_without_glass_shows_at_once(widget: UsageWidget) -> None:
         assert widget.windowOpacity() == 0
         widget.set_layout("rings")
     assert widget.windowOpacity() == 1
+
+
+def back(*columns: str) -> Frame:
+    """10×10 的畫面，由左到右平均分成幾塊顏色。"""
+    image = QImage(10, 10, QImage.Format.Format_RGB32)
+    for x in range(10):
+        for y in range(10):
+            image.setPixelColor(x, y, QColor(columns[x * len(columns) // 10]))
+    return Frame(bytes(image.constBits()), 10, 10, image.bytesPerLine())
+
+
+W, B = "#ffffff", "#101010"
+
+
+@pytest.mark.parametrize(
+    ("columns", "was", "expected"),
+    [
+        ((W,), False, True),
+        ((B,), True, False),
+        ((W, B), False, False),
+        ((W, W, W, W, B), False, True),
+        ((W, W, W, B, B), False, False),  # 六成亮：還不到換的程度，也不到換回來的程度
+        ((W, W, W, B, B), True, True),
+        ((W, B), True, False),
+    ],
+)
+def test_bright_glass_needs_a_mostly_bright_background(
+    columns: tuple[str, ...], was: bool, expected: bool
+) -> None:
+    assert glass_module.is_bright(back(*columns), 0, was) is expected
+
+
+@pytest.mark.parametrize("adapt", [True, False])
+def test_glass_fades_to_bright_and_back(qtbot, monkeypatch, adapt: bool) -> None:
+    """亮背景上換成淺色玻璃；儀表板的清單不跟著換（adapt=False）。"""
+    screen = {"color": W}
+
+    class Capture(FakeCapture):
+        def grab(self, x: int, y: int, width: int, height: int) -> Frame:
+            image = QImage(width, height, QImage.Format.Format_RGB32)
+            image.fill(QColor(screen["color"]))
+            return Frame(bytes(image.constBits()), width, height, image.bytesPerLine())
+
+    monkeypatch.setattr(glass_module, "BackdropCapture", Capture)
+    monkeypatch.setattr(glass_module, "GlassRenderer", FakeRenderer)
+    backdrop = glass_module.GlassBackdrop()
+    seen: list[float] = []
+    backdrop.ready.connect(lambda _hwnd, _image, _progress, light: seen.append(light))
+    backdrop.start(1, adapt=adapt)
+    try:
+        qtbot.waitUntil(lambda: bool(seen))
+        assert seen[0] == float(adapt)  # 剛出現時直接用對的，不淡入
+        screen["color"] = B
+        qtbot.waitUntil(lambda: len(seen) > 1 and seen[-1] == 0)
+        if adapt:
+            assert any(0 < light < 1 for light in seen)
+            assert seen == sorted(seen, reverse=True)
+    finally:
+        backdrop.stop(wait=2)
+        backdrop.deleteLater()
+
+
+def test_text_turns_dark_on_bright_glass(widget: UsageWidget) -> None:
+    widget.show()
+    widget.set_glass(True)
+    glass = widget._glass  # pyright: ignore[reportPrivateUsage]
+    ready = backdrop_of(widget).ready
+    for light, palette in ((0.0, theme.GLASS), (0.4, theme.GLASS), (1.0, theme.GLASS_BRIGHT)):
+        ready.emit(widget.hwnd, glass_image(widget), 1.0, light)
+        assert glass.palette is palette
+    backdrop_of(widget).failed.emit()  # Windows 的模糊只有深色的
+    assert glass.palette is theme.GLASS

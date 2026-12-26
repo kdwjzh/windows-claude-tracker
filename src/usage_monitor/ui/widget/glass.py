@@ -14,8 +14,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from PySide6.QtCore import QObject, QSize, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QOffscreenSurface, QOpenGLContext, QSurfaceFormat
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QImage, QOffscreenSurface, QOpenGLContext, QSurfaceFormat, qGray
 from PySide6.QtOpenGL import (
     QOpenGLFramebufferObject,
     QOpenGLShader,
@@ -27,7 +27,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from usage_monitor.platform import blur
 from usage_monitor.platform.backdrop import BackdropCapture, Frame
-from usage_monitor.ui.theme import GLASS_METRICS, GlassMetrics
+from usage_monitor.ui.theme import GLASS, GLASS_BRIGHT, GLASS_METRICS, GlassMetrics, Palette
 from usage_monitor.ui.widget.liquid import Growth, Shape, shape_at
 
 log = logging.getLogger(__name__)
@@ -44,6 +44,9 @@ GIVE_UP_AFTER = 20
 
 SWITCH_WAIT_MS = 400
 """換版面時最多隱形多久等新的玻璃圖。"""
+
+SAMPLES_X, SAMPLES_Y = 16, 6
+"""判斷後面亮不亮時縮成幾格。"""
 
 GL_TRIANGLES = 0x0004
 GL_COLOR_BUFFER_BIT = 0x4000
@@ -64,7 +67,9 @@ uniform vec2 size;      // 視窗大小（邏輯像素）
 uniform vec4 card, neck, widget;   // 左上右下，從視窗中心算；neck 是線段的兩端
 uniform float neckWidth, merge, widgetRadius;   // merge 0＝只有卡片（見 liquid.py）
 uniform float pad, radius, bezel, bend, blur, tint, scale, maxBright;
+uniform float light, brightTint, brightFloor;   // light 0＝深色玻璃，1＝亮背景上的淺色玻璃
 uniform vec3 tintColor;
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
 float box(vec2 p, vec4 b, float r) {     // 圓角矩形的距離：負的在裡面
     vec2 q = abs(p - (b.xy + b.zw) * 0.5) - (b.zw - b.xy) * 0.5 + r;
@@ -82,6 +87,25 @@ float sdf(vec2 p) {
     d = melt(d, length(p - neck.xy - along * t) - neckWidth);
     return melt(d, box(p, widget, widgetRadius));
 }
+vec3 darkGlass(vec3 c, float curve, float shine, float rim) {
+    c = mix(c, tintColor, tint * (1.0 - 0.6 * curve));
+    float gray = dot(c, LUMA);                           // 太亮的背景平滑壓到 maxBright 以下，
+    float knee = maxBright * 0.6;                        // 暗的不動；文字就不用重陰影
+    float room = maxBright - knee;
+    float wanted = gray < knee ? gray : knee + room * (1.0 - exp(-(gray - knee) / room));
+    c *= mix(wanted / max(gray, 1e-4), 1.0, 0.55 * curve);
+    return c + rim * (0.10 + shine);
+}
+vec3 brightGlass(vec3 c, float curve, float shine, float rim) {
+    c = mix(c, vec3(1.0), brightTint);
+    float gray = dot(c, LUMA);                           // 反過來：太暗的平滑提到 brightFloor 以上
+    float knee = mix(brightFloor, 1.0, 0.4);
+    float room = knee - brightFloor;
+    float wanted = gray > knee ? gray : knee - room * (1.0 - exp(-(knee - gray) / room));
+    c = mix(c, vec3(1.0), (wanted - gray) / max(1.0 - gray, 1e-4) * (1.0 - 0.3 * curve));
+    c *= 1.0 - 0.16 * curve;                             // 白色上看不到亮邊，要靠陰影才有厚度
+    return c + rim * (shine - 0.16);
+}
 vec3 take(vec2 p, float lod) {     // p 是離中心的位置；九個點的 mipmap 平均，便宜又夠平滑
     vec2 full = size + 2.0 * pad;
     vec3 sum = vec3(0.0);
@@ -93,7 +117,6 @@ vec3 take(vec2 p, float lod) {     // p 是離中心的位置；九個點的 mip
     return sum / 16.0;
 }
 void main() {
-    const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
     vec2 p = (uv - 0.5) * size;
     float d = sdf(p);
     vec2 e = vec2(0.5, 0.0);
@@ -107,15 +130,10 @@ void main() {
                   take(p + shift, lod).g,
                   take(p + shift * 1.14, lod).b);
     c = clamp(mix(vec3(dot(c, LUMA)), c, 1.5), 0.0, 1.0);  // 補飽和度，壓暗後才不會變灰
-    c = mix(c, tintColor, tint * (1.0 - 0.6 * curve));
-    float gray = dot(c, LUMA);                           // 太亮的背景平滑壓到 maxBright 以下，
-    float knee = maxBright * 0.6;                        // 暗的不動；文字就不用重陰影
-    float room = maxBright - knee;
-    float wanted = gray < knee ? gray : knee + room * (1.0 - exp(-(gray - knee) / room));
-    c *= mix(wanted / max(gray, 1e-4), 1.0, 0.55 * curve);
-    float light = dot(normal, normalize(vec2(-0.6, -0.8)));  // 光從左上來
+    float toLight = dot(normal, normalize(vec2(-0.6, -0.8)));  // 光從左上來
     float rim = smoothstep(-1.6, -0.4, d);
-    c += rim * (0.10 + 0.60 * pow(max(light, 0.0), 2.0) + 0.32 * pow(max(-light, 0.0), 3.0));
+    float shine = 0.60 * pow(max(toLight, 0.0), 2.0) + 0.32 * pow(max(-toLight, 0.0), 3.0);
+    c = mix(darkGlass(c, curve, shine, rim), brightGlass(c, curve, shine, rim), light);
     float alpha = clamp(0.5 - d * scale, 0.0, 1.0);
     color = vec4(clamp(c, 0.0, 1.0) * alpha, alpha);
 }"""
@@ -158,10 +176,12 @@ class GlassRenderer:
         radius: float | None = None,
         growth: Growth | None = None,
         progress: float = 1.0,
+        light: float = 0.0,
     ) -> QImage:
         """`frame` 比視窗每邊多 pad；width、height 是視窗的實體像素；`radius` 是邏輯像素。
 
         `growth`：玻璃不是整個視窗，而是長到 `progress`（0–1）的懸停卡。
+        `light`：0＝深色玻璃，1＝亮背景上的淺色玻璃。
         """
         m = self._m
         size = QSize(width, height)
@@ -195,6 +215,7 @@ class GlassRenderer:
             ("pad", m.pad), ("radius", corner),
             ("bezel", m.bezel * thin), ("bend", m.bend * thin),
             ("blur", m.blur), ("tint", m.tint_alpha), ("maxBright", m.max_bright), ("scale", scale),
+            ("light", light), ("brightTint", m.bright_tint_alpha), ("brightFloor", m.bright_floor),
             ("neckWidth", shape.neck_width), ("merge", shape.merge),
             ("widgetRadius", growth.widget_radius if growth else 0),
         ):  # fmt: skip
@@ -229,6 +250,24 @@ class GlassRenderer:
         self._context.doneCurrent()
 
 
+def is_bright(frame: Frame, pad: int, was: bool, m: GlassMetrics = GLASS_METRICS) -> bool:
+    """視窗後面（去掉多抓的 `pad`）是不是大部分是亮的；`was`：現在是不是淺色玻璃。"""
+    image = QImage(frame.data, frame.width, frame.height, frame.stride, QImage.Format.Format_RGB32)
+    inside = image.copy(pad, pad, frame.width - 2 * pad, frame.height - 2 * pad)
+    small = inside.scaled(  # 先縮小：網頁上的字會跟白底平均，不會被當成暗的
+        SAMPLES_X,
+        SAMPLES_Y,
+        Qt.AspectRatioMode.IgnoreAspectRatio,
+        Qt.TransformationMode.SmoothTransformation,
+    )
+    lit = sum(
+        qGray(small.pixel(x, y)) >= m.bright_level * 255
+        for x in range(small.width())
+        for y in range(small.height())
+    )
+    return lit >= (m.bright_off if was else m.bright_on) * SAMPLES_X * SAMPLES_Y
+
+
 @dataclass
 class _Pane:
     """一個視窗的抓取狀態。"""
@@ -241,6 +280,10 @@ class _Pane:
     grow_from: float | None = None
     """正在長出來：開始的時間（perf_counter）。"""
     progress: float = 1.0
+    bright: bool = False
+    light: float = 0.0
+    """淺色玻璃淡入到哪（0–1），往 bright 走。"""
+    looked_at: float = 0.0
 
 
 class GlassBackdrop(QObject):
@@ -250,8 +293,8 @@ class GlassBackdrop(QObject):
     而且只要關掉其中一個，同時還在用的另一個也會跟著失敗。
     """
 
-    ready = Signal(object, QImage, float)
-    """(視窗的 hwnd, 玻璃圖, 長到哪 0–1)"""
+    ready = Signal(object, QImage, float, float)
+    """(視窗的 hwnd, 玻璃圖, 長到哪 0–1, 淺色玻璃淡入到哪 0–1)"""
     failed = Signal()
     """這台電腦做不到：請改用模糊或一般背景。"""
 
@@ -266,6 +309,7 @@ class GlassBackdrop(QObject):
         self._radius: dict[int, float | None] = {}
         self._growth: dict[int, Growth | None] = {}
         self._skip: dict[int, tuple[int, ...]] = {}
+        self._adapt: dict[int, bool] = {}
         self._shrink: dict[int, int] = {}
         """正在縮回去的視窗：花多久（毫秒）。"""
         self._frame_time = 1 / max(QApplication.primaryScreen().refreshRate(), 30)
@@ -282,16 +326,18 @@ class GlassBackdrop(QObject):
         radius: float | None = None,
         growth: Growth | None = None,
         skip: tuple[int, ...] = (),
+        adapt: bool = False,
     ) -> None:
         """`hwnd` 要已經顯示在畫面上（見 BackdropCapture）。`retry`：之前失敗過也再試一次。
         `radius`：圓角，None＝GLASS_METRICS 的。`growth`：從小工具長出來。
-        `skip`：疊在上面、不要抓進去的視窗。"""
+        `skip`：疊在上面、不要抓進去的視窗。`adapt`：亮背景上換成淺色玻璃。"""
         if self._broken and not retry:
             self.failed.emit()
             return
         self._radius[hwnd] = radius
         self._growth[hwnd] = growth
         self._skip[hwnd] = skip
+        self._adapt[hwnd] = adapt
         self._shrink.pop(hwnd, None)
         self._fresh.add(hwnd)
         self._shown.add(hwnd)
@@ -426,9 +472,10 @@ class GlassBackdrop(QObject):
             self._radius.get(hwnd),
             pane.growth,
             progress,
+            pane.light,
         )
         if not stop.is_set():
-            self.ready.emit(hwnd, image, progress)
+            self.ready.emit(hwnd, image, progress, pane.light)
 
     def _refresh(
         self, hwnd: int, pane: _Pane, renderer: GlassRenderer, stop: threading.Event
@@ -448,13 +495,30 @@ class GlassBackdrop(QObject):
                 raise OSError("抓不到視窗後面的畫面")
             return
         old = pane.last
-        if old is not None and frame == old[0] and rect == old[1]:
+        changed = old is None or frame != old[0]
+        if changed:
+            pane.bright = self._adapt.get(hwnd, False) and is_bright(frame, pad, pane.bright)
+        fading = self._fade(pane, at_once=old is None)
+        if old is not None and not changed and not fading and rect == old[1]:
             return
         pane.last, pane.changed_at = (frame, rect), time.monotonic()
         if old is None and pane.growth is not None:
             pane.grow_from = time.perf_counter()  # 交給 _grow 畫
-        elif old is None or frame != old[0]:  # 沒變就不重算
+        elif changed or fading:  # 沒變就不重算
             self._render(hwnd, pane, renderer, stop)
+
+    @staticmethod
+    def _fade(pane: _Pane, *, at_once: bool) -> bool:
+        """深色和淺色玻璃之間走一步；回傳有沒有變。"""
+        now, target = time.perf_counter(), float(pane.bright)
+        # 閒著時很久才看一次，所以一步最多走四分之一，不然會直接跳到底
+        step = min((now - pane.looked_at) * 1000 / GLASS_METRICS.bright_ms, 0.25)
+        pane.looked_at, before = now, pane.light
+        if at_once:
+            pane.light = target
+        else:
+            pane.light += max(-step, min(step, target - before))
+        return pane.light != before
 
 
 class WindowGlass(QObject):
@@ -468,11 +532,14 @@ class WindowGlass(QObject):
     drawn = Signal()
     """重畫過了：圖、進度或背景的種類可能變了。"""
 
-    def __init__(self, window: QWidget, *, main: bool) -> None:
-        """`main`：小工具。隱藏時留著圖，再顯示才不會閃一下；失敗後每次顯示都再試折射。"""
+    def __init__(self, window: QWidget, *, main: bool, adapt: bool = False) -> None:
+        """`main`：小工具。隱藏時留著圖，再顯示才不會閃一下；失敗後每次顯示都再試折射。
+        `adapt`：亮背景上換成淺色玻璃，文字要用 `palette`。"""
         super().__init__(window)
         self._window = window
         self._main = main
+        self._adapt = adapt
+        self._light = 0.0
         self._backdrop: GlassBackdrop | None = None
         self.image: QImage | None = None
         self.growth: Growth | None = None
@@ -499,6 +566,11 @@ class WindowGlass(QObject):
     @property
     def active(self) -> bool:
         return self.image is not None or self.blurred
+
+    @property
+    def palette(self) -> Palette:
+        """玻璃上的顏色。玻璃淡入淡出，文字在一半時直接換：混色的話中間會看不見。"""
+        return GLASS_BRIGHT if self.image is not None and self._light >= 0.5 else GLASS
 
     @property
     def waiting(self) -> bool:
@@ -594,9 +666,12 @@ class WindowGlass(QObject):
                 radius=self._radius,
                 growth=self.growth,
                 skip=self.skip,
+                adapt=self._adapt,
             )
 
-    def _on_ready(self, hwnd: int, image: QImage, progress: float = 1.0) -> None:
+    def _on_ready(
+        self, hwnd: int, image: QImage, progress: float = 1.0, light: float = 0.0
+    ) -> None:
         # 停掉或隱藏之後，可能還有一張在路上
         if self._switching and not self._fits(image):
             return
@@ -606,7 +681,7 @@ class WindowGlass(QObject):
         if self._backdrop is not None and hwnd == self._hwnd and self._window.isVisible():
             self._stop_blur()
             self._failed = False
-            self.image, self.progress = image, progress
+            self.image, self.progress, self._light = image, progress, light
             self._redraw()
 
     def _on_failed(self) -> None:

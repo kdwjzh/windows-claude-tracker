@@ -38,6 +38,13 @@ class Palette:
     provider_titles: Mapping[str, str] = field(default_factory=lambda: {})
     """各服務的欄名顏色（provider id → 顏色）；沒列出的服務用 text_secondary。
     新增監控對象時先問維護者要什麼顏色，沒有指定就不用加。"""
+    bright: bool = False
+    """亮背景上的淺色玻璃：細邊和光暈用深色，圓環不加白色亮線。"""
+
+    @property
+    def edge(self) -> str:
+        """玻璃上的細邊、圓環底、水滴和光暈。"""
+        return "#30343a" if self.bright else "#ffffff"
 
     def title_color(self, provider_id: str) -> str:
         return self.provider_titles.get(provider_id, self.text_secondary)
@@ -106,6 +113,38 @@ GLASS = Palette(
         "grok_build": "#dccbff",
     },
 )
+
+GLASS_BRIGHT = Palette(
+    # 後面大部分是亮的時候用（GLASS_METRICS.bright_*）；文字都很深，因為玻璃最暗會到 bright_floor
+    bg="#ffffff",
+    border="#d4d6db",
+    handle="#5f6368",
+    divider="#a4a9b1",
+    text="#15171a",
+    text_secondary="#33373d",
+    text_dim="#454a52",
+    seg_empty="#d9dbe0",  # 用不到：見 seg_edge
+    seg_error="#8b8f98",
+    ok="#1fa463",
+    warn="#d98a00",
+    crit="#e0382a",
+    stale_ok="#7d9b89",
+    stale_warn="#a8925a",
+    stale_crit="#b0776d",
+    error_text="#96180f",
+    error_mark="#96180f",
+    drag_border="#3b82f6",
+    seg_edge=0.35,
+    provider_titles={
+        "claude": "#853610",
+        "codex": "#15171a",
+        "antigravity": "#174a9c",
+        "grok_build": "#5b34b0",
+    },
+    bright=True,
+)
+BRIGHT_LEVEL_TEXT = {Level.OK: "#17542f", Level.WARN: "#6b4100"}
+"""懸停卡的百分比在淺色玻璃上：進度條的顏色當文字太淡。"""
 
 LIGHT = Palette(
     bg="#f3f3f3",
@@ -187,6 +226,8 @@ class RingMetrics:
     inner_w: float = 1.2
     glass_track: float = 0.28
     """玻璃上圓環還沒填到的部分：白色的濃度。"""
+    bright_track: float = 0.18
+    """同上，淺色玻璃上深色的濃度。"""
     glow_size: int = 3
     """比 GLOW_SIZE 小：百分比離底邊只有 4px，光暈蓋到就看不清楚。"""
     logo_px: int = 9
@@ -220,6 +261,13 @@ RING_LIGHT = {
     "grok_build": "#a970ff",
 }
 """玻璃樣式的圓環會發光：比欄名的顏色鮮豔（欄名是文字，要顧對比才調淡）。"""
+RING_LIGHT_BRIGHT = {
+    "claude": "#f0641e",
+    "codex": "#15171a",
+    "antigravity": "#1f74f0",
+    "grok_build": "#8a45f5",
+}
+"""淺色玻璃上的圓環：太淡的顏色在白色上看不出來。"""
 RING_LIGHT_WARN = "#ffcb2e"
 RING_LIGHT_CRIT = "#ff5340"
 RING_HALO = ((5.0, 0.10), (3.0, 0.16), (1.4, 0.26))
@@ -255,6 +303,17 @@ class GlassMetrics:
     tint_alpha: float = 0.40
     max_bright: float = 0.31
     """玻璃中間最亮到哪（0–1）：只壓太亮的背景，小字才讀得到。"""
+    bright_tint_alpha: float = 0.08
+    """淺色玻璃：加多少白。"""
+    bright_floor: float = 0.83
+    """淺色玻璃中間最暗到哪（0–1）：只提亮太暗的地方，深色字才讀得到。"""
+    bright_on: float = 0.75
+    """後面有這麼多是亮的，就換成淺色玻璃；少於 bright_off 才換回來，不會在交界處一直閃。"""
+    bright_off: float = 0.55
+    bright_level: float = 0.60
+    """亮度（0–1）到多少算亮。"""
+    bright_ms: int = 220
+    """兩種玻璃之間淡入淡出的時間。"""
 
 
 GLASS_METRICS = GlassMetrics()
@@ -265,6 +324,8 @@ BLUR_EDGE = 0.30
 
 GLOW_HOVER = 0.8
 """玻璃邊緣光暈的強度（0–1）：滑鼠移上去；拖曳時是 1。"""
+GLOW_BRIGHT = 0.5
+"""淺色玻璃的光暈是深色的，一樣濃的話像粗黑框，所以乘上這個。"""
 GLOW_RING = 1.0
 """光暈最亮時邊框的不透明度。"""
 GLOW_WIDTH = 1.5

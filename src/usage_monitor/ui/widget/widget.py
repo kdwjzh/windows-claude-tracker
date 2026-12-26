@@ -59,7 +59,7 @@ class UsageWidget(QWidget):
         self._palette = palette
         self._opacity = opacity
         self._backdrop: GlassBackdrop | None = None
-        self._glass = WindowGlass(self, main=True)
+        self._glass = WindowGlass(self, main=True, adapt=True)
         self._mouse_over = False
         self._glow = 0.0
         self._glow_fade = QVariantAnimation(self)
@@ -288,7 +288,7 @@ class UsageWidget(QWidget):
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         p = QPainter(self)
-        palette = theme.GLASS if self._glass.active else self._palette
+        palette = self._glass.palette if self._glass.active else self._palette
         paint = (
             partial(rings.paint, spin=self._spin, upright=self._upright)
             if self._rings
