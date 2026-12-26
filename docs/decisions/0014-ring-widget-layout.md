@@ -1,7 +1,7 @@
 # 0014. Optional ring layout for the widget
 
 - Date: 2026-12-25
-- Status: accepted (horizontal version; a vertical one may follow)
+- Status: accepted
 
 ## Context
 

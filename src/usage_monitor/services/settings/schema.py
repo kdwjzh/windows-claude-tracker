@@ -37,7 +37,7 @@ class WidgetSettings:
     theme: str = "system"
     """"system"（跟隨 Windows）、"dark"、"light"。"""
     glass: bool = False
-    """玻璃背景（ADR 0013）：會持續讀取小工具後面的螢幕畫面，所以預設關閉。"""
+    """玻璃背景（ADR 0013）：會讀取小工具、懸停卡、儀表板清單和選單後面的螢幕畫面，所以預設關閉。"""
     layout: str = "bars"
     """小工具版面："bars"（長條）、"rings"（圓環，ADR 0014）。"""
     upright: bool = False

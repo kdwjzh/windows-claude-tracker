@@ -201,12 +201,12 @@ class Metrics:
     text_slack: int = 4
     """文字後面留的空隙：欄寬 = 這一欄目前最長文字的實際寬度＋這個值（不貼齊邊框）。"""
     col_gap: int = 10
+    """兩欄之間（分隔線兩側各一半）。"""
     badge_px: int = 8
     """欄名旁方案標籤（「PRO」）的字級；標籤是細框＋小字，顏色跟欄名一樣。"""
     badge_h: int = 11
     badge_pad: int = 3
     badge_gap: int = 4
-    """兩欄之間（分隔線兩側各一半）。"""
 
     @property
     def bar_w(self) -> int:
@@ -278,11 +278,11 @@ FLIP_STILL_PX = 10
 """停住時手會抖：移動不超過這麼多都算停著。"""
 RING_TURNS = 2
 RING_SPIN_MS = 2400
+"""拿到新資料時，第一個圓環的外圈轉完 RING_TURNS 圈的時間；不一直轉，才不會分心又耗電。"""
 RING_SPIN_STEP_MS = 300
 """所有圓環同時開始轉，每往右（直向是往下）一欄多轉這麼久，速度才會各不相同（維護者選的）。"""
 RING_INNER_SPIN = 0.8
 """內圈轉完的時間是外圈的幾倍：比外圈快一點（維護者選的）。"""
-"""拿到新資料時，內圈弧線轉完 RING_TURNS 圈的時間；不一直轉，才不會分心又耗電。"""
 
 
 @dataclass(frozen=True)
