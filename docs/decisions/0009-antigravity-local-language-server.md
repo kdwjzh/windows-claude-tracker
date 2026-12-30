@@ -15,6 +15,7 @@ In Antigravity 2.34.0 the csrf token is no longer on the language server's comma
 ## Decision
 
 - Use option 2 only: read the newest `hub_*.json` whose `pid` is still running, call `RetrieveUserQuotaSummary` (and `GetUserStatus` for the plan, reading only `userTier.id`) on `http://127.0.0.1:<httpPort>`
+- Ask for the quota with `forceRefresh` on every poll (added 2026-12-30, maintainer's choice): otherwise the language server returns cached numbers. Antigravity then asks Google with its own sign-in, as it does for its own panel; this app still only talks to `127.0.0.1`
 - Never touch Antigravity's Google sign-in, and never send the csrf token anywhere but `127.0.0.1` (enforced in `platform/http.py`, which also bypasses any proxy for loopback requests)
 - When Antigravity isn't running, show 「未開啟」/ "Not running" without a notification or red dot (`ErrReason.NOT_RUNNING`, polling paused until the hub files change)
 - Widget: the short and long rows are the highest 5h and weekly usage across groups. When there is no 5h bucket and exactly two groups (the free / Google AI Plus "Starter" quota), the two rows show the groups instead, labeled 「Gem」 and 「C/G」 (Claude and GPT) (maintainer's choice, 2026-11-23). Every group's buckets go into `Usage.scoped` for the hover card. Title color blue (maintainer's choice)

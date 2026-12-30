@@ -47,8 +47,19 @@ def test_poll_reads_quota_and_plan_from_local_server() -> None:
     assert ([w.label for w in usage.scoped], usage.plan) == (["Gem", "C/G"], "Plus")
     call = transport.calls[0]
     assert call.headers == {"Content-Type": "application/json", "X-Codeium-Csrf-Token": "csrf-1"}
-    assert (call.json, call.timeout) == ({}, 30)
+    assert call.timeout == 30
     assert p.source_label() == "antigravity"
+
+
+def test_every_poll_asks_for_fresh_quota() -> None:
+    """沒帶 forceRefresh 時 language server 只回快取，雙擊更新也拿到舊用量（2026-12-30）。"""
+    transport = (
+        FakeTransport()
+        .add("POST", BASE + "RetrieveUserQuotaSummary", Response(200, body=SUMMARY))
+        .add("POST", BASE + "GetUserStatus", Response(200, body=STATUS))
+    )
+    make(transport).poll()
+    assert [c.json for c in transport.calls] == [{"forceRefresh": True}, {}]
 
 
 def test_plan_failure_does_not_fail_poll() -> None:

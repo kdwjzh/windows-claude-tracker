@@ -47,8 +47,8 @@ class AntigravityProvider:
             # 暫停輪詢，等 hub 檔改變（Antigravity 開啟）再試；不是需要使用者處理的錯誤
             raise PollError(ErrKind.AUTH, "Antigravity 沒有在執行", reason=ErrReason.NOT_RUNNING)
         self._source_label = self._source.name
-        usage = parse_usage(_json(api.call(self._transport, hub, "RetrieveUserQuotaSummary")),
-                            self._clock.now())  # fmt: skip
+        resp = api.call(self._transport, hub, "RetrieveUserQuotaSummary", force_refresh=True)
+        usage = parse_usage(_json(resp), self._clock.now())
         return dataclasses.replace(usage, plan=self._plan(hub))
 
     def _plan(self, hub: Hub) -> str | None:

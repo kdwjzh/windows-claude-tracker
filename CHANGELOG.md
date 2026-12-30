@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- Antigravity's usage is up to date after every refresh; before, a double-click or an automatic update could show old numbers for a while, because Antigravity answered with the ones it had stored
+
 ## [2.6.0] - 2026-12-26
 
 The glass style now moves like a liquid and turns bright on bright backgrounds, and everything in the dashboard is glass. The normal style looks the same as before. Also fixes a new refresh interval not taking effect at once, and short freezes when changing settings. From v2.0.0, use Settings → About → "Update now".

@@ -37,8 +37,10 @@ def raise_for_status(resp: Response) -> None:
     )
 
 
-def call(transport: Transport, hub: Hub, method: str) -> Response:
+def call(transport: Transport, hub: Hub, method: str, *, force_refresh: bool = False) -> Response:
+    """force_refresh：language server 平常只回自己的快取，要它重新去問才有最新的數字。"""
     headers = {"Content-Type": "application/json", "X-Codeium-Csrf-Token": hub.csrf_token}
-    resp = transport.post(url(hub, method), headers, {}, timeout=TIMEOUT)
+    body = {"forceRefresh": True} if force_refresh else {}
+    resp = transport.post(url(hub, method), headers, body, timeout=TIMEOUT)
     raise_for_status(resp)
     return resp

@@ -200,14 +200,17 @@ Code: `providers/antigravity/`, ADR 0009
 - No usable file → `AUTH` / `NOT_RUNNING`
 - Credential signature: name + size + mtime of every `hub_*.json` (resumes polling when Antigravity starts)
 
-**Calls** (Connect-RPC, JSON body `{}`, 30-second timeout):
+**Calls** (Connect-RPC, JSON, 30-second timeout):
 
 ```http
 POST http://127.0.0.1:<httpPort>/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary
 Content-Type: application/json
 X-Codeium-Csrf-Token: <csrfToken>
+
+{"forceRefresh": true}
 ```
 
+- `forceRefresh` (added 2026-12-30): with an empty body the language server answers from its cache within milliseconds, and the numbers lag behind Antigravity's own panel; with it the answer took about 0.5 seconds. Measured on language server 2.43.1; `GetUserStatus` is still called with `{}`, since the plan rarely changes
 - `platform/http.py` allows plain http only to `127.0.0.1`, refuses `X-Codeium-Csrf-Token` to any other host, and bypasses proxies for loopback requests
 - 401/403 → `AUTH` / `REJECTED`; 5xx → `TRANSIENT` / `SERVER`; other non-2xx → `TRANSIENT` / `BAD_RESPONSE`
 
