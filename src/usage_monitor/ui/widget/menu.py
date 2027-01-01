@@ -9,13 +9,14 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Protocol
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QAction, QActionGroup, QColor, QFontMetricsF, QPainter, QPaintEvent
+from PySide6.QtCore import QRectF
+from PySide6.QtGui import QAction, QActionGroup, QFontMetricsF, QPainter, QPaintEvent
 from PySide6.QtWidgets import QMenu
 
 from usage_monitor.core.i18n import Lang, t
 from usage_monitor.ui import theme
 from usage_monitor.ui.viewmodel import ProviderInfo
+from usage_monitor.ui.widget.painter import paint_key_hint
 
 
 class MenuHost(Protocol):
@@ -87,12 +88,8 @@ class HintMenu(QMenu):
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        rect, color = self.hint_rect(), self.palette().text().color()
         p.setFont(self.font())
-        p.setPen(color)
-        p.drawText(rect, Qt.AlignmentFlag.AlignCenter, self.hint[1])
-        p.setPen(QColor(color.red(), color.green(), color.blue(), 130))
-        p.drawRoundedRect(rect.toAlignedRect().toRectF().adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
+        paint_key_hint(p, self.hint_rect(), self.hint[1], self.palette().text().color())
         p.end()
 
 

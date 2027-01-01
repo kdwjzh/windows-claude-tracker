@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - "Open dashboard" is now the first item of the widget's and the tray's menu, in bold, so it is easier to find
 - The menus say "Refresh usage" instead of "Refresh now", so it is clear what is refreshed, and the "Double-click" hint next to it in the widget's menu has a frame
+- The hover card's double-click hint is larger and brighter, with the same words and frame as the menu
 
 ### Fixed
 

@@ -83,7 +83,9 @@ class HoverVM:
     lines: tuple[HoverLineVM, ...]
     error: str | None
     updated: str | None
-    hint: str = t(Lang.ZH_TW, "hover_hint")
+    hint: str = t(Lang.ZH_TW, "menu_refresh")
+    """右下角的提示，和右鍵選單同樣的說法：加框的 hint_key（「雙擊」）＋「刷新用量」。"""
+    hint_key: str = t(Lang.ZH_TW, "menu_double_click")
     parts: tuple[HoverLineVM, ...] = ()
     """每週額度用在哪裡。和 lines 分開：用量頁共用 lines，但不顯示這個。"""
 
@@ -369,9 +371,9 @@ def _parts(usage: Usage, now: datetime, lang: Lang) -> tuple[HoverLineVM, ...]:
 def _hover(
     title: str, state: ProviderState | None, now: datetime, tz: tzinfo | None, lang: Lang
 ) -> HoverVM:
-    hint = t(lang, "hover_hint")
+    hint, hint_key = t(lang, "menu_refresh"), t(lang, "menu_double_click")
     if state is None:
-        return HoverVM(title, None, (), None, None, hint)
+        return HoverVM(title, None, (), None, None, hint, hint_key)
     if state.usage is not None and state.usage.plan:
         title = f"{title} · {state.usage.plan}"
     lines: list[HoverLineVM] = []
@@ -424,6 +426,7 @@ def _hover(
         error=error_detail(state.error, title, lang) if state.error else None,
         updated=updated,
         hint=hint,
+        hint_key=hint_key,
         parts=_parts(state.usage, now, lang) if state.usage is not None else (),
     )
 

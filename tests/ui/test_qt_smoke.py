@@ -10,8 +10,8 @@ import pytest
 
 pytest.importorskip("pytestqt")
 
-from PySide6.QtCore import QPoint, QRect, Qt
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtCore import QPoint, QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QFontMetrics, QImage, QPainter
 
 from fakes import FakeClock
 from usage_monitor.core.errors import ErrKind, PollError
@@ -21,11 +21,12 @@ from usage_monitor.services.settings.store import SettingsStore
 from usage_monitor.services.state_store import StateStore
 from usage_monitor.ui import theme
 from usage_monitor.ui.controller import Controller, resolve_palette
-from usage_monitor.ui.hovercard import LINE_H, HoverCard
+from usage_monitor.ui.hovercard import LINE_H, PAD, HoverCard
 from usage_monitor.ui.tray import icon
 from usage_monitor.ui.viewmodel import (
     Dot,
     HoverLineVM,
+    HoverVM,
     TrayBar,
     TrayVM,
     build_widget_vm,
@@ -193,6 +194,38 @@ def test_hover_card_paints(qtbot) -> None:
         assert not card.grab().toImage().isNull()
     card.show_for(vm.columns[0].hover, QRect(100, 0, 300, 60), QRect(0, 0, 1920, 1040))
     assert card.y() > 0  # 上方放不下 → 放下方
+
+
+def test_hover_card_leaves_room_for_the_hint(qtbot) -> None:
+    """提示變大後，英文的「最後更新（多久以前）」不能和它疊在一起，卡片要跟著變寬。"""
+    hover = HoverVM(
+        "Claude",
+        None,
+        (),
+        None,
+        "Updated 17:55 (12 min ago)",
+        "Refresh usage",
+        hint_key="Double-click",
+    )
+    card = HoverCard(theme.DARK)
+    qtbot.addWidget(card)
+    card.show_for(hover, QRect(100, 500, 300, 60), QRect(0, 0, 1920, 1040))
+    updated = QFontMetrics(painter.font(11)).horizontalAdvance(hover.updated or "")
+    assert card.hint_rect().left() > PAD + updated
+    assert card.hint_rect().right() <= card.width() - PAD
+
+
+def test_key_hint_frame_does_not_cover_its_text(qtbot) -> None:
+    """painter 還留著面板的底色筆刷時，畫框會把框裡的字塗掉。"""
+    image = QImage(60, 24, QImage.Format.Format_RGB32)
+    image.fill(QColor("#232428"))
+    p = QPainter(image)
+    p.setBrush(QColor("#232428"))
+    p.setFont(painter.font(12))
+    painter.paint_key_hint(p, QRectF(0, 0, 60, 24), "MMM", QColor("#ffffff"))
+    p.end()
+    inside = {image.pixel(x, y) for x in range(5, 55) for y in range(4, 20)}
+    assert len(inside) > 1
 
 
 def test_hover_card_grows_with_weekly_parts(qtbot) -> None:

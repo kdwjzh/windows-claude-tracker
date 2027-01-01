@@ -13,7 +13,7 @@ from usage_monitor.ui.theme import BRIGHT_LEVEL_TEXT, GLASS_METRICS, Level, Pale
 from usage_monitor.ui.viewmodel import HoverVM
 from usage_monitor.ui.widget.glass import GlassBackdrop, WindowGlass
 from usage_monitor.ui.widget.liquid import DROP, Box, Growth
-from usage_monitor.ui.widget.painter import draw_text, font, paint_panel
+from usage_monitor.ui.widget.painter import draw_text, font, paint_key_hint, paint_panel
 
 PAD = 14
 GAP = 6
@@ -24,6 +24,9 @@ LINE_H = 22
 LABEL_W = 70
 PERCENT_W = 52
 MIN_W = 300
+HINT_PX = 12
+"""右下角提示的字：比旁邊的「最後更新」大一點、亮一點，才看得到。"""
+HINT_GAP = 6
 
 
 class HoverCard(QWidget):
@@ -151,12 +154,27 @@ class HoverCard(QWidget):
             x = widget[0] if widget[0] >= right else widget[2]
         return Growth((left, top, right, bottom), widget, radius, (x, y))
 
+    @staticmethod
+    def _hint_w(vm: HoverVM) -> int:
+        metrics = QFontMetrics(font(HINT_PX))
+        key, hint = metrics.horizontalAdvance(vm.hint_key), metrics.horizontalAdvance(vm.hint)
+        return key + HINT_GAP * 3 + hint  # 框的左右內距、框和字之間
+
+    def hint_rect(self) -> QRectF:
+        """右下角的提示（框＋字）在卡片裡的範圍。"""
+        if self._vm is None:
+            return QRectF()
+        size, width = self.card_rect.size(), self._hint_w(self._vm)
+        bottom = size.height() - PAD + 4
+        return QRectF(size.width() - PAD - width, bottom - 22, width, 22)
+
     def _measure(self, vm: HoverVM) -> tuple[int, int]:
         body = QFontMetrics(font(13))
         detail_w = max(
             (body.horizontalAdvance(line.detail) for line in (*vm.lines, *vm.parts)), default=0
         )
-        width = max(MIN_W, PAD * 2 + LABEL_W + PERCENT_W + detail_w + 8)
+        footer_w = QFontMetrics(font(11)).horizontalAdvance(vm.updated or "") + self._hint_w(vm)
+        width = max(MIN_W, PAD * 2 + LABEL_W + PERCENT_W + detail_w + 8, PAD * 2 + footer_w + PAD)
         lines = (
             len(vm.lines)
             + len(vm.parts)
@@ -232,5 +250,10 @@ class HoverCard(QWidget):
         y += 6
         p.setFont(font(11))
         text(PAD, y, inner, 22, vm.updated or "", pal.text_secondary, left)
-        text(PAD, y, inner, 22, vm.hint, pal.text_secondary, right)
+        p.setFont(font(HINT_PX))
+        hint = self.hint_rect()
+        draw_text(p, hint, vm.hint, pal.text, pal, right)
+        key = hint.adjusted(0, 2, 0, -2)
+        key.setWidth(QFontMetrics(p.font()).horizontalAdvance(vm.hint_key) + HINT_GAP * 2)
+        paint_key_hint(p, key, vm.hint_key, QColor(pal.text))
         p.end()

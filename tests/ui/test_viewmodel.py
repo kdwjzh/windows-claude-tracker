@@ -284,6 +284,8 @@ def test_hover_card_details() -> None:
         ),
         error=None,
         updated="最後更新 18:05",
+        hint_key="雙擊",
+        hint="刷新用量",
     )
 
 

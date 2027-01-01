@@ -119,6 +119,15 @@ def draw_text(
     p.drawText(rect, align, text)
 
 
+def paint_key_hint(p: QPainter, rect: QRectF, text: str, color: QColor) -> None:
+    """有框的小字（「雙擊」）：右鍵選單和懸停卡共用。字型用 p 現在的。"""
+    p.setPen(color)
+    p.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
+    p.setPen(QColor(color.red(), color.green(), color.blue(), 130))
+    p.setBrush(Qt.BrushStyle.NoBrush)  # 留著面板的底色會把字塗掉
+    p.drawRoundedRect(rect.toAlignedRect().toRectF().adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
+
+
 def paint_panel(
     p: QPainter,
     width: int,
