@@ -199,13 +199,7 @@ def test_hover_card_paints(qtbot) -> None:
 def test_hover_card_leaves_room_for_the_hint(qtbot) -> None:
     """提示變大後，英文的「最後更新（多久以前）」不能和它疊在一起，卡片要跟著變寬。"""
     hover = HoverVM(
-        "Claude",
-        None,
-        (),
-        None,
-        "Updated 17:55 (12 min ago)",
-        "Refresh usage",
-        hint_key="Double-click",
+        "Claude", None, (), None, "Updated 17:55 (12 min ago)", "Double-click to refresh"
     )
     card = HoverCard(theme.DARK)
     qtbot.addWidget(card)

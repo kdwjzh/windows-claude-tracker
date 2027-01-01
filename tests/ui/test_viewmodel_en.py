@@ -114,8 +114,7 @@ def test_hover_card() -> None:
         ),
         error=None,
         updated="Updated 18:05",
-        hint_key="Double-click",
-        hint="Refresh usage",
+        hint="Double-click to refresh",
     )
 
 

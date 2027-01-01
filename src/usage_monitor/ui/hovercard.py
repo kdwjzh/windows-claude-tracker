@@ -26,7 +26,7 @@ PERCENT_W = 52
 MIN_W = 300
 HINT_PX = 12
 """右下角提示的字：比旁邊的「最後更新」大一點、亮一點，才看得到。"""
-HINT_GAP = 6
+HINT_PAD = 6
 
 
 class HoverCard(QWidget):
@@ -156,17 +156,15 @@ class HoverCard(QWidget):
 
     @staticmethod
     def _hint_w(vm: HoverVM) -> int:
-        metrics = QFontMetrics(font(HINT_PX))
-        key, hint = metrics.horizontalAdvance(vm.hint_key), metrics.horizontalAdvance(vm.hint)
-        return key + HINT_GAP * 3 + hint  # 框的左右內距、框和字之間
+        return QFontMetrics(font(HINT_PX)).horizontalAdvance(vm.hint) + HINT_PAD * 2
 
     def hint_rect(self) -> QRectF:
-        """右下角的提示（框＋字）在卡片裡的範圍。"""
+        """右下角提示的框在卡片裡的範圍。"""
         if self._vm is None:
             return QRectF()
         size, width = self.card_rect.size(), self._hint_w(self._vm)
         bottom = size.height() - PAD + 4
-        return QRectF(size.width() - PAD - width, bottom - 22, width, 22)
+        return QRectF(size.width() - PAD - width, bottom - 20, width, 18)
 
     def _measure(self, vm: HoverVM) -> tuple[int, int]:
         body = QFontMetrics(font(13))
@@ -251,9 +249,5 @@ class HoverCard(QWidget):
         p.setFont(font(11))
         text(PAD, y, inner, 22, vm.updated or "", pal.text_secondary, left)
         p.setFont(font(HINT_PX))
-        hint = self.hint_rect()
-        draw_text(p, hint, vm.hint, pal.text, pal, right)
-        key = hint.adjusted(0, 2, 0, -2)
-        key.setWidth(QFontMetrics(p.font()).horizontalAdvance(vm.hint_key) + HINT_GAP * 2)
-        paint_key_hint(p, key, vm.hint_key, QColor(pal.text))
+        paint_key_hint(p, self.hint_rect(), vm.hint, QColor(pal.text))
         p.end()

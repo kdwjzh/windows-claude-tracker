@@ -87,6 +87,7 @@ _ZH_TW: dict[str, str] = {
     "notify_body": "請開啟 {name} 並確認已登入。登入後會自動恢復，不需要重開本程式。",
     "notify_click": "點這則通知可執行診斷。",
     # 選單
+    "hover_hint": "雙擊刷新用量",
     "menu_refresh": "刷新用量",
     "menu_double_click": "雙擊",
     "menu_lock": "鎖定位置",
@@ -384,6 +385,7 @@ _EN: dict[str, str] = {
         "Monitoring resumes automatically; no restart needed."
     ),
     "notify_click": "Click this notification to run diagnostics.",
+    "hover_hint": "Double-click to refresh",
     "menu_refresh": "Refresh usage",
     "menu_double_click": "Double-click",
     "menu_lock": "Lock position",
