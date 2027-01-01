@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- Claude's hover card shows what the weekly limit was used for, for example 「Code 42%」, 「聊天 6%」 (Chat) and 「Duet 1%」, each as a share of the weekly limit; anything at 0% is left out. The promotional dollar credit of Claude Duet isn't included, because the usage API the app reads doesn't report it
+
 ### Fixed
 
 - Antigravity's usage is up to date after every refresh; before, a double-click or an automatic update could show old numbers for a while, because Antigravity answered with the ones it had stored

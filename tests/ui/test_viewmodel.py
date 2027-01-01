@@ -8,8 +8,9 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from usage_monitor.core.errors import ErrKind, ErrReason, PollError
+from usage_monitor.core.i18n import Lang
 from usage_monitor.core.levels import Level
-from usage_monitor.core.models import ProviderState, Usage, Window
+from usage_monitor.core.models import ProviderState, Usage, WeeklyPart, Window
 from usage_monitor.ui.viewmodel import (
     AuthNotifier,
     ColumnVM,
@@ -23,6 +24,7 @@ from usage_monitor.ui.viewmodel import (
     ServiceStatusVM,
     StatusKind,
     TrayBar,
+    build_column,
     build_tray_vm,
     build_widget_vm,
     long_label,
@@ -413,6 +415,51 @@ def test_tooltip_drops_scoped_limits_when_too_long() -> None:
     assert tray.tooltip == (
         "Claude 5h 42% · 2時13分 | 7d 18% · 4天3時\nCodex 5h 12% · 3時40分 | 30d 6% · 29天"
     )
+
+
+# ---------------------------------------------------------------- 每週額度用在哪裡
+
+PARTS = (
+    WeeklyPart("claude_code", "Claude Code", 42),
+    WeeklyPart("chat", "Chats", 6),
+    WeeklyPart("cowork", "Cowork", 0),
+    WeeklyPart("claude_duet", "Claude Duet", 1),
+    WeeklyPart("other", "Other", 0.4),
+)
+
+
+def test_weekly_parts_only_in_hover_card_without_zeros() -> None:
+    state = ok("claude", replace(CLAUDE_NORMAL, weekly_parts=PARTS))
+    (column,) = vm({"claude": state}, [CLAUDE]).columns
+    assert column.hover.parts == (
+        HoverLineVM("Code", "42%", None, "占每週上限"),
+        HoverLineVM("聊天", "6%", None, "占每週上限"),
+        HoverLineVM("Duet", "1%", None, "占每週上限"),
+    )
+    # 其他地方不變：用量頁共用 lines，小工具和系統匣也不多出東西
+    (plain,) = vm({"claude": ok("claude", CLAUDE_NORMAL)}, [CLAUDE]).columns
+    assert column.hover.lines == plain.hover.lines
+    assert column.rows == plain.rows
+    assert (
+        build_tray_vm([CLAUDE], {"claude": state}, NOW, TPE).tooltip
+        == build_tray_vm([CLAUDE], {"claude": ok("claude", CLAUDE_NORMAL)}, NOW, TPE).tooltip
+    )
+
+
+def test_weekly_parts_in_english_and_unknown_products() -> None:
+    parts = (*PARTS, WeeklyPart("other", "Other", 2), WeeklyPart("new", "Claude Newt", 3))
+    state = ok("claude", replace(CLAUDE_NORMAL, weekly_parts=parts))
+    hover = build_column(CLAUDE, state, NOW, TPE, Lang.EN).hover
+    assert [p.label for p in hover.parts] == ["Code", "Chat", "Duet", "Other", "Newt"]
+    assert hover.parts[0].detail == "of the weekly limit"
+
+
+def test_weekly_parts_disappear_after_the_weekly_reset() -> None:
+    """重置時間已過、還沒拿到新資料：上週的占比不能再顯示。"""
+    u = replace(
+        CLAUDE_NORMAL, long=replace(CLAUDE_NORMAL.long, resets_at=NOW - M), weekly_parts=PARTS
+    )
+    assert vm({"claude": ok("claude", u)}, [CLAUDE]).columns[0].hover.parts == ()
 
 
 # ---------------------------------------------------------------- 設定視窗的服務狀態

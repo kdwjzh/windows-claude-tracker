@@ -153,9 +153,16 @@ class HoverCard(QWidget):
 
     def _measure(self, vm: HoverVM) -> tuple[int, int]:
         body = QFontMetrics(font(13))
-        detail_w = max((body.horizontalAdvance(line.detail) for line in vm.lines), default=0)
+        detail_w = max(
+            (body.horizontalAdvance(line.detail) for line in (*vm.lines, *vm.parts)), default=0
+        )
         width = max(MIN_W, PAD * 2 + LABEL_W + PERCENT_W + detail_w + 8)
-        lines = len(vm.lines) + (1 if vm.error else 0) + (0 if vm.lines or vm.error else 1)
+        lines = (
+            len(vm.lines)
+            + len(vm.parts)
+            + (1 if vm.error else 0)
+            + (0 if vm.lines or vm.error else 1)
+        )
         height = PAD + 24 + lines * LINE_H + 12 + 22 + PAD - 4
         return width, height
 
@@ -200,6 +207,15 @@ class HoverCard(QWidget):
             text(PAD + LABEL_W, y, PERCENT_W, LINE_H, line.percent, color, left)
             p.setFont(font(13))
             text(PAD + LABEL_W + PERCENT_W, y, w, LINE_H, line.detail, pal.text, left)
+            y += LINE_H
+        p.setFont(font(13))
+        for part in vm.parts:  # 全用灰字：這些不是上限，不能看起來像 5 小時／7 天
+            for x, value in (
+                (0, part.label),
+                (LABEL_W, part.percent),
+                (LABEL_W + PERCENT_W, part.detail),
+            ):
+                text(PAD + x, y, w, LINE_H, value, pal.text_secondary, left)
             y += LINE_H
         if vm.error:
             p.setFont(font(12))

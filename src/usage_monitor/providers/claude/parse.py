@@ -16,7 +16,7 @@ from usage_monitor.core.json_access import (
     parse_unix,
     unknown_keys,
 )
-from usage_monitor.core.models import Usage, Window
+from usage_monitor.core.models import Usage, WeeklyPart, Window
 
 log = logging.getLogger(__name__)
 
@@ -97,6 +97,21 @@ def _scoped_windows(data: dict[str, object]) -> tuple[Window, ...]:
     return tuple(result)
 
 
+def _weekly_parts(data: dict[str, object]) -> tuple[WeeklyPart, ...]:
+    """`seven_day_breakdown.rows[]`：每週額度用在哪裡。
+
+    `percent` 是占已用量的比例（加起來 100），要用的是占每週上限的 `percent_of_limit`。
+    """
+    result: list[WeeklyPart] = []
+    for raw in as_list((as_dict(data.get("seven_day_breakdown")) or {}).get("rows")) or []:
+        row = as_dict(raw) or {}
+        key, name = as_str(row.get("key")), as_str(row.get("display_name"))
+        percent = as_float(row.get("percent_of_limit"))
+        if key and name and percent is not None:
+            result.append(WeeklyPart(key, name, percent))
+    return tuple(result)
+
+
 def log_unknown(data: dict[str, object]) -> None:
     """不認得的欄位與 limits[].kind 各記一行 debug log（ROADMAP 第 14 項）。"""
     found = [*unknown_keys(data, KNOWN_KEYS)]
@@ -137,6 +152,7 @@ def parse_usage(body: object, fetched_at: datetime) -> Usage:
         long=long or Window(label=LONG_LABEL),
         fetched_at=fetched_at,
         scoped=_scoped_windows(data),
+        weekly_parts=_weekly_parts(data),
     )
 
 

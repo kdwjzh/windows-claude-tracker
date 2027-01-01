@@ -8,6 +8,7 @@ import pytest
 
 from usage_monitor.core.errors import ErrKind, PollError
 from usage_monitor.core.interfaces import Response
+from usage_monitor.core.models import WeeklyPart
 from usage_monitor.providers.claude.parse import parse_headers, parse_plan, parse_usage
 
 NOW = datetime(2026, 10, 29, 12, tzinfo=UTC)
@@ -263,3 +264,54 @@ def test_parse_plan(org: dict[str, object], plan: str | None) -> None:
 @pytest.mark.parametrize("body", [None, [], {"organization": "x"}])
 def test_parse_plan_tolerates_garbage(body: object) -> None:
     assert parse_plan(body) is None
+
+
+# ------------------------------------------------------ 每週額度用在哪裡（seven_day_breakdown）
+
+
+def part(key: object, name: object, of_limit: object) -> dict[str, object]:
+    return {"key": key, "display_name": name, "percent": 99, "percent_of_limit": of_limit}
+
+
+def with_rows(rows: object) -> dict[str, object]:
+    return {"seven_day": {"utilization": 49.0}, "seven_day_breakdown": {"rows": rows}}
+
+
+def test_weekly_parts_use_the_share_of_the_limit() -> None:
+    """2026-12-31 的實際回應：`percent` 是占已用量的比例，`percent_of_limit` 才是占每週上限。"""
+    rows = [
+        part("claude_code", "Claude Code", 42),
+        part("chat", "Chats", 6),
+        part("cowork", "Cowork", 0),
+        part("claude_duet", "Claude Duet", 1),
+        part("other", "Other", 0),
+    ]
+    assert parse_usage(with_rows(rows), NOW).weekly_parts == (
+        WeeklyPart("claude_code", "Claude Code", 42),
+        WeeklyPart("chat", "Chats", 6),
+        WeeklyPart("cowork", "Cowork", 0),
+        WeeklyPart("claude_duet", "Claude Duet", 1),
+        WeeklyPart("other", "Other", 0),
+    )
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        None,
+        "x",
+        ["x", None],
+        [part("chat", None, 6)],
+        [part("chat", "", 6)],
+        [part(None, "Chats", 6)],
+        [part("chat", "Chats", None)],
+    ],
+)
+def test_malformed_weekly_parts_are_skipped(rows: object) -> None:
+    assert parse_usage(with_rows(rows), NOW).weekly_parts == ()
+
+
+def test_response_without_shares_of_the_limit_has_no_weekly_parts() -> None:
+    """2026-11 的回應還沒有 percent_of_limit。"""
+    assert parse_usage(fixture("usage_full_2026_11.json"), NOW).weekly_parts == ()
+    assert parse_usage(fixture("usage_legacy.json"), NOW).weekly_parts == ()

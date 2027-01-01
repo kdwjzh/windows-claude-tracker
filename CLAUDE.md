@@ -107,6 +107,7 @@ anthropic-beta: oauth-2025-04-20
 - If `five_hour` / `seven_day` is null, use the `limits[]` item whose `scope` is null and whose `kind` is `session` / `weekly_all` (field `percent`, or its alias `utilization`)
 - Neither window present → treated as a format error
 - Every `limits[]` item whose `kind` is `weekly_scoped` (per-model weekly limit, for example Fable) becomes a `Usage.scoped` window, labeled with `scope.model.display_name` (items without a name or percentage are skipped), in API order, so a new model shows up without code changes. `weekly_scoped_shares[]` (`limit_index` → position in `limits[]`, `allowance_percent_of_weekly`) fills `Window.share`. `spend` (extra usage) is not shown (§1)
+- `seven_day_breakdown.rows[]` (added 2027-01-01) becomes `Usage.weekly_parts`: what the weekly limit was used for (Claude Code, chats, Cowork, Claude Duet, other) as `percent_of_limit`, never `percent` (the share of what was used). Claude Duet is not a service of its own: it uses Claude's limits. Its promotional dollar credit (until 2027-01-08) isn't in this API, and reading it from `claude.ai` with cookies was turned down by the maintainer (2027-01-01)
 
 **Plan** (added 2026-11-13): `GET https://api.anthropic.com/api/oauth/profile` with the same headers. Only `organization.organization_type` (`claude_pro` → Pro, `claude_max` → Max, `claude_team` → Team, `claude_enterprise` → Enterprise; other `claude_xxx` → "Xxx") and, for Max, `organization.rate_limit_tier` (ending in `max_5x` / `max_20x` → "Max 5x" / "Max 20x") are read; the response also holds the email and name, which are never read, logged or stored. Called at start, when the token changes (compared by its SHA-256, in memory only) and every 24 hours; a failure only leaves `Usage.plan` empty (retried after 1 hour) and never fails the poll
 
@@ -181,6 +182,9 @@ class Usage:
     fetched_at: datetime
     scoped: tuple[Window, ...] = ()  # per-model weekly limits (weekly_scoped), API order
     plan: str | None = None  # plan name: "Pro", "Max 5x", "Free", "Plus"; None when unknown
+    weekly_parts: tuple[
+        WeeklyPart, ...
+    ] = ()  # what the long window was used for: key, name, percent
 
 
 @dataclass(frozen=True)
@@ -243,7 +247,7 @@ The UI text examples below are in Traditional Chinese because the designs are; e
 
 **Interactions (artboard 3)**
 
-- After hovering 0.5 seconds, a detail card appears above the widget, with the same width for every service (pushed inward at a screen edge; the widest card decides the width and the tallest decides above or below). With bars it is centered above the hovered service, with rings it stays centered on the widget, because the rings are close together (maintainer's choices, 2026-12-25): service name, data source, each period's percentage and 「今天 20:20 重置（2時13分後）」/ "Resets today 20:20 (in 2h 13m)", last update time, and 「雙擊立即更新」/ "Double-click to refresh". Per-model weekly limits (`Usage.scoped`, for example Fable) get one extra line each below the periods, labeled with the model name, with 「 · 最多用每週上限的 50%」/ " · up to 50% of the weekly limit" when the API reports a share (added 2026-11-13)
+- After hovering 0.5 seconds, a detail card appears above the widget, with the same width for every service (pushed inward at a screen edge; the widest card decides the width and the tallest decides above or below). With bars it is centered above the hovered service, with rings it stays centered on the widget, because the rings are close together (maintainer's choices, 2026-12-25): service name, data source, each period's percentage and 「今天 20:20 重置（2時13分後）」/ "Resets today 20:20 (in 2h 13m)", last update time, and 「雙擊立即更新」/ "Double-click to refresh". Per-model weekly limits (`Usage.scoped`, for example Fable) get one extra line each below the periods, labeled with the model name, with 「 · 最多用每週上限的 50%」/ " · up to 50% of the weekly limit" when the API reports a share (added 2026-11-13). Below those, Claude's card lists what the weekly limit was used for (`HoverVM.parts`, added 2027-01-01, maintainer's choice): 「Code 42% 占每週上限」, 「聊天 6%」, 「Duet 1%」, all in secondary gray because they aren't limits of their own; 0% is left out, and all of them are once the weekly reset time has passed. Only the hover card has them: the Usage page shares `HoverVM.lines`, so they are kept apart
 - Context menu: Refresh now (double-click) / — / Lock position / Widget layout › (Bars, Rings; added 2026-12-25) / Ring direction › (Horizontal, Vertical; only with rings; added 2026-12-25) / Opacity › (100%, 90%, 75%, 60%) / — / Hide widget (Ctrl+Alt+U) / AI services to monitor › (Claude ✓, Codex ✓, Antigravity, Grok Build) / Open dashboard (opens the Settings window) / Check for updates (opens Settings → About and checks at once; added 2026-12-17) / Open log / — / Quit
   - "Reset position" was removed from this menu on 2026-12-25 (the maintainer hardly used it); it stays in the tray menu, which works even when the widget is off screen
 - While dragging, show a blue outline `#7fb3ff`; on release within 12 px of a work-area edge, snap to it (8 px from the edge after snapping)

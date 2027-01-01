@@ -21,10 +21,11 @@ from usage_monitor.services.settings.store import SettingsStore
 from usage_monitor.services.state_store import StateStore
 from usage_monitor.ui import theme
 from usage_monitor.ui.controller import Controller, resolve_palette
-from usage_monitor.ui.hovercard import HoverCard
+from usage_monitor.ui.hovercard import LINE_H, HoverCard
 from usage_monitor.ui.tray import icon
 from usage_monitor.ui.viewmodel import (
     Dot,
+    HoverLineVM,
     TrayBar,
     TrayVM,
     build_widget_vm,
@@ -192,6 +193,19 @@ def test_hover_card_paints(qtbot) -> None:
         assert not card.grab().toImage().isNull()
     card.show_for(vm.columns[0].hover, QRect(100, 0, 300, 60), QRect(0, 0, 1920, 1040))
     assert card.y() > 0  # 上方放不下 → 放下方
+
+
+def test_hover_card_grows_with_weekly_parts(qtbot) -> None:
+    hover = build_widget_vm(PROVIDERS, states(), NOW).columns[0].hover
+    line = HoverLineVM("Duet", "1%", None, "占每週上限")
+    card = HoverCard(theme.DARK)
+    qtbot.addWidget(card)
+    area = QRect(0, 0, 1920, 1040)
+    card.show_for(hover, QRect(100, 500, 300, 60), area)
+    before, plain = card.height(), card.grab().toImage()
+    card.show_for(replace(hover, parts=(line, line)), QRect(100, 500, 300, 60), area)
+    assert card.height() == before + 2 * LINE_H
+    assert card.grab().toImage() != plain
 
 
 @pytest.mark.parametrize(

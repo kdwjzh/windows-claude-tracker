@@ -14,7 +14,7 @@ from usage_monitor.core import i18n, timefmt
 from usage_monitor.core.errors import ErrKind, ErrReason, PollError
 from usage_monitor.core.i18n import Lang, t
 from usage_monitor.core.levels import Level, level_of
-from usage_monitor.core.models import ProviderState, Usage, Window
+from usage_monitor.core.models import ProviderState, Usage, WeeklyPart, Window
 from usage_monitor.services.self_update import InstallStatus
 from usage_monitor.services.update_check import UpdateState, UpdateStatus
 
@@ -84,6 +84,8 @@ class HoverVM:
     error: str | None
     updated: str | None
     hint: str = t(Lang.ZH_TW, "hover_hint")
+    parts: tuple[HoverLineVM, ...] = ()
+    """每週額度用在哪裡。和 lines 分開：用量頁共用 lines，但不顯示這個。"""
 
 
 @dataclass(frozen=True)
@@ -344,6 +346,26 @@ def _ring(provider: ProviderInfo, usage: Usage | None, style: RowStyle, now: dat
     )
 
 
+def _part_label(part: WeeklyPart, lang: Lang) -> str:
+    """標籤欄放不下全名：「Claude Duet」→「Duet」。沒見過的項目用 API 的名稱。"""
+    if part.key in ("chat", "other"):
+        return t(lang, f"part_{part.key}")
+    return part.name.removeprefix("Claude ")
+
+
+def _parts(usage: Usage, now: datetime, lang: Lang) -> tuple[HoverLineVM, ...]:
+    """每週額度用在哪裡；顯示出來是 0% 的不列。重置時間已過就不列，那是上週的。"""
+    if reset_passed(usage.long, now):
+        return ()
+    texts = [(part, percent_text(part.percent)) for part in usage.weekly_parts]
+    detail = t(lang, "hover_part")
+    return tuple(
+        HoverLineVM(_part_label(part, lang), text, None, detail)
+        for part, text in texts
+        if text != percent_text(0)
+    )
+
+
 def _hover(
     title: str, state: ProviderState | None, now: datetime, tz: tzinfo | None, lang: Lang
 ) -> HoverVM:
@@ -402,6 +424,7 @@ def _hover(
         error=error_detail(state.error, title, lang) if state.error else None,
         updated=updated,
         hint=hint,
+        parts=_parts(state.usage, now, lang) if state.usage is not None else (),
     )
 
 

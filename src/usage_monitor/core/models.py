@@ -25,6 +25,18 @@ class Window:
 
 
 @dataclass(frozen=True)
+class WeeklyPart:
+    """每週額度用在哪裡的其中一項（Claude Code、聊天、Duet…）。"""
+
+    key: str
+    """API 的代碼，例如 "claude_code"、"chat"。"""
+    name: str
+    """API 的英文顯示名稱。"""
+    percent: float
+    """占每週上限的幾 %（0–100），全部加起來約等於長週期的百分比。"""
+
+
+@dataclass(frozen=True)
 class Usage:
     session: Window
     """短週期（5h）。"""
@@ -36,6 +48,8 @@ class Usage:
     """模型專屬的每週限制（例如 Fable），依 API 順序；沒有時為空。"""
     plan: str | None = None
     """訂閱方案的顯示名稱，如 "Pro"、"Max 5x"、"Plus"；不知道時為 None。"""
+    weekly_parts: tuple[WeeklyPart, ...] = ()
+    """長週期的用量分別用在哪裡，依 API 順序；沒回報時為空。"""
 
 
 @dataclass(frozen=True)
