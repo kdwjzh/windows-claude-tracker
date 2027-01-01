@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.7.0-beta.1] - 2027-01-01
+
+A test version of v2.7.0. The update check doesn't offer it; for everyday use, take the latest regular release. Once v2.7.0 is out, Settings → About → "Update now" moves from this version to it.
+
 ### Added
 
 - Claude's hover card shows what the weekly limit was used for, for example 「Code 42%」, 「聊天 6%」 (Chat) and 「Duet 1%」, each as a share of the weekly limit; anything at 0% is left out. The promotional dollar credit of Claude Duet isn't included, because the usage API the app reads doesn't report it
@@ -437,7 +441,8 @@ First public release. The app works the same as 0.11.2; this version marks the m
 - `pre-commit`: ruff, gitleaks
 - ADRs 0001–0003
 
-[Unreleased]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.6.0...HEAD
+[Unreleased]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.7.0-beta.1...HEAD
+[2.7.0-beta.1]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.6.0...v2.7.0-beta.1
 [2.6.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/kdwjzh/windows-claude-tracker/compare/v2.3.1...v2.4.0
