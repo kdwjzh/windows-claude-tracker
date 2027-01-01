@@ -170,6 +170,7 @@ def test_tray_menu_has_update_item_on_top(app) -> None:
     menu.aboutToShow.emit()
     first = menu.actions()[0]
     assert first.isVisible() and first.text() == "有新版本 v1.0.0 →"
+    assert [a.text() for a in menu.actions()[1:3]] == ["", "開啟儀表板"]  # 分隔線、儀表板
     first.trigger()  # 開「關於」頁（ADR 0007）；那裡才有「前往下載」與「立即更新」
     dialog = controller._dialog  # pyright: ignore[reportPrivateUsage]
     assert dialog is not None and dialog.nav.currentItem().text() == "關於"

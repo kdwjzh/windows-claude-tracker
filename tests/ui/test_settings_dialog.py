@@ -800,7 +800,7 @@ def test_language_switch_applies_immediately(setup) -> None:
     assert dialog.interval.currentText() == "Every 5 min"
     assert dialog.visible.label.text() == "On"
     assert controller.widget.vm.columns[0].note == "Loading…"
-    assert controller.widget_menu.actions()[0].text().startswith("Refresh now")
+    assert controller.widget_menu.actions()[0].text() == "Open dashboard"
 
     dialog.language.setCurrentIndex(dialog.language.findData("zh-TW"))
     assert controller.lang is Lang.ZH_TW
@@ -909,6 +909,36 @@ def test_menus_open_dashboard(setup) -> None:
     tray_menu = controller.tray._menu  # pyright: ignore[reportPrivateUsage]
     for menu in (controller.widget_menu, tray_menu):
         assert "Open dashboard" in [a.text() for a in menu.actions()]
+
+
+def test_dashboard_stands_out_at_the_top_of_both_menus(setup) -> None:
+    """「開啟儀表板」夾在中間時不容易看到：移到最上面、粗體、和其他項目隔開（2027-01-01）。"""
+    controller, _, _ = setup
+    tray_menu = controller.tray._menu  # pyright: ignore[reportPrivateUsage]
+    for menu in (controller.widget_menu, tray_menu):
+        visible = [a for a in menu.actions() if a.isVisible()]  # 沒有新版本時那一項是藏起來的
+        assert visible[0].text() == "開啟儀表板"
+        assert visible[1].isSeparator()
+        assert menu.defaultAction() is visible[0]  # Windows 把預設項目畫成粗體
+
+
+def test_refresh_says_what_it_refreshes_and_where_to_double_click(setup) -> None:
+    """只寫「立即更新」「雙擊」看不出更新什麼、雙擊哪裡（2027-01-01）。"""
+    controller, store, _ = setup
+
+    def texts() -> tuple[list[str], list[str]]:
+        tray_menu = controller.tray._menu  # pyright: ignore[reportPrivateUsage]
+        menus = (controller.widget_menu, tray_menu)
+        widget, tray = ([a.text() for a in menu.actions()] for menu in menus)
+        return widget, tray
+
+    widget, tray = texts()
+    assert "立即更新用量\t雙擊小工具" in widget
+    assert "立即更新用量" in tray
+    store.update(lambda s: replace(s, language="en"))
+    widget, tray = texts()
+    assert "Refresh usage now\tDouble-click the widget" in widget
+    assert "Refresh usage now" in tray
 
 
 def test_dialog_font_is_bold_and_follows_language(setup) -> None:

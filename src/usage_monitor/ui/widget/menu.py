@@ -97,9 +97,16 @@ def _providers_menu(menu: QMenu, host: MenuHost) -> Callable[[], None]:
     return refresh
 
 
+def _add_dashboard(menu: QMenu, host: MenuHost) -> None:
+    """「開啟儀表板」放最上面：夾在中間時不容易看到。預設項目 Windows 會畫成粗體。"""
+    menu.setDefaultAction(_action(menu, t(host.lang, "menu_settings"), host.open_settings))
+    menu.addSeparator()
+
+
 def build_widget_menu(host: MenuHost) -> QMenu:
     lang = host.lang
     menu = QMenu()
+    _add_dashboard(menu, host)
     _action(menu, t(lang, "menu_refresh"), host.refresh, shortcut_hint=t(lang, "menu_double_click"))
     menu.addSeparator()
     lock = _check(menu, t(lang, "menu_lock"), host.set_locked)
@@ -137,7 +144,6 @@ def build_widget_menu(host: MenuHost) -> QMenu:
     menu.addSeparator()
     hide = _action(menu, t(lang, "menu_hide"), lambda: host.set_widget_visible(False))
     refresh_providers = _providers_menu(menu, host)
-    _action(menu, t(lang, "menu_settings"), host.open_settings)
     _action(menu, t(lang, "menu_check_updates"), host.check_updates_from_menu)
     _action(menu, t(lang, "menu_open_log"), host.open_log)
     menu.addSeparator()
@@ -166,6 +172,7 @@ def build_tray_menu(host: MenuHost) -> QMenu:
     menu = QMenu()
     update = _action(menu, "", host.open_about)  # 開「關於」頁，在那裡更新（ADR 0007）
     update_separator = menu.addSeparator()
+    _add_dashboard(menu, host)
     visible = _check(menu, t(lang, "menu_show"), host.set_widget_visible)
     _action(menu, t(lang, "menu_refresh"), host.refresh)
     menu.addSeparator()
@@ -174,7 +181,6 @@ def build_tray_menu(host: MenuHost) -> QMenu:
     menu.addSeparator()
     autostart = _check(menu, t(lang, "menu_autostart"), host.set_autostart)
     refresh_providers = _providers_menu(menu, host)
-    _action(menu, t(lang, "menu_settings"), host.open_settings)
     _action(menu, t(lang, "menu_check_updates"), host.check_updates_from_menu)
     _action(menu, t(lang, "menu_open_log"), host.open_log)
     menu.addSeparator()
