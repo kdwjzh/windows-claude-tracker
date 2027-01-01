@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Protocol
 
-from PySide6.QtGui import QAction, QActionGroup
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QAction, QActionGroup, QColor, QFontMetricsF, QPainter, QPaintEvent
 from PySide6.QtWidgets import QMenu
 
 from usage_monitor.core.i18n import Lang, t
@@ -60,15 +61,47 @@ class MenuHost(Protocol):
     def quit(self) -> None: ...
 
 
+class HintMenu(QMenu):
+    """某一項的右邊多一個有框的小字（「雙擊」）。選單樣式自己不會畫框。"""
+
+    MARGIN = 13
+    """離右邊多遠：和快捷鍵文字、子選單箭頭的右邊對齊。"""
+    PAD = 6
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.hint: tuple[QAction, str] | None = None
+
+    def hint_rect(self) -> QRectF:
+        if self.hint is None:
+            return QRectF()
+        action, text = self.hint
+        row, metrics = QRectF(self.actionGeometry(action)), QFontMetricsF(self.font())
+        width, height = metrics.horizontalAdvance(text) + self.PAD * 2, metrics.height() + 1
+        right = self.width() - self.MARGIN
+        return QRectF(right - width, row.center().y() - height / 2, width, height)
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt 的命名
+        super().paintEvent(event)
+        if self.hint is None:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect, color = self.hint_rect(), self.palette().text().color()
+        p.setFont(self.font())
+        p.setPen(color)
+        p.drawText(rect, Qt.AlignmentFlag.AlignCenter, self.hint[1])
+        p.setPen(QColor(color.red(), color.green(), color.blue(), 130))
+        p.drawRoundedRect(rect.toAlignedRect().toRectF().adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
+        p.end()
+
+
 def _action(
     menu: QMenu,
     text: str,
     slot: Callable[[], None],
-    *,
-    shortcut_hint: str | None = None,
 ) -> QAction:
-    label = f"{text}\t{shortcut_hint}" if shortcut_hint else text
-    action = menu.addAction(label)
+    action = menu.addAction(text)
     action.triggered.connect(slot)
     return action
 
@@ -105,9 +138,10 @@ def _add_dashboard(menu: QMenu, host: MenuHost) -> None:
 
 def build_widget_menu(host: MenuHost) -> QMenu:
     lang = host.lang
-    menu = QMenu()
+    menu = HintMenu()
     _add_dashboard(menu, host)
-    _action(menu, t(lang, "menu_refresh"), host.refresh, shortcut_hint=t(lang, "menu_double_click"))
+    refresh = _action(menu, t(lang, "menu_refresh"), host.refresh)
+    menu.hint = (refresh, t(lang, "menu_double_click"))
     menu.addSeparator()
     lock = _check(menu, t(lang, "menu_lock"), host.set_locked)
 

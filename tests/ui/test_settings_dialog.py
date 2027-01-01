@@ -53,7 +53,7 @@ from usage_monitor.ui.settings_dialog.usage_grid import UsageGrid
 from usage_monitor.ui.settings_dialog.usage_page import UsagePanel
 from usage_monitor.ui.settings_dialog.widgets import NavList, hotkey_text
 from usage_monitor.ui.widget import widget as widget_module
-from usage_monitor.ui.widget.menu import build_tray_menu
+from usage_monitor.ui.widget.menu import HintMenu, build_tray_menu
 
 pytestmark = pytest.mark.qt
 
@@ -922,8 +922,8 @@ def test_dashboard_stands_out_at_the_top_of_both_menus(setup) -> None:
         assert menu.defaultAction() is visible[0]  # Windows 把預設項目畫成粗體
 
 
-def test_refresh_says_what_it_refreshes_and_where_to_double_click(setup) -> None:
-    """只寫「立即更新」「雙擊」看不出更新什麼、雙擊哪裡（2027-01-01）。"""
+def test_refresh_says_what_it_refreshes(setup) -> None:
+    """只寫「立即更新」看不出更新什麼，也和更新程式的按鈕同名（2027-01-01）。"""
     controller, store, _ = setup
 
     def texts() -> tuple[list[str], list[str]]:
@@ -933,12 +933,32 @@ def test_refresh_says_what_it_refreshes_and_where_to_double_click(setup) -> None
         return widget, tray
 
     widget, tray = texts()
-    assert "立即更新用量\t雙擊小工具" in widget
-    assert "立即更新用量" in tray
+    assert "刷新用量" in widget
+    assert "刷新用量" in tray
     store.update(lambda s: replace(s, language="en"))
     widget, tray = texts()
-    assert "Refresh usage now\tDouble-click the widget" in widget
-    assert "Refresh usage now" in tray
+    assert "Refresh usage" in widget
+    assert "Refresh usage" in tray
+
+
+@pytest.mark.parametrize("lang", ["zh-TW", "en"])
+def test_double_click_hint_has_a_frame_next_to_refresh(setup, lang: str) -> None:
+    """「雙擊」外面有框，畫在「刷新用量」那一列的右邊，不蓋到文字，也不讓選單變寬。"""
+    controller, store, _ = setup
+    store.update(lambda s: replace(s, language=lang))
+    menu = controller.widget_menu
+    assert isinstance(menu, HintMenu)
+    menu.resize(menu.sizeHint())
+    action = next(a for a in menu.actions() if a.text() in ("刷新用量", "Refresh usage"))
+    row, frame = menu.actionGeometry(action), menu.hint_rect()
+    assert row.contains(frame.toAlignedRect())
+    label_end = row.left() + 32 + menu.fontMetrics().horizontalAdvance(action.text())
+    assert frame.left() > label_end
+    framed = menu.grab().toImage()
+    menu.hint = None
+    plain = menu.grab().toImage()
+    assert framed != plain
+    assert menu.sizeHint().width() == menu.width()
 
 
 def test_dialog_font_is_bold_and_follows_language(setup) -> None:
